@@ -102,7 +102,47 @@ pub fn unset(user: &str, key: &str) -> Result<String, Vec<String>> {
     if let Some(table) = table {
         table.remove(name);
     }
+    // A table left empty goes too, innermost first.
+    let parts: Vec<&str> = path.split('.').collect();
+    for depth in (1..=parts.len()).rev() {
+        let (outer, last) = parts[..depth].split_at(depth - 1);
+        let mut parent = Some(doc.as_table_mut());
+        for part in outer {
+            parent = parent
+                .and_then(|t| t.get_mut(part))
+                .and_then(Item::as_table_mut);
+        }
+        let Some(parent) = parent else { break };
+        if !parent
+            .get(last[0])
+            .and_then(Item::as_table)
+            .is_some_and(|t| t.is_empty())
+        {
+            break;
+        }
+        parent.remove(last[0]);
+    }
     Ok(doc.to_string())
+}
+
+/// A setting's short name: appearance keys by name alone, others with their section,
+/// as in `accent` and `idle lock`.
+pub fn short(key: &str) -> String {
+    let parts: Vec<&str> = key.split('.').collect();
+    match parts.as_slice() {
+        ["appearance", last] => (*last).to_string(),
+        [.., parent, last] => format!("{parent} {last}"),
+        _ => key.to_string(),
+    }
+    .replace('_', " ")
+}
+
+/// The value `key` has in the user's own file, if it sets it.
+pub fn user_value(user: &str, key: &str) -> Option<Value> {
+    let doc: Value = toml_edit::de::from_str(user).ok()?;
+    key.split('.')
+        .try_fold(&doc, |v, part| v.get(part))
+        .cloned()
 }
 
 /// The settings that differ between two versions of config.toml, by short name:
@@ -133,14 +173,7 @@ pub fn changed(old: &str, new: &str) -> Option<Vec<String>> {
         if before == after {
             continue;
         }
-        // Appearance keys are known by name alone; others need their section, as in "idle lock".
-        let parts: Vec<&str> = key.split('.').collect();
-        let name = match parts.as_slice() {
-            ["appearance", last] => (*last).to_string(),
-            [.., parent, last] => format!("{parent} {last}"),
-            _ => key.clone(),
-        }
-        .replace('_', " ");
+        let name = short(key);
         if !names.contains(&name) {
             names.push(name);
         }
@@ -323,6 +356,11 @@ mod tests {
         assert_eq!(after, "# mine\n[appearance]\ntheme = \"dark\"\n");
         assert_eq!(load(&after).unwrap()["appearance"]["skin"], "calm");
         assert_eq!(unset("", "appearance.skin").unwrap(), "");
+        let only = "[appearance]\nskin = \"glass\"\n\n[idle]\nlock = 60\n";
+        assert_eq!(
+            unset(only, "idle.lock").unwrap(),
+            "[appearance]\nskin = \"glass\"\n"
+        );
     }
 
     #[test]

@@ -42,6 +42,7 @@ PanelWindow {
         providers.step = null;
         setMode(mode || "all");
         Pocod.call("recent.list", {}, reply => providers.recent = reply.items ?? []);
+        Pocod.call("undo.list", {}, reply => providers.undo = reply.items ?? []);
         open = true;
         input.forceActiveFocus();
     }

@@ -17,6 +17,8 @@ Item {
     property var clipboard: []
     property var recent: []
     property var answer: null
+    // What mod+z would undo, newest first, for `> undo`.
+    property var undo: []
 
     signal say(string text, string icon, bool urgent)
     signal openMode(string mode)
@@ -67,6 +69,7 @@ Item {
         const c = (id, title, icon, keyHint, run, extra) => Object.assign({ key: "cmd:" + id, kind: "cmd", title: title, icon: icon, keyHint: keyHint, run: run, note: "" }, extra);
         return [
             c("settings", "Settings", "sliders", "", ui({ surface: "settings" }), { note: "Every setting, in one window" }),
+            c("undo", "Undo", "restart", "mod+z", () => Pocod.call("undo", {}), { note: undo.length > 0 ? undo[0].label : "Nothing to undo" }),
             c("permanent", "Make permanent", "check", "", ui({ surface: "settings", do: "permanent" }), { note: "Commit your settings to git" }),
             c("push", "Push settings", "upload", "", () => Pocod.call("permanent.push", {})),
             c("notifications", "Notifications", "bell", "mod+n", ui({ surface: "panel", column: "notifications" }), { note: Pocod.unread + " unread" }),
@@ -176,6 +179,25 @@ Item {
         });
     }
 
+    // `> undo`: the list mod+z walks back through; a row undoes everything down to it.
+    function undoRows() {
+        const ago = t => {
+            const m = Math.round((Date.now() / 1000 - t) / 60);
+            return m < 1 ? "now" : m + " min ago";
+        };
+        return undo.map((u, i) => ({
+                    key: "",
+                    kind: "cmd",
+                    title: u.label,
+                    note: u.source + "  " + ago(u.time),
+                    icon: u.icon,
+                    keyHint: i === 0 ? "mod+z" : "",
+                    m: { score: 0, at: -1, len: 0 },
+                    run: () => Pocod.call("undo", { count: i + 1 }),
+                    actions: [{ label: i === 0 ? "Undo" : `Undo ${i + 1} actions`, key: "↵" }]
+                }));
+    }
+
     function clipRows(items) {
         return items.map(text => ({
                     key: "",
@@ -218,6 +240,8 @@ Item {
             const current = get(config, step.key);
             return valuesFor(step, q).map(v => Object.assign(valueRow(step, v, current, 0), { title: v || step.own, m: match(v || step.own, q) }));
         }
+        if (mode === "cmd" && /^undo\b/.test(q))
+            return undoRows();
         if (mode === "cmd")
             return ranked(commands().concat(settingRows(q, config)), q, recent);
         if (mode === "find")

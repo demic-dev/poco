@@ -9,6 +9,7 @@ mod run;
 mod session;
 mod sound;
 mod system;
+mod undo;
 
 use notify::{RecursiveMode, Watcher};
 use pocod::{
@@ -47,6 +48,7 @@ pub struct State {
     themes: Arc<tokio::sync::Notify>,
     /// The lock screen is up: a shell that (re)connects locks again.
     is_locked: bool,
+    undo: undo::History,
 }
 
 /// What the empty palette offers first.
@@ -101,6 +103,7 @@ async fn run() -> Result<(), String> {
         locked: Arc::new(tokio::sync::Notify::new()),
         themes: Arc::new(tokio::sync::Notify::new()),
         is_locked: false,
+        undo: undo::History::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -256,7 +259,58 @@ async fn handle(
     out: &mpsc::UnboundedSender<String>,
 ) -> Value {
     let op = req["op"].as_str().unwrap_or_default();
+    let step = undo::before(&req, state).await;
     let mut reply = match op {
+        "undo" => {
+            // `count` undoes that many at once, as a row of `> undo` does.
+            let count = req["count"].as_u64().unwrap_or(1);
+            let mut last = None;
+            for _ in 0..count {
+                let Some(step) = state.lock().await.undo.take(now()) else {
+                    break;
+                };
+                for r in &step.undo {
+                    let mut r = r.clone();
+                    r["replay"] = true.into();
+                    Box::pin(handle(r, state, events, out)).await;
+                }
+                last = Some(step.undone.clone());
+                state.lock().await.undo.undone.push(step);
+            }
+            match last {
+                Some(text) => {
+                    let _ = events
+                        .send(json!({ "event": "undone", "text": text, "redo": true }).to_string());
+                    json!({ "ok": true })
+                }
+                None => json!({ "error": "Nothing to undo" }),
+            }
+        }
+        "redo" => {
+            let step = state.lock().await.undo.undone.pop();
+            match step {
+                Some(step) => {
+                    let mut r = step.redo.clone();
+                    r["redo"] = true.into();
+                    r.as_object_mut().map(|o| o.remove("id"));
+                    Box::pin(handle(r, state, events, out)).await;
+                    let _ = events.send(
+                        json!({ "event": "undone", "text": step.label, "redo": false }).to_string(),
+                    );
+                    json!({ "ok": true })
+                }
+                None => json!({ "error": "Nothing to redo" }),
+            }
+        }
+        "undo.list" => state.lock().await.undo.list(now()),
+        "notif.restore" => {
+            let items: Vec<Notification> =
+                serde_json::from_value(req["items"].clone()).unwrap_or_default();
+            let mut st = state.lock().await;
+            st.notifications.restore(items);
+            publish(&st, events);
+            json!({ "ok": true })
+        }
         "subscribe" => {
             {
                 let st = state.lock().await;
@@ -415,6 +469,12 @@ async fn handle(
             }
         }
     };
+    if let Some(step) = step
+        && reply.get("error").is_none()
+        && reply.get("disabled").is_none()
+    {
+        state.lock().await.undo.record(step);
+    }
     with_id(reply.take(), &req)
 }
 

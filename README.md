@@ -117,6 +117,10 @@ pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the sy
 
 When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings title bar shows "Make permanent" with the number of settings changed since the last commit, counted by comparing `config.toml` with `HEAD`, so hand edits count too. It opens a popover with the files and a message naming the changes (`settings: accent, idle lock`): ↵ commits only that folder, Esc closes, d opens the diff in a terminal (`xdg-terminal-exec`), h rewords. The arrow beside it runs `git push` and shows how many commits wait. The notification after a commit offers Undo while it is local; a rejected push offers "Pull and push" (`git pull --rebase`, then push). The palette has "Make permanent" and "Push settings". With no repo, the button doesn't show.
 
+## Undo
+
+mod+z undoes the last thing the shell did through pocod, and mod+shift+z does it again: settings changes, the do not disturb, Wi-Fi, Bluetooth, night light and Espresso toggles, and notifications removed or cleared. pocod keeps the last 20 for 30 minutes, in memory. A pill at the bottom says what came back. `> undo` in the palette lists them; a row undoes everything down to it. ctrl+z in Settings is the same undo. What happens inside an app is the app's own ctrl+z.
+
 ## Themes for other apps
 
 pocod writes these from the skin, the theme and the accent, and rewrites a file only when its text changes. "auto" turns light at 07:00 and dark at 19:30.

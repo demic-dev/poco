@@ -63,6 +63,16 @@ impl Store {
         self.last_id
     }
 
+    /// Puts back notifications that were removed, in time order, keeping their ids.
+    pub fn restore(&mut self, items: Vec<Notification>) {
+        for n in items {
+            if self.get(n.id).is_none() {
+                self.items.push(n);
+            }
+        }
+        self.items.sort_by_key(|n| n.time);
+    }
+
     pub fn get(&self, id: u32) -> Option<&Notification> {
         self.items.iter().find(|n| n.id == id)
     }

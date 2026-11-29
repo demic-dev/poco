@@ -11,7 +11,7 @@ import qs.kit
 
 // The Settings window (boards HSettingsGlass, HSettingsSections, HUsage): `poco ui surface=settings`,
 // optionally with `section=Sound`. Every change goes straight to config.toml through pocod, with
-// no Save button; ctrl+z undoes the last one. ctrl+f searches, ctrl+PgUp/PgDn change section,
+// no Save button; ctrl+z undoes the last one, as mod+z does anywhere. ctrl+f searches, ctrl+PgUp/PgDn change section,
 // ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the row's config key.
 Scope {
     id: root
@@ -19,8 +19,6 @@ Scope {
     property bool open: false
     property int current: 0
     property string search: ""
-    // Steps of [{key, value}] to put back, newest last.
-    property var undo: []
     // The row a search hit opens, focused once it is drawn.
     property var pendingFocus: null
     property string why: ""
@@ -57,20 +55,8 @@ Scope {
     }
 
     function set(key, v) {
-        const before = value(key);
-        if (before === v)
-            return;
-        undo = undo.concat([[{ key: key, value: before }]]);
-        Pocod.call("config.set", { key: key, value: v });
-    }
-
-    function undoLast() {
-        const step = undo[undo.length - 1];
-        if (!step)
-            return;
-        undo = undo.slice(0, -1);
-        for (const s of step)
-            Pocod.call("config.set", { key: s.key, value: s.value });
+        if (value(key) !== v)
+            Pocod.call("config.set", { key: key, value: v });
     }
 
     // Every config key a section's rows write.
@@ -85,9 +71,7 @@ Scope {
     }
 
     function reset() {
-        const keys = keysOf(section);
-        undo = undo.concat([keys.map(k => ({ key: k, value: value(k) }))]);
-        for (const k of keys)
+        for (const k of keysOf(section))
             Pocod.call("config.unset", { key: k });
     }
 
@@ -235,7 +219,7 @@ Scope {
                 }
                 Shortcut {
                     sequence: "Ctrl+Z"
-                    onActivated: root.undoLast()
+                    onActivated: Pocod.call("undo", {})
                 }
                 Shortcut {
                     sequence: "Ctrl+PgDown"
