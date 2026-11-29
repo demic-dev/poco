@@ -41,6 +41,16 @@ Item {
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var battery: UPower.displayDevice
 
+    // An open panel takes the keyboard, so niri reports no focused window: keep the last title.
+    readonly property string liveTitle: ToplevelManager.activeToplevel?.title ?? ""
+    property string title
+
+    Component.onCompleted: title = liveTitle
+    onLiveTitleChanged: if (open === "")
+        title = liveTitle
+    onOpenChanged: if (open === "")
+        title = liveTitle
+
     implicitHeight: expanded ? 44 : 40
 
     PwObjectTracker {
@@ -92,27 +102,12 @@ Item {
             }
         }
 
+        // Stops short of the clock rather than pushing it.
         Label {
-            Layout.maximumWidth: 360
-            text: ToplevelManager.activeToplevel?.title ?? ""
+            Layout.maximumWidth: Math.max(0, Math.min(360, clockSegment.x - x - 14))
+            text: root.title
             font.pixelSize: 13
             color: Theme.tok.fgMuted
-        }
-
-        Item {
-            Layout.fillWidth: true
-        }
-
-        Segment {
-            selected: root.open === "calendar"
-            onClicked: root.column("calendar")
-
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                text: Qt.formatDateTime(clock.date, "ddd d MMM  hh:mm")
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-            }
         }
 
         Item {
@@ -280,6 +275,22 @@ Item {
                     font.weight: Font.Bold
                 }
             }
+        }
+    }
+
+    // Centred on the strip, so it stays put whatever the title and the tray do.
+    Segment {
+        id: clockSegment
+
+        anchors.centerIn: parent
+        selected: root.open === "calendar"
+        onClicked: root.column("calendar")
+
+        Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: Qt.formatDateTime(clock.date, "ddd d MMM  hh:mm")
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
         }
     }
 
