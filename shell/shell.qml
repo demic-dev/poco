@@ -1,5 +1,6 @@
 import Quickshell
 import Quickshell.Wayland
+import qs.palette
 import qs.strip
 
 ShellRoot {
@@ -11,6 +12,7 @@ ShellRoot {
     Strip {
         id: strip
     }
+    Palette {}
 
     // strip.mode = "always": windows make room for the strip, 12 px from the edge and 40 high.
     PanelWindow {

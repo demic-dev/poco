@@ -13,6 +13,11 @@
           version = "0.1.0";
           src = ./daemon;
           cargoLock.lockFile = ./daemon/Cargo.lock;
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          # The palette's calculator and clipboard history.
+          postInstall = ''
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard ]}
+          '';
           meta.mainProgram = "pocod";
         };
 
@@ -54,6 +59,8 @@
             pkgs.quickshell
             pkgs.kdePackages.qtdeclarative
             pkgs.libnotify
+            pkgs.libqalculate
+            pkgs.wl-clipboard
 
             (pkgs.writeShellApplication {
               name = "dev";
@@ -69,7 +76,7 @@
 
             (pkgs.writeShellApplication {
               name = "shot";
-              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim pkgs.dbus pkgs.libnotify pkgs.pipewire pkgs.wireplumber pkgs.wtype ];
+              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim pkgs.dbus pkgs.libnotify pkgs.pipewire pkgs.wireplumber pkgs.wtype pkgs.libqalculate pkgs.wl-clipboard ];
               text = ''
                 if [ $# -lt 1 ]; then
                   echo "usage: shot <file.png> ['command' ...]" >&2
@@ -113,7 +120,7 @@
 
                 # satie's eDP-1 is 2560x1600 at scale 1.25.
                 echo 'output HEADLESS-1 resolution 2048x1280' > "$run/sway.conf"
-                WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+                WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_RENDER_DRM_DEVICE=/dev/dri/renderD128 WLR_LIBINPUT_NO_DEVICES=1 \
                   sway -c "$run/sway.conf" > "$run/sway.log" 2>&1 &
                 for _ in $(seq 50); do [ -S "$run/wayland-1" ] && break; sleep 0.1; done
                 [ -S "$run/wayland-1" ] || { cat "$run/sway.log" >&2; exit 1; }
@@ -121,7 +128,7 @@
 
                 pocod 2> "$run/pocod.log" &
                 for _ in $(seq 50); do [ -S "$run/poco.sock" ] && break; sleep 0.1; done
-                QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software quickshell -p "$root/shell" > "$run/qs.log" 2>&1 &
+                QT_QPA_PLATFORM=wayland quickshell -p "$root/shell" > "$run/qs.log" 2>&1 &
                 sleep 3
                 # Each argument is a command line, with poco on PATH: 'poco ui surface=toast do=dismiss',
                 # 'wtype -s 300 -k Down -s 300 -k Return' for keys: one wtype per sequence, since each

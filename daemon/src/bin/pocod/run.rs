@@ -1,0 +1,124 @@
+//! What the palette runs: apps, the calculator and the clipboard.
+
+use crate::Shared;
+use pocod::remember;
+use serde_json::{Value, json};
+use std::process::Stdio;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::UnixStream,
+    process::Command,
+    time::{Duration, timeout},
+};
+
+const CLIPBOARD_MAX: usize = 100;
+
+/// Starts `argv` as niri's child, so it gets niri's environment and activation token.
+/// Without niri (the headless checks), it starts as pocod's.
+pub async fn launch(argv: &[String]) -> Result<(), String> {
+    let Some(program) = argv.first() else {
+        return Err("launch needs argv".into());
+    };
+    let Some(sock) = std::env::var_os("NIRI_SOCKET") else {
+        return Command::new(program)
+            .args(&argv[1..])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map(drop)
+            .map_err(|e| format!("{program}: {e}"));
+    };
+    let stream = UnixStream::connect(&sock)
+        .await
+        .map_err(|e| format!("niri: {e}"))?;
+    let (read, mut write) = stream.into_split();
+    let req = json!({ "Action": { "Spawn": { "command": argv } } });
+    write
+        .write_all(format!("{req}\n").as_bytes())
+        .await
+        .map_err(|e| format!("niri: {e}"))?;
+    let mut line = String::new();
+    BufReader::new(read)
+        .read_line(&mut line)
+        .await
+        .map_err(|e| format!("niri: {e}"))?;
+    match serde_json::from_str::<Value>(&line) {
+        Ok(reply) if reply.get("Ok").is_some() => Ok(()),
+        _ => Err(format!("niri: {}", line.trim())),
+    }
+}
+
+/// `qalc -t`: units, currencies and plain arithmetic, answered in one line.
+pub async fn calc(expr: &str) -> Result<String, String> {
+    let run = Command::new("qalc")
+        .arg("-t")
+        .arg(expr)
+        .kill_on_drop(true)
+        .output();
+    let out = timeout(Duration::from_secs(2), run)
+        .await
+        .map_err(|_| "qalc took longer than 2 s".to_string())?
+        .map_err(|e| format!("qalc: {e}"))?;
+    let answer = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if out.status.success() && !answer.is_empty() {
+        Ok(answer)
+    } else {
+        Err(format!("qalc can't read {expr:?}"))
+    }
+}
+
+/// Keeps the text copied anywhere, newest first, in memory only: copied passwords never
+/// reach the disk, and what a password manager marks as secret is never kept at all.
+pub async fn watch_clipboard(state: Shared) {
+    let keep = r#"if wl-paste --list-types | grep -qx x-kde-passwordManagerHint; then cat >/dev/null; else cat; printf '\0'; fi"#;
+    let child = Command::new("wl-paste")
+        .args(["--type", "text", "--watch", "sh", "-c", keep])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn();
+    let mut child = match child {
+        Ok(child) => child,
+        Err(e) => return eprintln!("pocod: clipboard history is off: wl-paste: {e}"),
+    };
+    let mut out = BufReader::new(child.stdout.take().expect("stdout is piped"));
+    loop {
+        let mut entry = Vec::new();
+        match out.read_until(0, &mut entry).await {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        entry.pop();
+        let text = String::from_utf8_lossy(&entry).into_owned();
+        if !text.trim().is_empty() {
+            remember(
+                &mut state.lock().await.clipboard,
+                text,
+                CLIPBOARD_MAX,
+                |a, b| a == b,
+            );
+        }
+    }
+    eprintln!("pocod: clipboard history stopped: wl-paste exited");
+}
+
+pub async fn copy(text: &str) -> Result<(), String> {
+    let mut child = Command::new("wl-copy")
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("wl-copy: {e}"))?;
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    stdin
+        .write_all(text.as_bytes())
+        .await
+        .map_err(|e| format!("wl-copy: {e}"))?;
+    drop(stdin);
+    // wl-copy forks to serve the selection; the parent exits at once.
+    child
+        .wait()
+        .await
+        .map(drop)
+        .map_err(|e| format!("wl-copy: {e}"))
+}

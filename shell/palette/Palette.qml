@@ -1,0 +1,782 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs
+import qs.kit
+
+// The palette (boards HPalette, HVoice): an input, a list and a preview, centred 30 % down
+// the screen. `poco ui surface=palette` (mod+space) opens it, `mode=voice` (mod+v) opens it
+// listening. A prefix typed first narrows it to one provider; ⌫ on an empty input leaves.
+PanelWindow {
+    id: root
+
+    property bool open: false
+    property string mode: "all"
+    property int selected: 0
+    // A line under the input: {text, icon, urgent}.
+    property var message: null
+
+    readonly property bool glass: Theme.skin === "glass"
+    readonly property var rows: providers.rows
+    readonly property var current: rows[selected] ?? null
+    readonly property int shownRows: Math.min(8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
+    readonly property real rowStep: 48
+
+    readonly property var prefixes: ({ ">": "cmd", "/": "find", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
+    readonly property var words: ({ cb: "clip", pw: "pw" })
+    // The disabled provider behind each mode that has none yet.
+    readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", chars: "chars.list", pw: "pw.list", voice: "voice.listen" })
+
+    // The board's palette colours that only the palette uses.
+    readonly property color hover: glass ? (Theme.dark ? Qt.rgba(1, 1, 1, .06) : Theme.rgba(20, 24, 40, .05)) : (Theme.dark ? Qt.rgba(1, 1, 1, .04) : Theme.rgba(20, 22, 28, .035))
+    readonly property color selBg: glass ? Qt.alpha(Theme.tok.accent, Theme.dark ? .22 : .14) : (Theme.dark ? Qt.rgba(1, 1, 1, .07) : Theme.rgba(20, 22, 28, .05))
+    readonly property color selRing: Qt.alpha(Theme.tok.accent, glass ? .55 : .5)
+    readonly property color tint: glass ? Qt.alpha(Theme.tok.accent, Theme.dark ? .2 : .12) : (Theme.dark ? Qt.rgba(1, 1, 1, .07) : Theme.rgba(20, 22, 28, .05))
+
+    function show(mode) {
+        if (open && root.mode === (mode || "all")) {
+            open = false;
+            return;
+        }
+        input.text = "";
+        providers.step = null;
+        setMode(mode || "all");
+        Pocod.call("recent.list", {}, reply => providers.recent = reply.items ?? []);
+        open = true;
+        input.forceActiveFocus();
+    }
+
+    function setMode(m) {
+        mode = m;
+        selected = 0;
+        message = null;
+        if (m === "clip")
+            Pocod.call("clip.list", {}, reply => providers.clipboard = reply.items ?? []);
+        const op = disabledOps[m];
+        if (op)
+            Pocod.call(op, {}, reply => {
+                if (reply.disabled && root.mode === m)
+                    root.message = { text: reply.why, icon: m === "voice" ? "micoff" : "alert", urgent: m === "voice" };
+            });
+    }
+
+    function run(row, second) {
+        if (!row)
+            return;
+        const action = second ? row.second?.run : row.run;
+        if (!action)
+            return;
+        if (row.key)
+            Pocod.call("recent.add", { item: { key: row.key } });
+        action();
+        if (!row.keep)
+            open = false;
+    }
+
+    // Esc undoes the latest step: the argument, the query, the mode, then the palette.
+    function back() {
+        if (providers.step) {
+            providers.step = null;
+            input.text = "";
+        } else if (input.text !== "") {
+            input.text = "";
+        } else if (mode !== "all") {
+            setMode("all");
+        } else {
+            open = false;
+        }
+    }
+
+    screen: Quickshell.screens[0]
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+    visible: open || card.opacity > 0
+    exclusionMode: ExclusionMode.Ignore
+    color: "transparent"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "poco-palette"
+    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    mask: Region {
+        item: root.open ? catcher : null
+    }
+    BackgroundEffect.blurRegion: Region {
+        item: card
+        radius: root.glass ? 18 : 24
+    }
+
+    Providers {
+        id: providers
+
+        query: input.text
+        mode: root.mode
+        onSay: (text, icon, urgent) => root.message = { text: text, icon: icon, urgent: urgent }
+        onOpenMode: m => {
+            input.text = "";
+            root.setMode(m);
+        }
+        onEnterStep: setting => {
+            providers.step = setting;
+            input.text = "";
+            root.selected = 0;
+        }
+        onRowsChanged: root.selected = Math.min(root.selected, Math.max(0, rows.length - 1))
+    }
+
+    Connections {
+        target: Pocod
+
+        function onEvent(msg) {
+            if (msg.event === "ui" && msg.surface === "palette")
+                root.show(msg.mode);
+        }
+    }
+
+    // Asks qalc while you type an expression, a little after the last key.
+    Timer {
+        id: calcTimer
+
+        interval: 120
+        onTriggered: {
+            const expr = input.text.trim();
+            if (expr !== "")
+                Pocod.call("calc", { expr: expr }, reply => providers.answer = reply.answer ? { expr: expr, text: reply.answer } : null);
+        }
+    }
+
+    MouseArea {
+        id: catcher
+
+        anchors.fill: parent
+        onClicked: root.open = false
+    }
+
+    Surface {
+        id: card
+
+        // Sized like a launcher rather than the board's full width, with the input 30 % down.
+        x: (parent.width - width) / 2
+        y: Math.round(parent.height * 0.3) + (root.open ? 0 : -Theme.px(6))
+        width: Math.min(760, parent.width - 24)
+        height: column.implicitHeight
+        radius: root.glass ? 18 : 24
+        opacity: root.open ? 1 : 0
+        scale: root.open ? 1 : (Theme.motion === "full" ? 0.98 : 1)
+        transformOrigin: Item.Top
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: root.open ? Theme.ms("base") : Theme.ms("quick")
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: root.open ? Theme.tok.curveEnter : Theme.tok.curveExit
+            }
+        }
+        Behavior on y {
+            NumberAnimation {
+                duration: root.open ? Theme.ms("base") : Theme.ms("quick")
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: root.open ? Theme.tok.curveEnter : Theme.tok.curveExit
+            }
+        }
+        Behavior on scale {
+            NumberAnimation {
+                duration: root.open ? Theme.ms("base") : Theme.ms("quick")
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: root.open ? Theme.tok.curveEnter : Theme.tok.curveExit
+            }
+        }
+
+        // Clicks on the palette stay on it.
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        Column {
+            id: column
+
+            width: parent.width
+
+            // The input never moves; the chip in it says where you are.
+            Item {
+                width: parent.width
+                height: 68
+
+                Rectangle {
+                    x: 10
+                    y: 10
+                    width: parent.width - 20
+                    height: 48
+                    radius: root.glass ? 12 : 14
+                    color: root.glass ? Theme.tok.bgField : "transparent"
+
+                    Row {
+                        x: 14
+                        height: parent.height
+                        spacing: 10
+
+                        // Listening shows the orb in place of the search icon.
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: root.mode === "voice"
+                            width: 32
+                            height: 32
+                            radius: 16
+                            color: Qt.alpha(Theme.tok.urgent, root.glass ? .2 : .14)
+
+                            Icon {
+                                anchors.centerIn: parent
+                                icon: "micoff"
+                                size: 16
+                                color: Theme.tok.urgent
+                            }
+                        }
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: root.mode !== "voice"
+                            icon: "search"
+                            size: 18
+                            color: Theme.tok.fgFaint
+                        }
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: chip.implicitWidth + 18
+                            height: chip.implicitHeight + 6
+                            radius: 8
+                            color: root.mode === "voice" ? Qt.alpha(Theme.tok.urgent, root.glass ? .2 : .14) : root.tint
+                            Label {
+                                id: chip
+
+                                anchors.centerIn: parent
+                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                color: root.mode === "voice" ? Theme.tok.urgent : root.glass ? Theme.tok.accent : Theme.tok.fgMuted
+                            }
+                        }
+
+                        Item {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.parent.width - x - mic.width - 22
+                            height: 24
+
+                            TextInput {
+                                id: input
+
+                                anchors.fill: parent
+                                verticalAlignment: TextInput.AlignVCenter
+                                font.family: Theme.tok.fontUi
+                                font.pixelSize: Theme.tok.fontInput
+                                color: Theme.tok.fg
+                                selectionColor: root.selBg
+                                selectedTextColor: Theme.tok.fg
+                                clip: true
+                                activeFocusOnTab: false
+                                // Calm keeps the accent for the caret and the focus ring.
+                                cursorDelegate: Rectangle {
+                                    width: root.glass ? 2 : 1.5
+                                    color: root.glass ? Theme.tok.fg : Theme.tok.accent
+                                    visible: input.cursorVisible
+                                }
+
+                                onTextChanged: {
+                                    root.selected = 0;
+                                    if (root.mode === "all" && !providers.step) {
+                                        const m = root.prefixes[text[0]];
+                                        const word = /^(\w+) $/.exec(text);
+                                        if (m) {
+                                            text = text.slice(1).replace(/^\s+/, "");
+                                            root.setMode(m);
+                                            return;
+                                        }
+                                        if (word && root.words[word[1]]) {
+                                            text = "";
+                                            root.setMode(root.words[word[1]]);
+                                            return;
+                                        }
+                                    }
+                                    if (root.mode === "voice" && text !== "")
+                                        root.setMode("all");
+                                    // An expression gets an answer; plain words go to the matcher.
+                                    const q = text.trim();
+                                    if (root.mode === "calc" || (root.mode === "all" && /^[\d(.\-][\d\s.,+\-*/^()%a-zA-Z]*[\d)a-zA-Z]$/.test(q) && /[+\-*/^%]|\sin\s|\sto\s/.test(q)))
+                                        calcTimer.restart();
+                                    if (root.mode === "all" && q.split(/\s+/).length >= 3)
+                                        Pocod.call("words.query", { text: q });
+                                }
+
+                                Keys.onPressed: event => {
+                                    const ctrl = event.modifiers & Qt.ControlModifier;
+                                    const shift = event.modifiers & Qt.ShiftModifier;
+                                    if (event.key === Qt.Key_Escape) {
+                                        root.back();
+                                    } else if (event.key === Qt.Key_Down) {
+                                        root.selected = Math.min(root.rows.length - 1, root.selected + 1);
+                                    } else if (event.key === Qt.Key_Up) {
+                                        root.selected = Math.max(0, root.selected - 1);
+                                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                        root.run(root.current, ctrl);
+                                    } else if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && shift)) {
+                                        if (providers.step) {
+                                            providers.step = null;
+                                            input.text = "";
+                                        }
+                                    } else if (event.key === Qt.Key_Tab) {
+                                        if (root.current?.argument)
+                                            providers.enterStep(root.current.argument);
+                                    } else if (event.key === Qt.Key_Backspace && input.text === "" && (providers.step || root.mode !== "all")) {
+                                        root.back();
+                                    } else if (event.key === Qt.Key_Delete && root.mode === "notif" && root.current) {
+                                        Pocod.call(shift ? "notif.clear" : "notif.remove", { n: root.current.id });
+                                    } else if (ctrl && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+                                        root.run(root.rows[event.key - Qt.Key_1], false);
+                                    } else {
+                                        return;
+                                    }
+                                    event.accepted = true;
+                                }
+                            }
+
+                            Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: input.text === ""
+                                text: root.mode === "voice" ? "Voice is off" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
+                                font.pixelSize: Theme.tok.fontInput
+                                color: Theme.tok.fgFaint
+                            }
+                        }
+                    }
+
+                    // Hold mod+v to speak.
+                    Rectangle {
+                        id: mic
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: micRow.implicitWidth + 14
+                        height: 28
+                        radius: 10
+                        color: Theme.tok.bgField
+
+                        Row {
+                            id: micRow
+
+                            x: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: "mic"
+                                size: 16
+                                color: Theme.tok.fgMuted
+                            }
+                            Key {
+                                anchors.verticalCenter: parent.verticalCenter
+                                keys: "mod+v"
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Multi-step: the mode is a breadcrumb and this says which step.
+            Item {
+                visible: providers.step !== null
+                width: parent.width
+                height: visible ? 26 : 0
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Theme.tok.line
+                }
+                Row {
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Theme.tok.accent
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18
+                        height: 6
+                        radius: 3
+                        color: Theme.tok.accent
+                    }
+                    Label {
+                        text: "Step 2 of 2: choose a value"
+                        font.pixelSize: 12
+                        color: Theme.tok.fgMuted
+                    }
+                }
+            }
+
+            // What went wrong, or what isn't built yet, then the way out.
+            Item {
+                visible: root.message !== null
+                width: parent.width
+                height: visible ? messageBox.height + 10 : 0
+
+                Rectangle {
+                    id: messageBox
+
+                    x: 10
+                    width: parent.width - 20
+                    height: 32
+                    radius: root.glass ? 10 : 12
+                    color: root.message?.urgent ? Qt.alpha(Theme.tok.urgent, root.glass ? .12 : .1) : root.tint
+
+                    Row {
+                        x: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            icon: root.message?.icon ?? "alert"
+                            size: 16
+                            color: root.message?.urgent ? Theme.tok.urgent : Theme.tok.accent
+                        }
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.message?.text ?? ""
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.tok.line
+            }
+
+            Item {
+                width: parent.width
+                height: root.shownRows * root.rowStep + 16
+
+                ListView {
+                    id: list
+
+                    x: 10
+                    y: 6
+                    width: parent.width - 300 - 20
+                    height: parent.height - 16
+                    clip: true
+                    spacing: 2
+                    model: root.rows.length
+                    currentIndex: root.selected
+                    highlightFollowsCurrentItem: false
+                    onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+
+                    delegate: Rectangle {
+                        id: row
+
+                        required property int index
+                        readonly property var r: root.rows[index] ?? ({})
+                        readonly property bool isSelected: index === root.selected
+                        readonly property var m: r.m ?? { at: -1 }
+
+                        width: ListView.view.width
+                        height: 46
+                        radius: root.glass ? 12 : 14
+                        color: isSelected ? root.selBg : hoverArea.containsMouse ? root.hover : "transparent"
+                        border.width: isSelected ? 1 : 0
+                        border.color: root.selRing
+
+                        Rectangle {
+                            id: tile
+
+                            x: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 30
+                            height: 30
+                            radius: 9
+                            color: row.isSelected ? Theme.tok.tileSelBg : Theme.tok.tileBg
+
+                            Icon {
+                                anchors.centerIn: parent
+                                visible: !row.r.app
+                                icon: row.r.icon ?? "grid"
+                                size: 16
+                                color: row.isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+                            }
+                            AppIcon {
+                                anchors.centerIn: parent
+                                visible: !!row.r.app
+                                source: row.r.app ?? ""
+                                fallback: "cube"
+                                size: 16
+                                color: row.isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+                            }
+                        }
+
+                        Column {
+                            x: 52
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 62 - keyHint.width
+                            spacing: 1
+
+                            // The matched part in bold, in the accent.
+                            Label {
+                                width: parent.width
+                                textFormat: Text.StyledText
+                                text: {
+                                    const t = row.r.title ?? "";
+                                    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+                                    if (row.m.at < 0)
+                                        return esc(t);
+                                    const hit = row.isSelected ? (root.glass ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.accent;
+                                    return esc(t.slice(0, row.m.at)) + "<b><font color=\"" + hit + "\">" + esc(t.substr(row.m.at, row.m.len)) + "</font></b>" + esc(t.slice(row.m.at + row.m.len));
+                                }
+                            }
+                            Label {
+                                width: parent.width
+                                visible: text !== ""
+                                text: row.r.note ?? ""
+                                font.pixelSize: 12
+                                color: Theme.tok.fgFaint
+                            }
+                        }
+
+                        Key {
+                            id: keyHint
+
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: keys !== ""
+                            keys: row.isSelected ? "↵" : (row.r.keyHint ?? "")
+                        }
+
+                        MouseArea {
+                            id: hoverArea
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                root.selected = row.index;
+                                root.run(row.r, false);
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    x: 20
+                    y: 14
+                    visible: root.rows.length === 0 && root.message === null && input.text !== ""
+                    text: "No matches for “" + input.text + "”"
+                    font.pixelSize: 13
+                    color: Theme.tok.fgMuted
+                }
+
+                Rectangle {
+                    x: parent.width - 300
+                    width: 1
+                    height: parent.height
+                    color: Theme.tok.line
+                }
+
+                // Details and every action of the focused row.
+                Column {
+                    x: parent.width - 300 + 16
+                    y: 14
+                    width: 300 - 32
+                    spacing: 10
+                    visible: root.current !== null
+
+                    Row {
+                        width: parent.width
+                        spacing: 12
+
+                        Rectangle {
+                            width: 42
+                            height: 42
+                            radius: 12
+                            color: Theme.tok.tileSelBg
+
+                            Icon {
+                                anchors.centerIn: parent
+                                visible: !root.current?.app
+                                icon: root.current?.icon ?? "grid"
+                                size: 22
+                                color: root.glass ? Theme.tok.accent : Theme.tok.fg
+                            }
+                            AppIcon {
+                                anchors.centerIn: parent
+                                visible: !!root.current?.app
+                                source: root.current?.app ?? ""
+                                fallback: "cube"
+                                size: 22
+                                color: root.glass ? Theme.tok.accent : Theme.tok.fg
+                            }
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 54 - (toggle.visible ? toggle.width + 12 : 0)
+
+                            Label {
+                                width: parent.width
+                                text: root.current?.title ?? ""
+                                font.pixelSize: 15
+                                font.weight: root.glass ? Font.Bold : Font.Medium
+                            }
+                            Label {
+                                width: parent.width
+                                visible: text !== ""
+                                text: root.current?.note ?? ""
+                                font.pixelSize: 12
+                                color: Theme.tok.fgFaint
+                            }
+                        }
+                        Rectangle {
+                            id: toggle
+
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: root.current?.toggle !== undefined
+                            width: 34
+                            height: 20
+                            radius: 10
+                            color: root.current?.toggle ? Theme.tok.accent : Theme.tok.lineStrong
+
+                            Rectangle {
+                                x: root.current?.toggle ? parent.width - width - 2 : 2
+                                y: 2
+                                width: 16
+                                height: 16
+                                radius: 8
+                                color: "#FFFFFF"
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        visible: (root.current?.body ?? "") !== ""
+                        width: parent.width
+                        height: Math.min(body.implicitHeight + 16, 200)
+                        radius: 12
+                        color: Theme.tok.bgField
+                        clip: true
+
+                        Label {
+                            id: body
+
+                            x: 10
+                            y: 8
+                            width: parent.width - 20
+                            text: root.current?.body ?? ""
+                            textFormat: root.current?.kind === "notif" ? Text.StyledText : Text.PlainText
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                            font.pixelSize: 12
+                            lineHeight: 18
+                            lineHeightMode: Text.FixedHeight
+                            color: Theme.tok.fgMuted
+                        }
+                    }
+
+                    Column {
+                        width: parent.width
+                        topPadding: 4
+                        spacing: 8
+
+                        Repeater {
+                            model: root.current?.actions ?? []
+
+                            Item {
+                                required property var modelData
+
+                                width: parent.width
+                                height: 18
+
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.label
+                                    font.pixelSize: 12
+                                    color: Theme.tok.fgMuted
+                                }
+                                Key {
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    keys: modelData.key
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.tok.line
+            }
+
+            // What each key does right now.
+            Item {
+                width: parent.width
+                height: 30
+
+                Label {
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: input.text === "" && root.mode === "all" && !providers.step ? "Recent" : root.rows.length + (root.rows.length === 1 ? " match" : " matches")
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 16
+
+                    Repeater {
+                        model: {
+                            if (input.text === "" && root.mode === "all" && !providers.step)
+                                return [[">", "cmd"], ["/", "find"], ["@", "agent"]];
+                            const keys = [];
+                            if (root.current?.argument)
+                                keys.push(["tab", "argument"]);
+                            if (root.current?.second)
+                                keys.push(["ctrl+↵", root.current.second.label.toLowerCase()]);
+                            if (root.mode === "notif")
+                                keys.push(["del", "dismiss"]);
+                            if (input.text === "" && (root.mode !== "all" || providers.step))
+                                keys.push(["⌫", providers.step ? "back" : "leave mode"]);
+                            return keys;
+                        }
+
+                        Row {
+                            required property var modelData
+
+                            spacing: 6
+
+                            Key {
+                                keys: modelData[0]
+                            }
+                            Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData[1]
+                                font.pixelSize: 12
+                                color: Theme.tok.fgFaint
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

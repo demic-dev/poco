@@ -1,0 +1,237 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs
+
+// The palette's built-in providers (boards HPalette, HLauncherGlass). A row is a plain object:
+// title and note, an icon (`icon` from the canvas's set, or `app`, an app icon), `run`,
+// and optionally `second` (ctrl+↵), `argument` (Tab), `keyHint`, `body` and `actions` for
+// the preview, `keep` to leave the palette open after it runs.
+Item {
+    id: root
+
+    property string query
+    property string mode: "all"
+    // The setting whose value is being chosen, after Tab.
+    property var step: null
+    property var clipboard: []
+    property var recent: []
+    property var answer: null
+
+    signal say(string text, string icon, bool urgent)
+    signal openMode(string mode)
+    signal enterStep(var setting)
+
+    readonly property var rows: build(query.trim(), mode, step, clipboard, recent, answer, Pocod.notifications, Pocod.config, Pocod.dnd, Pocod.unread)
+
+    // Settings `> theme dark` sets without a window (board HSettingsGlass).
+    readonly property var settings: [
+        { id: "skin", title: "Skin", key: "appearance.skin", icon: "sliders", choices: ["calm", "glass"] },
+        { id: "theme", title: "Theme", key: "appearance.theme", icon: "moon", choices: ["dark", "light", "auto"] },
+        { id: "motion", title: "Motion", key: "appearance.motion", icon: "sparkle", choices: ["full", "reduced", "off"] },
+        { id: "strip", title: "Peek strip", key: "strip.mode", icon: "window", choices: ["hidden", "events", "always"] },
+        { id: "accent", title: "Accent", key: "appearance.accent", icon: "sliders", choices: [], own: "the skin's own" }
+    ]
+
+    function get(config, key) {
+        return key.split(".").reduce((v, k) => v?.[k], config);
+    }
+
+    // Prefix, word start, anywhere, then letters in order; null when it doesn't match.
+    function match(text, q) {
+        if (q === "")
+            return { score: 0, at: -1, len: 0 };
+        const t = text.toLowerCase(), l = q.toLowerCase();
+        const i = t.indexOf(l);
+        if (i === 0)
+            return { score: 3, at: 0, len: l.length };
+        if (i > 0)
+            return { score: /[\s\-_./:]/.test(t[i - 1]) ? 2 : 1, at: i, len: l.length };
+        let j = 0;
+        for (const c of t)
+            if (c === l[j])
+                j++;
+        return j === l.length ? { score: 0.5, at: -1, len: 0 } : null;
+    }
+
+    function ui(fields) {
+        return () => Pocod.call("ui", fields);
+    }
+
+    // An op whose backend isn't built: it answers why, and the palette says so in place.
+    function disabledOp(op) {
+        return () => Pocod.call(op, {}, reply => root.say(reply.why ?? reply.error ?? "", "alert", false));
+    }
+
+    function commands() {
+        const c = (id, title, icon, keyHint, run, extra) => Object.assign({ key: "cmd:" + id, kind: "cmd", title: title, icon: icon, keyHint: keyHint, run: run, note: "" }, extra);
+        return [
+            c("notifications", "Notifications", "bell", "mod+n", ui({ surface: "panel", column: "notifications" }), { note: Pocod.unread + " unread" }),
+            c("calendar", "Calendar", "calendar", "", ui({ surface: "panel", column: "calendar" })),
+            c("peek", "Peek strip", "window", "mod+b", ui({ surface: "peek" })),
+            c("dnd", "Do not disturb", "moon", "mod+d", () => Pocod.call("dnd.toggle", {}), { note: Pocod.dnd ? "On" : "Off", toggle: Pocod.dnd }),
+            c("clear", "Clear notifications", "trash", "", () => Pocod.call("notif.clear", {})),
+            c("voice", "Voice", "mic", "mod+v", () => root.openMode("voice"), { keep: true }),
+            c("screenshot", "Screenshot", "region", "mod+shift+s", disabledOp("capture.region"), { keep: true, note: "Not built yet" }),
+            c("record", "Record the screen", "record", "mod+shift+r", disabledOp("capture.record"), { keep: true, note: "Not built yet" })
+        ];
+    }
+
+    function settingRows(q, config) {
+        const rows = [];
+        const words = q.split(/\s+/);
+        for (const s of settings) {
+            const current = get(config, s.key) || (s.id === "accent" ? "the skin's own" : "");
+            const named = words.length > 1 && match(s.title, words[0])?.score >= 1 || words[0] === s.id;
+            if (named && words.length > 1) {
+                // `theme da` offers the values that match `da`.
+                const arg = words.slice(1).join(" ");
+                const values = valuesFor(s, arg);
+                for (const v of values)
+                    rows.push(valueRow(s, v, current, 2.5));
+            } else {
+                const m = match(s.title, q);
+                if (m)
+                    rows.push({ key: "set:" + s.id, kind: "cmd", title: s.title, icon: s.icon, note: current, m: m, score: m.score, argument: s, keep: true, run: () => root.enterStep(s), actions: [{ label: "Choose a value", key: "↵" }] });
+            }
+        }
+        return rows;
+    }
+
+    // The values a setting offers for `q`: its choices, or a typed colour and the skin's own.
+    function valuesFor(s, q) {
+        if (s.choices.length > 0)
+            return s.choices.filter(v => match(v, q));
+        return (/^#[0-9a-fA-F]{6}$/.test(q) ? [q] : []).concat(match(s.own, q) ? [""] : []);
+    }
+
+    function valueRow(s, value, current, score) {
+        return {
+            key: "",
+            kind: "cmd",
+            title: s.title + " → " + (value || s.own),
+            icon: s.icon,
+            note: (value || s.own) === (current || s.own) ? "current" : "",
+            score: score,
+            m: { score: score, at: -1, len: 0 },
+            run: () => Pocod.call("config.set", { key: s.key, value: value }),
+            actions: [{ label: "Set it", key: "↵" }]
+        };
+    }
+
+    function windowRows() {
+        return ToplevelManager.toplevels.values.map(t => ({
+                    key: "win:" + t.appId,
+                    kind: "win",
+                    title: t.title || t.appId,
+                    note: t.appId,
+                    app: t.appId,
+                    run: () => t.activate(),
+                    second: { label: "Close", run: () => t.close() },
+                    actions: [{ label: "Focus", key: "↵" }, { label: "Close", key: "ctrl+↵" }]
+                }));
+    }
+
+    function appRows() {
+        const argv = command => command.filter(a => !/^%[a-zA-Z]$/.test(a)).map(a => a.replace(/%%/g, "%"));
+        const launch = (entry, command) => () => Pocod.call("launch", { argv: (entry.runInTerminal ? ["xdg-terminal-exec"] : []).concat(argv(command)) });
+        return DesktopEntries.applications.values.filter(e => !e.noDisplay).map(e => ({
+                    key: "app:" + e.id,
+                    kind: "app",
+                    title: e.name,
+                    note: e.genericName || "Application",
+                    words: [e.genericName, ...e.keywords].join(" "),
+                    app: e.icon,
+                    body: e.comment,
+                    run: launch(e, e.command),
+                    second: e.actions.length > 0 ? { label: e.actions[0].name, run: launch(e, e.actions[0].command) } : null,
+                    actions: [{ label: "Open", key: "↵" }].concat(e.actions.slice(0, 1).map(a => ({ label: a.name, key: "ctrl+↵" })))
+                }));
+    }
+
+    function notificationRows(notifications) {
+        return notifications.slice().reverse().map(n => {
+            const def = n.actions.find(a => a[0] === "default");
+            const other = n.actions.find(a => a[0] !== "default");
+            return {
+                key: "",
+                kind: "notif",
+                id: n.id,
+                title: n.summary,
+                note: n.app + "  " + Qt.formatDateTime(new Date(n.time * 1000), "ddd hh:mm"),
+                app: n.icon || n.app,
+                body: n.body,
+                unread: n.unread,
+                run: def ? () => Pocod.call("notif.action", { n: n.id, key: "default" }) : () => {},
+                second: other ? { label: other[1], run: () => Pocod.call("notif.action", { n: n.id, key: other[0] }) } : null,
+                actions: (def ? [{ label: def[1] && def[1] !== "default" ? def[1] : "Open", key: "↵" }] : []).concat(other ? [{ label: other[1], key: "ctrl+↵" }] : [], [{ label: "Dismiss", key: "del" }, { label: "Clear all", key: "shift+del" }])
+            };
+        });
+    }
+
+    function clipRows(items) {
+        return items.map(text => ({
+                    key: "",
+                    kind: "clip",
+                    title: text.trim().split("\n")[0],
+                    note: text.split("\n").length > 1 ? text.split("\n").length + " lines" : "",
+                    icon: "clipboard",
+                    body: text,
+                    run: () => Pocod.call("clip.copy", { text: text }),
+                    actions: [{ label: "Copy", key: "↵" }]
+                }));
+    }
+
+    function answerRow(answer) {
+        return {
+            key: "",
+            kind: "calc",
+            title: answer.text,
+            note: answer.expr,
+            icon: "calc",
+            score: 4,
+            body: answer.expr + " = " + answer.text,
+            run: () => Pocod.call("clip.copy", { text: answer.text }),
+            actions: [{ label: "Copy the answer", key: "↵" }]
+        };
+    }
+
+    // Filters and ranks `rows` by `q`; ties keep the providers' order.
+    function ranked(rows, q, recent) {
+        const keys = recent.map(r => r.key);
+        return rows.map((r, i) => {
+            const m = r.m ?? match(r.title, q) ?? (r.words ? (match(r.words, q) ? { score: 0.4, at: -1, len: 0 } : null) : null);
+            return m ? Object.assign(r, { m: m, score: (r.score ?? m.score) + (keys.includes(r.key) ? 0.5 : 0), order: i }) : null;
+        }).filter(r => r).sort((a, b) => b.score - a.score || a.order - b.order);
+    }
+
+    function build(q, mode, step, clipboard, recent, answer, notifications) {
+        const config = Pocod.config;
+        if (step) {
+            const current = get(config, step.key);
+            return valuesFor(step, q).map(v => Object.assign(valueRow(step, v, current, 0), { title: v || step.own, m: match(v || step.own, q) }));
+        }
+        if (mode === "cmd")
+            return ranked(commands().concat(settingRows(q, config)), q, recent);
+        if (mode === "find")
+            return ranked(windowRows(), q, recent);
+        if (mode === "notif")
+            return ranked(notificationRows(notifications), q, []);
+        if (mode === "clip")
+            return ranked(clipRows(clipboard), q, []);
+        if (mode === "calc")
+            return answer && answer.expr === q ? [answerRow(answer)] : [];
+        if (mode === "voice")
+            return [{ key: "", kind: "cmd", title: "Just type instead", icon: "keyboard", m: { score: 0, at: -1, len: 0 }, keep: true, run: () => root.openMode("all") }];
+        if (mode !== "all")
+            return [];
+        const all = commands().concat(windowRows(), appRows());
+        if (q === "") {
+            // Recent things first, as the board's empty palette shows.
+            const known = recent.map(r => all.find(row => row.key === r.key)).filter(r => r);
+            return (known.length > 0 ? known : commands()).slice(0, 4).map(r => Object.assign(r, { m: { score: 0, at: -1, len: 0 } }));
+        }
+        const rows = ranked(all.concat(settingRows(q, config)), q, recent);
+        return (answer && answer.expr === q ? [answerRow(answer)] : []).concat(rows).slice(0, 50);
+    }
+}

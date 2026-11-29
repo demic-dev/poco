@@ -2,12 +2,13 @@
 //! and is the notification server.
 
 mod bus;
+mod run;
 
 use notify::{RecursiveMode, Watcher};
 use pocod::{
     config, disabled,
     notifications::{Notification, Store},
-    socket_path,
+    remember, socket_path,
 };
 use serde_json::{Value, json};
 use std::{
@@ -29,7 +30,13 @@ pub struct State {
     notifications: Store,
     dnd: bool,
     bus: Option<zbus::Connection>,
+    clipboard: Vec<String>,
+    recent_path: PathBuf,
+    recent: Vec<Value>,
 }
+
+/// What the empty palette offers first.
+const RECENT_MAX: usize = 20;
 
 pub type Shared = Arc<Mutex<State>>;
 pub type Events = broadcast::Sender<String>;
@@ -69,6 +76,12 @@ async fn run() -> Result<(), String> {
         notifications: Store::from_items(history),
         dnd: false,
         bus: None,
+        clipboard: Vec::new(),
+        recent: read(&state_dir.join("recent.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default(),
+        recent_path: state_dir.join("recent.json"),
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -103,6 +116,8 @@ async fn run() -> Result<(), String> {
         Ok(conn) => state.lock().await.bus = Some(conn),
         Err(e) => eprintln!("pocod: notifications are off: {e}"),
     }
+
+    tokio::spawn(run::watch_clipboard(state.clone()));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -273,6 +288,46 @@ async fn handle(
                 bus::close(state, events, "notif.remove", id, "").await;
             }
             json!({ "ok": true })
+        }
+        "launch" => {
+            let argv: Vec<String> = req["argv"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default();
+            match run::launch(&argv).await {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "error": e }),
+            }
+        }
+        "calc" => match run::calc(req["expr"].as_str().unwrap_or_default()).await {
+            Ok(answer) => json!({ "answer": answer }),
+            Err(e) => json!({ "error": e }),
+        },
+        "clip.list" => json!({ "items": state.lock().await.clipboard }),
+        "clip.copy" => match run::copy(req["text"].as_str().unwrap_or_default()).await {
+            Ok(()) => json!({ "ok": true }),
+            Err(e) => json!({ "error": e }),
+        },
+        "recent.list" => json!({ "items": state.lock().await.recent }),
+        "recent.add" => {
+            let Some(key) = req["item"]["key"].as_str().map(String::from) else {
+                return with_id(json!({ "error": "recent.add needs item with a key" }), &req);
+            };
+            let mut st = state.lock().await;
+            remember(&mut st.recent, req["item"].clone(), RECENT_MAX, |old, _| {
+                old["key"] == key.as_str()
+            });
+            let saved = serde_json::to_string(&st.recent)
+                .map_err(|e| e.to_string())
+                .and_then(|text| std::fs::write(&st.recent_path, text).map_err(|e| e.to_string()));
+            match saved {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "error": format!("{}: {e}", st.recent_path.display()) }),
+            }
         }
         "dnd.set" | "dnd.toggle" => {
             let mut st = state.lock().await;

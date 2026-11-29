@@ -3,8 +3,9 @@ import QtQuick.Effects
 import Quickshell
 import qs
 
-// An app's icon (a theme name, a desktop entry id or a path) in one colour, as status
-// icons are on the boards. Falls back to one of the canvas's icons.
+// An app's icon (a theme name, a desktop entry id, a path or a URL), as HBarExpand says:
+// a symbolic icon is recoloured to `color`, a full-colour one is shown desaturated.
+// Falls back to one of the canvas's icons.
 Item {
     id: root
 
@@ -13,15 +14,20 @@ Item {
     property real size: 18
     property color color: Theme.tok.fg
 
-    readonly property string path: {
-        if (source === "")
+    readonly property string name: {
+        if (source === "" || source.startsWith("/") || source.includes("://"))
             return "";
+        return DesktopEntries.heuristicLookup(source)?.icon || source;
+    }
+    readonly property string symbolic: name !== "" ? Quickshell.iconPath(name + "-symbolic", true) : ""
+    readonly property string path: {
+        if (symbolic !== "")
+            return symbolic;
         if (source.startsWith("/"))
             return "file://" + source;
         if (source.includes("://"))
             return source;
-        const entry = DesktopEntries.heuristicLookup(source);
-        return Quickshell.iconPath(entry?.icon || source, true);
+        return name !== "" ? Quickshell.iconPath(name, true) : "";
     }
 
     implicitWidth: size
@@ -37,16 +43,23 @@ Item {
         layer.enabled: true
     }
 
-    // The image only shapes a block of the colour.
+    // Symbolic: the image only shapes a block of the colour.
     Rectangle {
         anchors.fill: parent
-        visible: image.status === Image.Ready
+        visible: image.status === Image.Ready && root.symbolic !== ""
         color: root.color
         layer.enabled: true
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: image
         }
+    }
+
+    MultiEffect {
+        anchors.fill: parent
+        visible: image.status === Image.Ready && root.symbolic === ""
+        source: image
+        saturation: -1
     }
 
     Icon {

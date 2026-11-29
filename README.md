@@ -7,7 +7,7 @@ It is two processes:
 - `poco-shell` draws every surface. It is a Quickshell config in `shell/`.
 - `pocod` owns the config, is the notification server and does everything that changes the system. It is in `daemon/`, with the `poco` CLI.
 
-At the moment poco draws the wallpaper ("blooms", the desk on every board), the peek strip with its expanded panel and tray, the toasts and the volume OSD, all themed from the config.
+At the moment poco draws the wallpaper ("blooms", the desk on every board), the peek strip with its expanded panel and tray, the palette, the toasts and the volume OSD, all themed from the config.
 
 ## Run
 
@@ -65,6 +65,27 @@ From left to right: workspaces (wide is the current one, urgent ones in the urge
 Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. "+N" lists every item; `h` there moves the selected one in or out of the strip and writes `strip.tray.shown`.
 
 The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one.
+
+## The palette
+
+`poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 760 px wide; `mode=voice` (mod+v) opens it listening. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:
+
+| Prefix | Mode | What it lists |
+|---|---|---|
+| `>` | cmd | commands and settings |
+| `/` | find | open windows (files and notes later) |
+| `!` | notif | the notification history: ↵ default action, ctrl+↵ the second, del dismisses, shift+del clears all |
+| `cb ` | clip | text copied since pocod started: ↵ copies it again |
+| `=` | calc | `qalc`'s answer: ↵ copies it. An expression typed without `=` gets an answer row too. |
+| `~` `@` `;` `pw ` | people, agent, chars, pw | not built yet: the palette says so |
+
+↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.
+
+Apps start as niri's children through its socket. Apps that run in a terminal start with `xdg-terminal-exec`. The empty palette shows what you ran recently, kept in `~/.local/state/poco/recent.json`.
+
+The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept.
+
+Voice, plain words, chats, agents, characters and Bitwarden have their frontend and their ops, which answer that the backend isn't built yet.
 
 ## Notifications
 
