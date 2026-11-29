@@ -277,7 +277,7 @@ async fn handle(
             let st = state.lock().await;
             json!({ "config": st.config, "problems": st.problems })
         }
-        "config.set" => set(&req, state, events).await,
+        "config.set" | "config.unset" => set(&req, state, events).await,
         "ui" => {
             if events.receiver_count() == 0 {
                 json!({ "error": "the shell isn't running" })
@@ -347,11 +347,22 @@ async fn handle(
             Err(e) => json!({ "error": e }),
         },
         "clip.list" => json!({ "items": state.lock().await.clipboard }),
+        "clip.clear" => {
+            state.lock().await.clipboard.clear();
+            json!({ "ok": true })
+        }
         "clip.copy" => match run::copy(req["text"].as_str().unwrap_or_default()).await {
             Ok(()) => json!({ "ok": true }),
             Err(e) => json!({ "error": e }),
         },
+        "version" => json!({ "version": env!("CARGO_PKG_VERSION") }),
         "recent.list" => json!({ "items": state.lock().await.recent }),
+        "recent.clear" => {
+            let mut st = state.lock().await;
+            st.recent.clear();
+            let _ = std::fs::write(&st.recent_path, "[]");
+            json!({ "ok": true })
+        }
         "recent.add" => {
             let Some(key) = req["item"]["key"].as_str().map(String::from) else {
                 return with_id(json!({ "error": "recent.add needs item with a key" }), &req);
@@ -400,12 +411,18 @@ fn with_id(mut reply: Value, req: &Value) -> Value {
 
 async fn set(req: &Value, state: &Shared, events: &Events) -> Value {
     let Some(key) = req["key"].as_str() else {
-        return json!({ "error": "config.set needs key and value" });
+        return json!({ "error": "config.set and config.unset need a key" });
     };
     let path = state.lock().await.config_path.clone();
     let written = read(&path)
         .map_err(|e| vec![e])
-        .and_then(|text| config::set(&text, key, &req["value"]))
+        .and_then(|text| {
+            if req["op"] == "config.unset" {
+                config::unset(&text, key)
+            } else {
+                config::set(&text, key, &req["value"])
+            }
+        })
         .and_then(|text| {
             std::fs::write(&path, text).map_err(|e| vec![format!("{}: {e}", path.display())])
         });

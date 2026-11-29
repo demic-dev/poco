@@ -94,7 +94,12 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
         let done = match op {
             "volume.set" => {
                 let value = req["value"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
-                system::wpctl(&["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{value:.2}")]).await
+                let node = if req["input"] == true {
+                    "@DEFAULT_AUDIO_SOURCE@"
+                } else {
+                    "@DEFAULT_AUDIO_SINK@"
+                };
+                system::wpctl(&["set-volume", node, &format!("{value:.2}")]).await
             }
             "volume.step" => {
                 let by = req["by"].as_i64().unwrap_or(5);

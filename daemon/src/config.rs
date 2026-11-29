@@ -20,6 +20,9 @@ shown = []
 low_battery = true
 heat = true
 
+[notifications]
+toast = 6
+
 [idle]
 lock = 300
 suspend = 600
@@ -82,6 +85,26 @@ pub fn set(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> 
     Ok(text)
 }
 
+/// Removes `key` from `user`, so it falls back to its default. Comments elsewhere survive.
+pub fn unset(user: &str, key: &str) -> Result<String, Vec<String>> {
+    let mut doc: DocumentMut = user
+        .parse()
+        .map_err(|e: toml_edit::TomlError| vec![e.to_string()])?;
+    let Some((path, name)) = key.rsplit_once('.') else {
+        return Err(vec![format!("{key}: expected section.key")]);
+    };
+    let mut table = Some(doc.as_table_mut());
+    for part in path.split('.') {
+        table = table
+            .and_then(|t| t.get_mut(part))
+            .and_then(Item::as_table_mut);
+    }
+    if let Some(table) = table {
+        table.remove(name);
+    }
+    Ok(doc.to_string())
+}
+
 fn merge(base: &mut Value, over: Value) {
     match (base, over) {
         (Value::Object(base), Value::Object(over)) => {
@@ -119,6 +142,12 @@ fn validate(config: &Value) -> Vec<String> {
         if !get(config, key).is_boolean() {
             problems.push(format!("{key}: expected true or false"));
         }
+    }
+    if !get(config, "notifications.toast")
+        .as_u64()
+        .is_some_and(|s| [4, 6, 10].contains(&s))
+    {
+        problems.push("notifications.toast: expected 4, 6 or 10 seconds".into());
     }
     for key in ["idle.lock", "idle.suspend"] {
         if !get(config, key).is_u64() {
@@ -230,6 +259,15 @@ mod tests {
             load(&after).unwrap()["strip"]["tray"]["shown"],
             json!(["syncthing", "nextcloud"])
         );
+    }
+
+    #[test]
+    fn unset_falls_back_to_the_default_and_keeps_comments() {
+        let before = "# mine\n[appearance]\nskin = \"glass\"\ntheme = \"dark\"\n";
+        let after = unset(before, "appearance.skin").unwrap();
+        assert_eq!(after, "# mine\n[appearance]\ntheme = \"dark\"\n");
+        assert_eq!(load(&after).unwrap()["appearance"]["skin"], "calm");
+        assert_eq!(unset("", "appearance.skin").unwrap(), "");
     }
 
     #[test]

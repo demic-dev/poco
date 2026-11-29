@@ -66,6 +66,7 @@ Item {
     function commands() {
         const c = (id, title, icon, keyHint, run, extra) => Object.assign({ key: "cmd:" + id, kind: "cmd", title: title, icon: icon, keyHint: keyHint, run: run, note: "" }, extra);
         return [
+            c("settings", "Settings", "sliders", "", ui({ surface: "settings" }), { note: "Every setting, in one window" }),
             c("notifications", "Notifications", "bell", "mod+n", ui({ surface: "panel", column: "notifications" }), { note: Pocod.unread + " unread" }),
             c("calendar", "Calendar", "calendar", "", ui({ surface: "panel", column: "calendar" })),
             c("peek", "Peek strip", "window", "mod+b", ui({ surface: "peek" })),

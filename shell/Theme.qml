@@ -49,7 +49,6 @@ Singleton {
             space: [0, 2, 4, 8, 12, 16, 24, 32],
             peekHoldDelay: 300,
             peekEventHold: 4000,
-            toastTimeout: 6000,
             toastMaxVisible: 3,
             osdHold: 1200,
             // HMotion: one set of durations (ms) and curves for every surface.

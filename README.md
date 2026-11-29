@@ -109,6 +109,10 @@ One player for every app that plays, over MPRIS; the active one is the one that 
 
 pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the system volume: a chat message (a notification whose category starts with `im`), a critical notification, the charger going in or out, and each `volume.step` (off by default). Do not disturb silences all but critical ones and the volume tick. Sounds listed in `sound.off` never play.
 
+## Settings
+
+`poco ui surface=settings` (or `section=Sound`), or "Settings" in the palette, opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents, Screenshots & recording and Usage show why they are off.
+
 ## Themes for other apps
 
 pocod writes these from the skin, the theme and the accent, and rewrites a file only when its text changes. "auto" turns light at 07:00 and dark at 19:30.

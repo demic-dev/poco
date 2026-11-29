@@ -1,0 +1,304 @@
+import QtQuick
+import Quickshell
+import Quickshell.Bluetooth
+import Quickshell.Networking
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
+import qs
+
+// What each Settings section holds (boards HSettingsGlass, HSettingsSections, HUsage).
+// A row with `key` reads and writes that line of config.toml; `get`/`set` rows reach a
+// service instead. `off` rows aren't built yet: they show the board's value, dimmed.
+QtObject {
+    id: root
+
+    required property var win
+
+    readonly property var sink: Pipewire.defaultAudioSink
+    readonly property var source: Pipewire.defaultAudioSource
+    readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
+    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property var profiles: ["power-saver", "balanced", "performance"]
+
+    function minutes(s) {
+        return s === 0 ? "Never" : `${s / 60} min`;
+    }
+
+    function sw(l, key, sub) {
+        return { t: "toggle", l: l, key: key, sub: sub };
+    }
+    function seg(l, key, opts, sub) {
+        return { t: "seg", l: l, key: key, sub: sub, opts: opts.map(o => Array.isArray(o) ? o : [o, o]) };
+    }
+    function off(row, v) {
+        return Object.assign(row, { off: true, v: v });
+    }
+    function grp(label, rows) {
+        return { t: "group", label: label, rows: rows };
+    }
+    function note(icon, text, tone, btn, act) {
+        return { t: "note", icon: icon, text: text, tone: tone ?? "", btn: btn ?? "", act: act };
+    }
+    function open(path) {
+        Pocod.call("launch", { argv: ["xdg-open", path] });
+    }
+    function notBuilt(what) {
+        return note("alert", `${what} isn't built yet.`, "");
+    }
+
+    readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco"
+    readonly property var niriNote: note("region", "niri owns these settings, in its own config file.", "", "Open niri config", () => open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/niri/config.kdl"))
+
+    readonly property var all: [
+        { group: "LOOK", icon: "sun", title: "Appearance", sub: "How every surface looks.", page: "appearance", cols: [[
+                { t: "skins", label: "Skin" },
+                grp("Colour", [
+                    seg("Theme", "appearance.theme", [["Dark", "dark"], ["Light", "light"], ["Auto", "auto"]], "Auto switches at 07:00 and 19:30"),
+                    { t: "accent", l: "Accent", key: "appearance.accent" },
+                    off({ t: "slider", l: "Frost", sub: "Clear → solid" }, [.76, "76%"]),
+                    off(seg("Corners", "", ["Square", "Soft", "Round"], "Calm is always round"), "Soft")
+                ])
+            ], [
+                grp("Type", [
+                    off({ t: "select", l: "Interface font" }, "Manrope"),
+                    off({ t: "select", l: "Monospace font", mono: true }, "JetBrains Mono"),
+                    off({ t: "slider", l: "Text size" }, [.4, "100%"]),
+                    off(seg("Density", "", ["Comfortable", "Compact"], "Row height in lists"), "Comfortable")
+                ]),
+                grp("Motion and wallpaper", [
+                    seg("Motion", "appearance.motion", [["Full", "full"], ["Reduced", "reduced"], ["Off", "off"]], "Reduced keeps fades, drops slides"),
+                    { t: "wallpaper", l: "Wallpaper", key: "appearance.wallpaper" }
+                ]),
+                { t: "preview", label: "Live preview" }
+            ]] },
+        { group: "LOOK", icon: "window", title: "Peek strip & panels", sub: "The strip along the top edge", cap: "The preview at the top follows the strip's skin and accent.", cols: [[
+                { t: "strip" },
+                grp("Showing it", [
+                    off(sw("Hold mod to peek"), true),
+                    off({ t: "slider", l: "Hold delay" }, [.3, "300 ms"]),
+                    off(sw("Pointer at the top edge", "", "2 px trigger zone"), true),
+                    seg("Stay visible", "strip.mode", [["Never", "hidden"], ["On events", "events"], ["Always", "always"]])
+                ])
+            ], [
+                grp("What it shows", [
+                    off({ t: "chips", l: "Segments" }, ["*Workspaces", "*Clock", "*Status", "*Unread count", "*Media", "Agent jobs"]),
+                    off(seg("Clock", "", ["12 h", "24 h"]), "24 h"),
+                    off(sw("Show the date"), true),
+                    off(seg("On display", "", ["Focused", "Primary", "All"]), "Primary")
+                ])
+            ]] },
+        { group: "SHELL", icon: "search", title: "Palette", sub: "How it opens, ranks and remembers", cap: "Prefixes and their providers live under Providers, so this page stays about the palette itself.", cols: [[
+                grp("Opening", [
+                    { t: "key", l: "Open", k: "mod+space" },
+                    off(seg("Position", "", ["Top edge", "Centre"]), "Centre"),
+                    off(seg("Width", "", ["Narrow", "Wide", "Full"]), "Narrow"),
+                    off(sw("Preview pane", "", "Hidden on screens under 1100 px wide"), true)
+                ])
+            ], [
+                grp("Results", [
+                    off({ t: "slider", l: "Results shown" }, [.5, "8"]),
+                    off(seg("Matching", "", ["Exact", "Fuzzy", "Loose"]), "Fuzzy"),
+                    off(sw("Learn from what I pick"), true),
+                    off({ t: "chips", l: "When nothing matches" }, ["*Search notes", "*Ask Claude Code", "Web search"]),
+                    { t: "btn", l: "History", btn: "Clear", sub: "Recent items and learned ranking", danger: true, act: () => Pocod.call("recent.clear", {}) }
+                ])
+            ]] },
+        { group: "SHELL", icon: "grid", title: "Providers", sub: "Prefixes, sources and what they may reach", cols: [[root.notBuilt("Providers from files")]] },
+        { group: "SHELL", icon: "bell", title: "Notifications", sub: "Toasts, history and do not disturb", cap: "Apps appear in the list the first time they notify.", cols: [[
+                grp("", [
+                    off(sw("Do not disturb on a schedule", "", "22:00 to 07:00 every day"), false),
+                    off({ t: "chips", l: "Still show during DND" }, ["*Critical", "Alarms"]),
+                    seg("Toast stays for", "notifications.toast", [["4 s", 4], ["6 s", 6], ["10 s", 10]]),
+                    off(seg("On the lock screen", "", ["Hide", "Count", "Full"]), "Count")
+                ])
+            ], [
+                grp("Per app", [{ t: "devices", off: true, list: () => [...new Set(Pocod.notifications.map(n => n.app).filter(a => a))].map(a => ({ icon: "bell", l: a, state: "banners" })) }])
+            ]] },
+        { group: "SHELL", icon: "mic", title: "Voice", sub: "What listens, and when", feature: "voice", cols: [[]] },
+        { group: "SHELL", icon: "sparkle", title: "Agents", sub: "What your harness may do for you", feature: "agent", cols: [[]] },
+        { group: "SHELL", icon: "clipboard", title: "Clipboard", sub: "What gets remembered, and for how long", cap: "History lives in pocod's memory, so a restart clears it.", cols: [[
+                grp("History", [
+                    off(sw("Keep clipboard history"), true),
+                    off({ t: "slider", l: "Items kept" }, [.2, "100"]),
+                    off(seg("Clear unpinned after", "", ["1 h", "24 h", "Never"]), "Never"),
+                    off(sw("Keep images", "", "Up to 20 MB each"), false)
+                ])
+            ], [
+                grp("Privacy", [
+                    off(sw("Skip secrets", "", "Password managers mark copies as secret; they are never stored"), true),
+                    off(seg("Primary selection", "", ["Separate", "Merged", "Off"], "The middle-click buffer"), "Off"),
+                    { t: "btn", l: "Everything", btn: "Clear now", danger: true, act: () => Pocod.call("clip.clear", {}) }
+                ])
+            ]] },
+        { group: "SHELL", icon: "note", title: "Notes & index", sub: "What the / search can see", cols: [[root.notBuilt("The index")]] },
+        { group: "SHELL", icon: "camera", title: "Screenshots & recording", sub: "Where captures go and what they include", feature: "capture", cols: [[
+                grp("Screenshots", [
+                    off({ t: "select", l: "Save to", mono: true }, "~/Pictures/Screenshots"),
+                    off({ t: "select", l: "File name", mono: true, sub: "e.g. 2026-11-20_143205.png" }, "%Y-%m-%d_%H%M%S"),
+                    off(seg("Format", "", ["PNG", "JPG", "WebP"]), "PNG"),
+                    off(sw("Copy to clipboard"), true),
+                    off(sw("Show the pointer"), false)
+                ])
+            ], [
+                grp("Recording", [
+                    off(seg("Format", "", ["MP4", "WebM", "GIF"]), "MP4"),
+                    off(seg("Frame rate", "", ["30", "60"]), "60"),
+                    off({ t: "chips", l: "Record audio" }, ["*Microphone", "*System"]),
+                    off(seg("Countdown", "", ["Off", "3 s", "5 s"]), "3 s"),
+                    { t: "key", l: "Stop recording", k: "mod+shift+r" }
+                ])
+            ]] },
+        { group: "INPUT", icon: "keyboard", title: "Keyboard", sub: "Layouts and typing", cols: [[root.niriNote]] },
+        { group: "INPUT", icon: "key", title: "Shortcuts", sub: "Every key poco and niri answer to", cols: [[
+                note("key", "poco's keys are in niri/poco.kdl, which pocod writes. Recording new keys here isn't built yet.", ""),
+                grp("", [
+                    { t: "key", l: "Open palette", k: "mod+space" },
+                    { t: "key", l: "Push to talk", k: "mod+v" },
+                    { t: "key", l: "Control center", k: "mod+c" },
+                    { t: "key", l: "Notifications", k: "mod+n" },
+                    { t: "key", l: "Do not disturb", k: "mod+d" },
+                    { t: "key", l: "Lock", k: "mod+l" },
+                    { t: "key", l: "Session menu", k: "mod+esc" }
+                ])
+            ]] },
+        { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", sub: "Pointer speed, scrolling and gestures", cols: [[root.niriNote]] },
+        { group: "INPUT", icon: "region", title: "Workspaces & windows", sub: "Shared between poco and niri", cols: [[
+                grp("", [
+                    { t: "ro", l: "Workspaces", v: "from niri" },
+                    { t: "ro", l: "Layout", v: "from niri" },
+                    { t: "ro", l: "Gaps", v: "from niri" },
+                    { t: "ro", l: "Focus follows mouse", v: "from niri" },
+                    { t: "ro", l: "Window rules", v: "from niri" }
+                ]),
+                root.niriNote
+            ]] },
+        { group: "HARDWARE", icon: "monitor", title: "Displays", sub: "Arrangement, scale and night light", cols: [[
+                grp("Night light", [
+                    { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, set: on => Pocod.call("nightlight.set", { on: on }) },
+                    off({ t: "value", l: "Schedule", sub: "The same hours as the auto theme" }, "19:30 to 07:00"),
+                    off({ t: "slider", l: "Warmth" }, [.65, "4000 K"])
+                ])
+            ], [root.niriNote]] },
+        { group: "HARDWARE", icon: "volume", title: "Sound", sub: "Devices, levels and alerts", cap: "Per-app volume stays in the control center, where you need it mid-call; this page is for devices.", cols: [[
+                grp("Output", [
+                    { t: "devices", list: () => Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio).map(n => ({ icon: /blue|head/i.test(n.name) ? "headphones" : /hdmi/i.test(n.name) ? "monitor" : "speaker", l: n.description || n.name, radio: n === root.sink, act: () => Pocod.call("audio.default", { node: n.id }) })) },
+                    { t: "slider", l: "Volume", get: () => root.sink?.audio?.volume ?? 0, text: f => `${Math.round(f * 100)}`, set: f => Pocod.call("volume.set", { value: f }) },
+                    off(sw("Allow above 100%"), false)
+                ]),
+                grp("Alerts", [
+                    seg("Alert sound", "sound.enabled", [["None", false], ["Soft", true]]),
+                    { t: "slider", l: "Alert volume", key: "sound.volume", text: f => `${Math.round(f * 100)}` }
+                ])
+            ], [
+                grp("Input", [
+                    { t: "devices", list: () => Pipewire.nodes.values.filter(n => !n.isSink && !n.isStream && n.audio).map(n => ({ icon: "mic", l: n.description || n.name, radio: n === root.source, act: () => Pocod.call("audio.default", { node: n.id }) })) },
+                    { t: "meter", l: "Input level" },
+                    { t: "slider", l: "Input volume", get: () => root.source?.audio?.volume ?? 0, text: f => `${Math.round(f * 100)}`, set: f => Pocod.call("volume.set", { value: f, input: true }) },
+                    off(sw("Noise suppression"), false)
+                ])
+            ]] },
+        { group: "HARDWARE", icon: "wifi", title: "Network & Bluetooth", sub: "Connections and nearby devices", cap: "Quick toggles and joining a network live in the control center; this page manages what is saved.", cols: [[
+                grp("Wi-Fi", [
+                    { t: "toggle", l: "Wi-Fi", get: () => Networking.wifiEnabled, set: on => Pocod.call("wifi.enable", { on: on }) },
+                    { t: "devices", list: () => (root.wifi?.networks.values ?? []).filter(n => n.known).map(n => ({ icon: "wifi", l: n.name, sub: n.connected ? "Connected" : "Saved", dot: n.connected ? "ok" : "" })) }
+                ])
+            ], [
+                grp("Bluetooth", [
+                    { t: "toggle", l: "Bluetooth", get: () => root.adapter?.enabled ?? false, set: on => Pocod.call("bt.power", { adapter: root.adapter.dbusPath, on: on }) },
+                    off(sw("Visible to others", "", "Only while this page is open"), false),
+                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: /head|audio/.test(d.icon) ? "headphones" : /keyboard/.test(d.icon) ? "keyboard" : /phone/.test(d.icon) ? "phone" : "bluetooth", l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off" })) }
+                ])
+            ]] },
+        { group: "HARDWARE", icon: "bolt", title: "Power", sub: "Battery, profiles and idle", cols: [[
+                { t: "battery" },
+                grp("Profile", [
+                    { t: "seg", l: "Power profile", opts: [["Saver", "power-saver"], ["Balanced", "balanced"]].concat(PowerProfiles.hasPerformanceProfile ? [["Performance", "performance"]] : []), get: () => root.profiles[PowerProfiles.profile], set: p => Pocod.call("power.set", { profile: p }) },
+                    off(sw("Saver below 20%"), false)
+                ])
+            ], [
+                grp("When idle", [
+                    off(seg("Dim after", "", ["1 min", "2 min", "5 min", "Never"]), "Never"),
+                    Object.assign(seg("Suspend after", "idle.suspend", [["5 min", 300], ["15 min", 900], ["30 min", 1800], ["Never", 0]]), { fmt: root.minutes }),
+                    off({ t: "select", l: "Lid closed" }, "Suspend"),
+                    off({ t: "select", l: "Power button" }, "Suspend")
+                ]),
+                grp("Battery", [
+                    off(sw("Stop charging at 80%", "", "Better for long-term battery health"), false),
+                    off(seg("Warn at", "", ["10%", "15%", "20%"]), "10%")
+                ])
+            ]] },
+        { group: "SYSTEM", icon: "lock", title: "Lock & session", sub: "Locking, unlocking and logging in", cols: [[
+                grp("Locking", [
+                    Object.assign(seg("Lock when idle", "idle.lock", [["1 min", 60], ["5 min", 300], ["15 min", 900], ["Never", 0]]), { fmt: root.minutes }),
+                    off(sw("Lock on suspend"), true),
+                    off(sw("Lock when I walk away", "", "When your phone leaves Bluetooth range"), false),
+                    off({ t: "chips", l: "Unlock with" }, ["*Password", "Fingerprint", "Security key"])
+                ])
+            ], [
+                grp("Lock screen", [
+                    off(seg("Notifications", "", ["Hide", "Count", "Full"]), "Count"),
+                    off(sw("Media controls"), true),
+                    off(sw("Blur the wallpaper"), false)
+                ]),
+                grp("Session", [
+                    off(seg("At login", "", ["Empty desktop", "Restore last"]), "Empty desktop"),
+                    { t: "key", l: "Session menu", k: "mod+esc" }
+                ])
+            ]] },
+        { group: "SYSTEM", icon: "eyeoff", title: "Privacy", sub: "What can see, hear and remember", cols: [[
+                note("check", "poco sends nothing anywhere. No telemetry, and crash reports only when you choose to send one.", "ok"),
+                grp("History", [
+                    { t: "value", l: "Clipboard history", v: "In memory", chev: true, act: () => root.win.go("Clipboard") },
+                    { t: "btn", l: "Recent items", btn: "Clear", danger: true, act: () => Pocod.call("recent.clear", {}) }
+                ])
+            ], [
+                grp("Indicators", [
+                    off(sw("Mic, camera and screen dot", "", "Shown in the strip while in use"), false),
+                    off(sw("Name the app", "", "The dot expands to show who is using it"), false)
+                ])
+            ]] },
+        { group: "SYSTEM", icon: "timer", title: "Usage", sub: "Screen time, limits and breaks", page: "usage", feature: "usage", cols: [[
+                grp("Habits", [
+                    off(sw("Count usage", "", "Focused app while active, idle after 2 min"), false),
+                    off({ t: "value", l: "Downtime", sub: "Only the apps you allow open from the palette; notifications wait", chev: true }, "23:30 – 07:00"),
+                    off(sw("Break reminder", "", "After 50 minutes of active use"), false),
+                    off(sw("Weekly summary", "", "A notification on Sunday evening"), false),
+                    off({ t: "value", l: "Keep history", chev: true }, "90 days")
+                ])
+            ]] },
+        { group: "SYSTEM", icon: "eye", title: "Accessibility", sub: "Seeing, hearing, typing and pointing", cols: [[
+                grp("Seeing", [
+                    off(sw("Reduce transparency"), false),
+                    off(sw("High contrast"), false),
+                    off(sw("Thicker focus ring"), false),
+                    { t: "value", l: "Reduce motion", v: "from Appearance", chev: true, act: () => root.win.go("Appearance") }
+                ])
+            ], [
+                grp("Typing and hearing", [
+                    off(sw("Screen reader"), false),
+                    off(sw("Sticky keys"), false),
+                    off(seg("Colour filter", "", ["None", "Grey", "Warm"]), "None")
+                ])
+            ]] },
+        { group: "SYSTEM", icon: "globe", title: "Region & language", sub: "Words, dates and units", cols: [[root.notBuilt("Region & language")]] },
+        { group: "SYSTEM", icon: "cube", title: "Default apps", sub: "What opens when an action needs an app", cols: [[root.notBuilt("Default apps")]] },
+        { group: "SYSTEM", icon: "restart", title: "Updates & about", sub: "Version, your config, and help", cols: [[
+                { t: "about" },
+                grp("Updates", [
+                    off(seg("Channel", "", ["Stable", "Beta", "Nightly"]), "Stable"),
+                    off(seg("Install updates", "", ["Ask", "Automatically"]), "Ask")
+                ])
+            ], [
+                grp("Your config", [
+                    { t: "value", l: "Config folder", v: "~/.config/poco", mono: true, chev: true, act: () => root.open(root.configDir) },
+                    off({ t: "btn", l: "Export settings", btn: "Export…", sub: "A .tar.gz with config and providers" }),
+                    off({ t: "btn", l: "Import settings", btn: "Import…" }),
+                    off({ t: "btn", l: "Reset everything", btn: "Reset…", sub: "Asks first; keeps a backup", danger: true })
+                ]),
+                grp("Help", [
+                    { t: "value", l: "Logs", v: "journalctl --user -u pocod", mono: true, act: () => Pocod.call("clip.copy", { text: "journalctl --user -u pocod" }) },
+                    off({ t: "value", l: "Report a problem", chev: true }, "Opens a pre-filled issue")
+                ])
+            ]] }
+    ]
+}

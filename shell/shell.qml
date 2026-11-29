@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Wayland
 import qs.palette
+import qs.settings
 import qs.strip
 
 ShellRoot {
@@ -19,6 +20,7 @@ ShellRoot {
     SessionMenu {}
     Lock {}
     Auth {}
+    Settings {}
 
     // strip.mode = "always": windows make room for the strip, 12 px from the edge and 40 high.
     PanelWindow {

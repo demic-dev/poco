@@ -99,7 +99,7 @@ Scope {
         onTriggered: {
             root.now = Date.now();
             for (const t of root.toasts)
-                if (t.urgency < 2 && root.now - t.shownAt > Theme.tok.toastTimeout)
+                if (t.urgency < 2 && root.now - t.shownAt > (Pocod.config.notifications?.toast ?? 6) * 1000)
                     root.leave(t.id);
         }
     }

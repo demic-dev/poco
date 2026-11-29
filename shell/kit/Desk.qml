@@ -8,14 +8,16 @@ import qs
 Rectangle {
     id: root
 
-    readonly property string path: Pocod.config.appearance?.wallpaper ?? ""
+    property string path: Pocod.config.appearance?.wallpaper ?? ""
+    // Another skin's desk, for a preview of it.
+    property var desk: Theme.tok.desk
 
-    color: Theme.tok.desk.base
+    color: desk.base
 
     Canvas {
         id: blooms
 
-        readonly property var desk: Theme.tok.desk
+        readonly property var desk: root.desk
 
         anchors.fill: parent
         visible: root.path === ""
