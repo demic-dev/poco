@@ -14,9 +14,9 @@
           src = ./daemon;
           cargoLock.lockFile = ./daemon/Cargo.lock;
           nativeBuildInputs = [ pkgs.makeWrapper ];
-          # The calculator, clipboard history, night light, volume and shell sounds.
+          # The calculator, clipboard history, night light, volume, shell sounds and themes.
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire ]} \
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps ]} \
               --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo
           '';
           meta.mainProgram = "pocod";
@@ -48,6 +48,8 @@
               makeWrapper ${pkgs.quickshell}/bin/quickshell $out/bin/poco-shell --add-flags "-p $out/share/poco-shell"
             '';
       });
+
+      homeModules.default = import ./nix/hm.nix self;
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {

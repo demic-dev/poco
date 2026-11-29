@@ -1,5 +1,6 @@
 pub mod config;
 pub mod notifications;
+pub mod themes;
 
 use serde_json::{Value, json};
 use std::path::PathBuf;

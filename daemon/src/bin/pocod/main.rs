@@ -1,6 +1,7 @@
 //! pocod: serves JSON lines on $XDG_RUNTIME_DIR/poco.sock, owns poco's config
 //! and is the notification server.
 
+mod apply;
 mod bus;
 mod controls;
 mod run;
@@ -41,6 +42,10 @@ pub struct State {
     controls: controls::Controls,
     /// Wakes a sleep that waits for the lock screen.
     locked: Arc<tokio::sync::Notify>,
+    /// Wakes the themes after a config change.
+    themes: Arc<tokio::sync::Notify>,
+    /// The lock screen is up: a shell that (re)connects locks again.
+    is_locked: bool,
 }
 
 /// What the empty palette offers first.
@@ -93,6 +98,8 @@ async fn run() -> Result<(), String> {
         system: None,
         controls: controls::Controls::default(),
         locked: Arc::new(tokio::sync::Notify::new()),
+        themes: Arc::new(tokio::sync::Notify::new()),
+        is_locked: false,
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -129,6 +136,7 @@ async fn run() -> Result<(), String> {
     }
 
     tokio::spawn(run::watch_clipboard(state.clone()));
+    tokio::spawn(apply::watch(state.clone()));
     match zbus::Connection::system().await {
         Ok(bus) => state.lock().await.system = Some(bus),
         Err(e) => eprintln!("pocod: the control center can't change anything: system bus: {e}"),
@@ -182,6 +190,7 @@ async fn reload(state: &Shared, events: &Events) {
     for p in &st.problems {
         eprintln!("pocod: config: {p}");
     }
+    st.themes.notify_one();
     let _ = events.send(config_event(&st).to_string());
 }
 
@@ -243,6 +252,10 @@ async fn handle(
                 let _ = out.send(config_event(&st).to_string());
                 let _ = out.send(notifications_event(&st).to_string());
                 let _ = out.send(controls::event(&st).to_string());
+                // A shell restarted under a lock screen must put it back up.
+                if st.is_locked {
+                    let _ = out.send(json!({ "event": "ui", "surface": "lock" }).to_string());
+                }
             }
             let (mut rx, out) = (events.subscribe(), out.clone());
             tokio::spawn(async move {

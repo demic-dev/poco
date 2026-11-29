@@ -109,6 +109,34 @@ One player for every app that plays, over MPRIS; the active one is the one that 
 
 pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the system volume: a chat message (a notification whose category starts with `im`), a critical notification, the charger going in or out, and each `volume.step` (off by default). Do not disturb silences all but critical ones and the volume tick. Sounds listed in `sound.off` never play.
 
+## Themes for other apps
+
+pocod writes these from the skin, the theme and the accent, and rewrites a file only when its text changes. "auto" turns light at 07:00 and dark at 19:30.
+
+| File under `~/.config` | For | How the app picks it up |
+|---|---|---|
+| `gtk-3.0/poco.css`, `gtk-4.0/poco.css` | GTK and libadwaita colours | `@import url("poco.css");` in `gtk.css` |
+| `ghostty/themes/poco` | Ghostty, and the terminal tools inside it | `theme = poco`; pocod sends SIGUSR2 to reload |
+| `zathura/pocorc` | zathura | `include pocorc` in `zathurarc` |
+| `qt5ct/colors/poco.conf`, `qt6ct/colors/poco.conf` | Qt apps | qt5ct/qt6ct with `color_scheme_path` set to it |
+| `vesktop/themes/poco.theme.css` | Vesktop | turn on "poco" in Vesktop's themes |
+| `zen/<profile>/chrome/poco.css` | Zen, every profile | `@import "poco.css";` in `userChrome.css` |
+| `niri/poco.kdl` | niri: poco's keys, blur for poco's surfaces, focus ring and border in the accent, HMotion's animations (none unless `motion = "full"`) | `include "poco.kdl"` at the end of `config.kdl`; niri reloads it live |
+
+It also sets dconf's `color-scheme` and the GTK 3 theme (`adw-gtk3` or `adw-gtk3-dark`), which apps follow through the settings portal. The 16 terminal colours are poco's own, made from each skin's colours; no board defines them.
+
+## Home Manager
+
+```nix
+imports = [ inputs.poco.homeModules.default ];
+programs.poco = {
+  enable = true;
+  settings = "/home/me/nixos/modules/desktop/poco";  # linked as ~/.config/poco, writable
+};
+```
+
+This installs pocod, the shell and the fonts, and starts both as user services bound to `graphical-session.target`. If the shell restarts while the screen is locked, pocod tells it to lock again.
+
 ## The palette
 
 `poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 760 px wide; `mode=voice` (mod+v) opens it listening. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:

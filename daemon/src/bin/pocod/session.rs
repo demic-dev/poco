@@ -91,7 +91,9 @@ pub async fn handle(
         }
         // The shell says the lock screen is up, so a pending sleep can go ahead.
         "session.locked" => {
-            if req["locked"].as_bool() == Some(true) {
+            let is_locked = req["locked"].as_bool() == Some(true);
+            state.lock().await.is_locked = is_locked;
+            if is_locked {
                 locked.notify_waiters();
             }
             Ok(json!({ "ok": true }))
