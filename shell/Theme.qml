@@ -132,6 +132,12 @@ Singleton {
         t.tileSelBg = glass ? Qt.alpha(t.accent, light ? .18 : .28) : "transparent";
         t.urgTile = glass ? Qt.alpha(t.urgent, light ? .14 : .22) : "transparent";
         t.urgBorder = Qt.alpha(t.urgent, glass ? .6 : .35);
+        // HBarExpand: the focused row's ring, a toggle that is on, the veil behind an open panel.
+        t.selRing = Qt.alpha(t.accent, glass ? .7 : .6);
+        t.selFill = glass ? Qt.alpha(t.accent, light ? .14 : .22) : (light ? rgba(20, 22, 28, .07) : rgba(255, 255, 255, .09));
+        t.onBg = glass ? Qt.alpha(t.accent, light ? .16 : .24) : (light ? rgba(20, 22, 28, .09) : rgba(255, 255, 255, .11));
+        t.veil = light ? (glass ? rgba(20, 24, 40, .08) : rgba(20, 22, 28, .06)) : rgba(0, 0, 0, .18);
+        t.rPanel = glass ? 20 : 24;
         return t;
     }
 }

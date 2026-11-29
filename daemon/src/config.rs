@@ -9,12 +9,19 @@ theme = "auto"
 accent = ""
 motion = "full"
 wallpaper = ""
+
+[strip]
+mode = "hidden"
+
+[strip.tray]
+shown = []
 "#;
 
 const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.skin", &["calm", "glass"]),
     ("appearance.theme", &["dark", "light", "auto"]),
     ("appearance.motion", &["full", "reduced", "off"]),
+    ("strip.mode", &["hidden", "events", "always"]),
 ];
 
 /// Reads `user` over the defaults. A config with any problem is rejected whole,
@@ -48,8 +55,11 @@ pub fn set(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> 
             .as_table_mut()
             .ok_or_else(|| vec![format!("{part}: not a table")])?;
     }
-    let mut new = to_toml(value)
-        .ok_or_else(|| vec![format!("{key}: expected a string, number or boolean")])?;
+    let mut new = to_toml(value).ok_or_else(|| {
+        vec![format!(
+            "{key}: expected a string, number, boolean or list of them"
+        )]
+    })?;
     if let Some(old) = table.get(name).and_then(Item::as_value) {
         *new.decor_mut() = old.decor().clone();
     }
@@ -92,6 +102,12 @@ fn validate(config: &Value) -> Vec<String> {
     if !get(config, "appearance.wallpaper").is_string() {
         problems.push(r#"appearance.wallpaper: expected a path, or "" for blooms"#.into());
     }
+    let shown = get(config, "strip.tray.shown").as_array();
+    if !shown.is_some_and(|items| items.iter().all(Value::is_string)) {
+        problems.push(
+            "strip.tray.shown: expected a list of tray item ids, [] for the first four".into(),
+        );
+    }
     problems
 }
 
@@ -118,6 +134,11 @@ fn to_toml(value: &Value) -> Option<toml_edit::Value> {
             .as_i64()
             .map(Into::into)
             .or_else(|| n.as_f64().map(Into::into)),
+        Value::Array(items) => items
+            .iter()
+            .map(to_toml)
+            .collect::<Option<toml_edit::Array>>()
+            .map(Into::into),
         _ => None,
     }
 }
@@ -162,6 +183,15 @@ mod tests {
     fn set_creates_the_section() {
         let after = set("", "appearance.accent", &json!("#9DB4FF")).unwrap();
         assert_eq!(load(&after).unwrap()["appearance"]["accent"], "#9DB4FF");
+    }
+
+    #[test]
+    fn set_writes_a_list() {
+        let after = set("", "strip.tray.shown", &json!(["syncthing", "nextcloud"])).unwrap();
+        assert_eq!(
+            load(&after).unwrap()["strip"]["tray"]["shown"],
+            json!(["syncthing", "nextcloud"])
+        );
     }
 
     #[test]

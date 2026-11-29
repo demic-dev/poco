@@ -252,6 +252,14 @@ async fn handle(
             bus::close(state, events, op, id, key).await;
             json!({ "ok": true })
         }
+        "notif.read" => {
+            let mut st = state.lock().await;
+            for n in &mut st.notifications.items {
+                n.unread = false;
+            }
+            publish(&st, events);
+            json!({ "ok": true })
+        }
         "notif.clear" => {
             let ids: Vec<u32> = state
                 .lock()

@@ -69,7 +69,7 @@
 
             (pkgs.writeShellApplication {
               name = "shot";
-              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim pkgs.dbus pkgs.libnotify ];
+              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim pkgs.dbus pkgs.libnotify pkgs.pipewire pkgs.wireplumber pkgs.wtype ];
               text = ''
                 if [ $# -lt 1 ]; then
                   echo "usage: shot <file.png> ['command' ...]" >&2
@@ -102,6 +102,15 @@
                 read -r DBUS_SESSION_BUS_ADDRESS bus_pid < <(dbus-daemon --config-file="$run/bus.conf" --fork --print-address=1 --print-pid=1 | paste -sd ' ')
                 export DBUS_SESSION_BUS_ADDRESS
 
+                # Audio with one silent sink at 40 %, for the volume segment and the OSD.
+                pipewire > "$run/pipewire.log" 2>&1 &
+                for _ in $(seq 50); do [ -S "$run/pipewire-0" ] && break; sleep 0.1; done
+                wireplumber > "$run/wireplumber.log" 2>&1 &
+                sleep 0.5
+                pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=poco-test media.class=Audio/Sink object.linger=1 audio.position=[FL FR] }' > /dev/null
+                sleep 0.5
+                wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.4
+
                 # satie's eDP-1 is 2560x1600 at scale 1.25.
                 echo 'output HEADLESS-1 resolution 2048x1280' > "$run/sway.conf"
                 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
@@ -114,15 +123,18 @@
                 for _ in $(seq 50); do [ -S "$run/poco.sock" ] && break; sleep 0.1; done
                 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software quickshell -p "$root/shell" > "$run/qs.log" 2>&1 &
                 sleep 3
-                # Each argument is a command line, with poco on PATH: 'poco ui surface=toast do=dismiss'.
+                # Each argument is a command line, with poco on PATH: 'poco ui surface=toast do=dismiss',
+                # 'wtype -s 300 -k Down -s 300 -k Return' for keys: one wtype per sequence, since each
+                # wtype is a new keyboard and Qt drops the first key after a keyboard appears.
                 for cmd in "$@"; do
                   bash -c "$cmd"
                   sleep 0.8
                 done
                 grim "$out"
                 cat "$run/pocod.log" >&2
-                # Headless sway has no ext-background-effect and the test bus no portal: both warnings are expected.
-                if grep -E 'WARN|ERROR' "$run/qs.log" | grep -v -e 'ext-background-effect' -e 'host portal' >&2; then exit 1; fi
+                # Expected here: no ext-background-effect in sway, no portal on the test bus, and Qt
+                # complaining as wtype's keyboards come and go.
+                if grep -E 'WARN|ERROR' "$run/qs.log" | grep -v -e 'ext-background-effect' -e 'host portal' -e 'wl_keyboard.leave' -e 'QWaylandTextInputv3' >&2; then exit 1; fi
               '';
             })
 

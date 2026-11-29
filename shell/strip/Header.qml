@@ -1,0 +1,317 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Networking
+import Quickshell.Services.Pipewire
+import Quickshell.Services.SystemTray
+import Quickshell.Services.UPower
+import Quickshell.Wayland
+import Quickshell.WindowManager
+import qs
+import qs.kit
+
+// The strip's segments (board HBarExpand): workspaces, the focused window, the clock, the
+// tray, status and the unread count. The same row heads the expanded panel.
+Item {
+    id: root
+
+    // The open column, whose segment is highlighted.
+    property string open
+    property bool expanded
+
+    signal column(string name)
+    signal trayList
+    signal trayMenu(var item, real x)
+
+    // Tray items in the strip: strip.tray.shown, or the first four.
+    readonly property var trayItems: SystemTray.items.values
+    readonly property var shownIds: {
+        const ids = Pocod.config.strip?.tray?.shown ?? [];
+        return ids.length > 0 ? ids : trayItems.slice(0, 4).map(i => i.id);
+    }
+    readonly property var shownTray: trayItems.filter(i => shownIds.includes(i.id))
+    readonly property int hiddenTray: trayItems.length - shownTray.length
+
+    readonly property var wifi: {
+        for (const device of Networking.devices.values)
+            if (device.type === DeviceType.Wifi)
+                return device.networks.values.find(n => n.connected) ?? null;
+        return null;
+    }
+    readonly property var sink: Pipewire.defaultAudioSink
+    readonly property var battery: UPower.displayDevice
+
+    implicitHeight: expanded ? 44 : 40
+
+    PwObjectTracker {
+        objects: [root.sink]
+    }
+
+    SystemClock {
+        id: clock
+
+        precision: SystemClock.Minutes
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: root.expanded ? 18 : 16
+        anchors.rightMargin: root.expanded ? 8 : 6
+        spacing: 14
+
+        // Wide is the current workspace, urgent ones take the urgent colour.
+        Row {
+            spacing: 6
+
+            Repeater {
+                model: WindowManager.windowsets.filter(w => w.shouldDisplay)
+
+                Rectangle {
+                    required property var modelData
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: modelData.active ? 22 : 8
+                    height: 8
+                    radius: 4
+                    color: modelData.urgent ? Theme.tok.urgent : modelData.active ? Theme.tok.fg : Theme.tok.fgFaint
+
+                    Behavior on width {
+                        NumberAnimation {
+                            duration: Theme.ms("base")
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Theme.tok.curveStandard
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        onClicked: modelData.activate()
+                    }
+                }
+            }
+        }
+
+        Label {
+            Layout.maximumWidth: 360
+            text: ToplevelManager.activeToplevel?.title ?? ""
+            font.pixelSize: 13
+            color: Theme.tok.fgMuted
+        }
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        Segment {
+            selected: root.open === "calendar"
+            onClicked: root.column("calendar")
+
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Qt.formatDateTime(clock.date, "ddd d MMM  hh:mm")
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        Rectangle {
+            visible: root.trayItems.length > 0
+            implicitWidth: trayRow.implicitWidth + 8
+            implicitHeight: 30
+            radius: 15
+            color: Theme.tok.bgField
+
+            Row {
+                id: trayRow
+
+                x: 4
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+
+                Repeater {
+                    model: root.shownTray
+
+                    Item {
+                        id: trayItem
+
+                        required property var modelData
+
+                        width: 26
+                        height: 26
+
+                        AppIcon {
+                            anchors.centerIn: parent
+                            source: trayItem.modelData.icon
+                            fallback: "cube"
+                            size: 15
+                            color: Theme.tok.fgMuted
+                        }
+
+                        // A dot means the app wants attention.
+                        Rectangle {
+                            visible: trayItem.modelData.status === Status.NeedsAttention
+                            x: parent.width - 9
+                            y: 3
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fg
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton || trayItem.modelData.onlyMenu)
+                                    root.trayMenu(trayItem.modelData, trayItem.mapToItem(null, 0, 0).x);
+                                else
+                                    trayItem.modelData.activate();
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    visible: root.hiddenTray > 0
+                    width: more.implicitWidth + 12
+                    height: 26
+
+                    Row {
+                        id: more
+
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "+" + root.hiddenTray
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: Theme.tok.fgFaint
+                        }
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !root.expanded
+                            icon: "chevron"
+                            size: 11
+                            color: Theme.tok.fgFaint
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.trayList()
+                    }
+                }
+            }
+        }
+
+        Segment {
+            pad: 4
+            onClicked: root.column("controls")
+
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "wifi"
+                    size: 16
+                    level: root.wifi ? Math.round(root.wifi.signalStrength * 100) : 0
+                    color: Theme.tok.fg
+                }
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.sink !== null
+                    icon: root.sink?.audio?.muted ? "mute" : "volume"
+                    size: 16
+                    level: Math.round((root.sink?.audio?.volume ?? 0) * 100)
+                    color: Theme.tok.fg
+                }
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.battery.isLaptopBattery
+                    spacing: 4
+
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "battery"
+                        size: 18
+                        level: Math.round(root.battery.percentage * 100)
+                        color: Theme.tok.fg
+                    }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !root.expanded
+                        text: Math.round(root.battery.percentage * 100) + "%"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                }
+            }
+        }
+
+        // A count instead of a bell badge: unread notifications.
+        Segment {
+            filled: true
+            selected: root.open === "notifications"
+            onClicked: root.column("notifications")
+
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "bell"
+                    size: 14
+                    color: Theme.tok.fg
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Pocod.unread
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                }
+            }
+        }
+    }
+
+    // A clickable pill around a segment, highlighted while its column is open.
+    component Segment: Rectangle {
+        id: segment
+
+        default property alias content: inner.data
+        property bool selected
+        property bool filled
+        property int pad: 10
+
+        signal clicked
+
+        implicitWidth: inner.childrenRect.width + 2 * pad
+        implicitHeight: 30
+        radius: 15
+        color: selected ? Theme.tok.selFill : filled ? Theme.tok.bgField : "transparent"
+        border.width: selected ? 1.5 : 0
+        border.color: Theme.tok.selRing
+
+        Item {
+            id: inner
+
+            x: segment.pad
+            width: childrenRect.width
+            height: parent.height
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: segment.clicked()
+        }
+    }
+}

@@ -11,6 +11,10 @@ Singleton {
 
     property var config: ({})
     property var problems: []
+    // The notification history, oldest first, and do not disturb.
+    property var notifications: []
+    property bool dnd: false
+    readonly property int unread: notifications.filter(n => n.unread).length
     readonly property bool connected: socket.connected
 
     // Every event pocod sends, e.g. {"event":"show","surface":"palette"}.
@@ -31,6 +35,9 @@ Singleton {
         if (msg.event === "config") {
             config = msg.config;
             problems = msg.problems;
+        } else if (msg.event === "notifications") {
+            notifications = msg.items;
+            dnd = msg.dnd;
         }
         if (msg.event !== undefined) {
             event(msg);

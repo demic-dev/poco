@@ -18,7 +18,7 @@ Item {
             return "";
         if (source.startsWith("/"))
             return "file://" + source;
-        if (source.startsWith("file://"))
+        if (source.includes("://"))
             return source;
         const entry = DesktopEntries.heuristicLookup(source);
         return Quickshell.iconPath(entry?.icon || source, true);

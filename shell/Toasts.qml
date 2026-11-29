@@ -14,6 +14,8 @@ Scope {
     property var toasts: []
     property var leaving: []
     property double now: Date.now()
+    // Pushed down while the strip is on screen, so the two never overlap.
+    property int top: 0
 
     readonly property int visibleCount: toasts.filter(t => !leaving.includes(t.id)).length
     readonly property bool stacked: visibleCount > 1
@@ -120,7 +122,7 @@ Scope {
                 top: true
                 right: true
             }
-            margins.top: index * (root.compactHeight + 6)
+            margins.top: root.top + index * (root.compactHeight + 6)
             // Room on the left and below for the single toast's shadow.
             implicitWidth: root.edge + Theme.tok.toastWidth + 60
             implicitHeight: root.edge + content.height + 70
@@ -142,7 +144,7 @@ Scope {
 
                 readonly property bool out: root.leaving.includes(window.modelData)
 
-                x: root.edge + 60 + (out ? Theme.px(12) : 0)
+                x: 60 + (out ? Theme.px(12) : 0)
                 y: root.edge
                 width: Theme.tok.toastWidth
                 spacing: 6
@@ -168,8 +170,8 @@ Scope {
                     NumberAnimation {
                         target: content
                         property: "x"
-                        from: root.edge + 60 + Theme.px(12)
-                        to: root.edge + 60
+                        from: 60 + Theme.px(12)
+                        to: 60
                         duration: Theme.ms("base")
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: Theme.tok.curveEnter

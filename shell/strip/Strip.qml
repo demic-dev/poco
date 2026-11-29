@@ -1,0 +1,366 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs
+import qs.kit
+
+// The peek strip and the panel it opens into (boards HNotify, HBarExpand). Hidden by
+// default: touching the top edge or `poco ui surface=peek` (mod+b) peeks, and it goes when
+// the pointer leaves. A segment, or `poco ui surface=panel column=…` (mod+n), expands it.
+// Only the expanded panel and the tray popups take the keyboard.
+PanelWindow {
+    id: root
+
+    readonly property string mode: Pocod.config.strip?.mode ?? "hidden"
+    property bool peeking: false
+    // "", a panel column ("notifications", "calendar"), "tray" or "menu".
+    property string open: ""
+    property real menuX: 0
+
+    readonly property bool panelOpen: open === "notifications" || open === "calendar"
+    readonly property bool shown: mode === "always" || peeking || open !== ""
+    readonly property real barHeight: panelOpen ? 44 + 560 + 44 : 40
+
+    function setOpen(what) {
+        open = what;
+        if (what === "notifications")
+            Pocod.call("notif.read", {});
+        if (what !== "")
+            keys.forceActiveFocus();
+    }
+
+    function toggleColumn(name) {
+        // ponytail: Controls arrives with the control center, step 6.
+        if (name === "controls")
+            return;
+        setOpen(open === name ? "" : name);
+    }
+
+    function openMenu(item, x) {
+        menu.reset(item);
+        menuX = x;
+        setOpen("menu");
+    }
+
+    // ponytail: the first screen only; follow niri's focused output once a second display matters.
+    screen: Quickshell.screens[0]
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+    exclusionMode: ExclusionMode.Ignore
+    color: "transparent"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "poco-strip"
+    WlrLayershell.keyboardFocus: open !== "" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    // Hidden, only the top edge takes the pointer; open, everything does, so a click outside closes.
+    mask: Region {
+        item: root.open !== "" ? veil : root.shown ? bar : edge
+    }
+    BackgroundEffect.blurRegion: Region {
+        x: bar.x
+        y: bar.y
+        width: root.shown ? bar.width : 0
+        height: bar.height
+        radius: bar.radius
+
+        Region {
+            item: root.open === "tray" ? trayList : root.open === "menu" ? menu : null
+            radius: 20
+        }
+    }
+
+    Connections {
+        target: Pocod
+
+        function onEvent(msg) {
+            if (msg.event !== "ui")
+                return;
+            if (msg.surface === "peek") {
+                root.peeking = !root.peeking;
+                if (root.peeking)
+                    leaveTimer.restart();
+            } else if (msg.surface === "panel") {
+                root.toggleColumn(msg.column ?? "notifications");
+            }
+        }
+    }
+
+    // Peeking from a key stays for peek.event.hold; from the pointer, until it leaves.
+    Timer {
+        id: leaveTimer
+
+        interval: Theme.tok.peekEventHold
+        onTriggered: if (!barHover.hovered)
+            root.peeking = false
+    }
+
+    Timer {
+        id: hoverTimer
+
+        interval: 300
+        onTriggered: if (!barHover.hovered && !edgeHover.hovered)
+            root.peeking = false
+    }
+
+    Rectangle {
+        id: veil
+
+        anchors.fill: parent
+        color: root.panelOpen ? Theme.tok.veil : "transparent"
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.ms("slow")
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.open !== ""
+            onClicked: root.setOpen("")
+        }
+    }
+
+    Item {
+        id: edge
+
+        width: parent.width
+        height: 1
+
+        HoverHandler {
+            id: edgeHover
+
+            onHoveredChanged: if (hovered)
+                root.peeking = true
+        }
+    }
+
+    Surface {
+        id: bar
+
+        x: 12
+        y: root.shown ? 12 : 12 - Theme.px(8)
+        width: parent.width - 24
+        height: root.barHeight
+        radius: root.panelOpen ? Theme.tok.rPanel : 20
+        opacity: root.shown ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on y {
+            NumberAnimation {
+                duration: root.shown ? Theme.ms("base") : Theme.ms("quick")
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: root.shown ? Theme.tok.curveEnter : Theme.tok.curveExit
+            }
+        }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: root.shown ? Theme.ms("base") : Theme.ms("quick")
+            }
+        }
+        Behavior on height {
+            NumberAnimation {
+                duration: Theme.ms(root.panelOpen ? "slow" : "base")
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.tok.curveStandard
+            }
+        }
+
+        HoverHandler {
+            id: barHover
+
+            onHoveredChanged: if (!hovered)
+                hoverTimer.restart()
+        }
+
+        Header {
+            id: header
+
+            width: parent.width
+            expanded: root.panelOpen
+            open: root.open
+            onColumn: name => root.toggleColumn(name)
+            onTrayList: root.setOpen(root.open === "tray" ? "" : "tray")
+            onTrayMenu: (item, x) => root.openMenu(item, x)
+        }
+
+        Item {
+            id: panel
+
+            y: 44
+            width: parent.width
+            height: parent.height - 44
+            clip: true
+            visible: root.panelOpen
+            // Content fades in after the height has started to grow.
+            opacity: root.panelOpen ? 1 : 0
+
+            Behavior on opacity {
+                SequentialAnimation {
+                    PauseAnimation {
+                        duration: root.panelOpen ? 60 : 0
+                    }
+                    NumberAnimation {
+                        duration: Theme.ms("base")
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.tok.line
+            }
+
+            // Board widths: notifications 1.45, calendar 0.95, controls 1.05 (step 6).
+            // ponytail: until Controls exists, notifications take its share.
+            Row {
+                y: 1
+                height: 560
+
+                Item {
+                    width: panel.width * 2.5 / 3.45
+                    height: parent.height
+
+                    NotificationsColumn {
+                        id: notifications
+
+                        anchors.fill: parent
+                        anchors.margins: 16
+                    }
+                }
+                Rectangle {
+                    width: 1
+                    height: parent.height
+                    color: Theme.tok.line
+                }
+                Item {
+                    width: panel.width * 0.95 / 3.45 - 1
+                    height: parent.height
+
+                    CalendarColumn {
+                        x: 16
+                        y: 16
+                        width: parent.width - 32
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 44
+                width: parent.width
+                height: 1
+                color: Theme.tok.line
+            }
+
+            Row {
+                x: 18
+                y: parent.height - 44
+                height: 44
+                spacing: 16
+
+                Repeater {
+                    model: [["←→", "column"], ["↑↓", "move"], ["tab", "next column"], ["esc", "close"], ["mod+n", "notifications"], ["mod+c", "controls"]]
+
+                    Row {
+                        required property var modelData
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+
+                        Key {
+                            keys: modelData[0]
+                        }
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData[1]
+                            font.pixelSize: 12
+                            color: Theme.tok.fgFaint
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    TrayList {
+        id: trayList
+
+        x: parent.width - 12 - width
+        y: 12 + 40 + 8
+        visible: root.open === "tray"
+        shownIds: header.shownIds
+        onMenu: item => root.openMenu(item, x + width - 26)
+        onDone: root.setOpen("")
+    }
+
+    TrayMenu {
+        id: menu
+
+        x: Math.max(12, Math.min(root.menuX + 26 - width, parent.width - 12 - width))
+        y: 12 + 40 + 8
+        visible: root.open === "menu"
+        onDone: root.setOpen("")
+    }
+
+    Item {
+        id: keys
+
+        focus: true
+
+        Keys.onPressed: event => {
+            const shift = event.modifiers & Qt.ShiftModifier;
+            if (event.key === Qt.Key_Escape) {
+                if (!(root.open === "menu" && menu.back()))
+                    root.setOpen("");
+            } else if (root.open === "menu") {
+                if (event.key === Qt.Key_Up)
+                    menu.move(-1);
+                else if (event.key === Qt.Key_Down)
+                    menu.move(1);
+                else if (event.key === Qt.Key_Right)
+                    menu.enter();
+                else if (event.key === Qt.Key_Left)
+                    menu.back();
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                    menu.activate();
+            } else if (root.open === "tray") {
+                if (event.key === Qt.Key_Up)
+                    trayList.move(-1);
+                else if (event.key === Qt.Key_Down)
+                    trayList.move(1);
+                else if (event.key === Qt.Key_Right && trayList.current)
+                    root.openMenu(trayList.current, trayList.x + trayList.width - 26);
+                else if (event.key === Qt.Key_H)
+                    trayList.toggle();
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                    trayList.activate();
+            } else if (root.panelOpen) {
+                const other = root.open === "notifications" ? "calendar" : "notifications";
+                if (event.key === Qt.Key_Tab || event.key === Qt.Key_Left)
+                    root.setOpen(other);
+                else if (event.key === Qt.Key_Right && !(root.open === "notifications" && notifications.openGroup()))
+                    root.setOpen(other);
+                else if (root.open !== "notifications")
+                    return;
+                else if (event.key === Qt.Key_Up)
+                    notifications.move(-1);
+                else if (event.key === Qt.Key_Down)
+                    notifications.move(1);
+                else if (event.key === Qt.Key_Backspace && shift)
+                    Pocod.call("notif.clear", {});
+                else if (event.key === Qt.Key_Backspace)
+                    notifications.dismiss();
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    notifications.activate();
+                    root.setOpen("");
+                }
+            }
+            event.accepted = true;
+        }
+    }
+}

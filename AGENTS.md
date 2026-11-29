@@ -10,7 +10,7 @@ The design canvas "poco: Glass & Calm" is the spec. It is claude.ai artifact `4f
 
 - `shell/` is Quickshell QML. It draws. It never spawns a process or writes a file: no `Process`, no `FileView` writes.
 - `daemon/` is pocod plus the `poco` CLI. Everything that changes something goes through pocod.
-- The shell reads live state itself where Quickshell has a service for it (PipeWire, UPower, MPRIS, tray, Bluetooth, Networking, ext-workspace through `Quickshell.WindowManager`).
+- The shell reads live state itself where Quickshell has a service for it (PipeWire, UPower, MPRIS, tray, Bluetooth, Networking, ext-workspace through `Quickshell.WindowManager`). Requests to the compositor or to an app (focus a workspace, activate a tray item) also go straight through those services; changes to the system, settings or files go through pocod.
 - The two talk JSON lines over `$XDG_RUNTIME_DIR/poco.sock`. A request is `{"id","op",…}` and gets `{"id",…}` back. Events are `{"event",…}`. `ui` is forwarded to the shell as an event (`poco ui surface=palette`), which is how niri binds reach surfaces.
 - A feature whose backend isn't built yet answers its ops with `{"disabled","why"}`, from the table in `daemon/src/lib.rs`. Its frontend still exists and shows the board's disabled state.
 - Restarting either side loses nothing. The shell resubscribes on reconnect.
@@ -29,7 +29,7 @@ The pinned version is 0.3.2 (Qt 6.12). Besides the usual services it has `Quicks
 Run these from the dev shell:
 
 - `check`: rustfmt, clippy with `-D warnings`, the tests, and a headless load of the shell. Any `WARN` or `ERROR` from Quickshell fails it.
-- `shot <png> ['command' …]`: renders the shell in headless sway at satie's logical size (2048x1280), with its own D-Bus and pocod, after running each command (`notify-send …`, `poco …`). Set `POCO_CONFIG` to a config file to start from. Fonts are the boards' (Manrope, JetBrains Mono). Compare the result with the board in both skins and both themes. Blur and shadows don't render there.
+- `shot <png> ['command' …]`: renders the shell in headless sway at satie's logical size (2048x1280), with its own D-Bus, PipeWire and pocod, after running each command (`notify-send …`, `poco …`, `wtype -s 300 -k Down …`, one `wtype` per key sequence). Set `POCO_CONFIG` to a config file to start from. Fonts are the boards' (Manrope, JetBrains Mono). Compare the result with the board in both skins and both themes. Blur and shadows don't render there.
 
 ## Git
 
