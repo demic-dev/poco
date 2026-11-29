@@ -1,6 +1,6 @@
 //! The control center's ops, Espresso and night light (board HControl).
 
-use crate::{Events, Shared, State, now, publish, sound, system};
+use crate::{Events, Shared, State, now, post, sound, system};
 use pocod::notifications::Notification;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -324,10 +324,5 @@ fn announce_unplugged(st: &mut State, events: &Events, charge: Option<u32>) {
         unread: true,
         ..Default::default()
     };
-    let id = st.notifications.add(n.clone(), 0);
-    let _ = events.send(
-        json!({ "event": "notification", "n": Notification { id, ..n }, "toast": true })
-            .to_string(),
-    );
-    publish(st, events);
+    post(st, events, n);
 }

@@ -113,6 +113,10 @@ pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the sy
 
 `poco ui surface=settings` (or `section=Sound`), or "Settings" in the palette, opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents, Screenshots & recording and Usage show why they are off.
 
+### Make permanent
+
+When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings title bar shows "Make permanent" with the number of settings changed since the last commit, counted by comparing `config.toml` with `HEAD`, so hand edits count too. It opens a popover with the files and a message naming the changes (`settings: accent, idle lock`): ↵ commits only that folder, Esc closes, d opens the diff in a terminal (`xdg-terminal-exec`), h rewords. The arrow beside it runs `git push` and shows how many commits wait. The notification after a commit offers Undo while it is local; a rejected push offers "Pull and push" (`git pull --rebase`, then push). The palette has "Make permanent" and "Push settings". With no repo, the button doesn't show.
+
 ## Themes for other apps
 
 pocod writes these from the skin, the theme and the accent, and rewrites a file only when its text changes. "auto" turns light at 07:00 and dark at 19:30.

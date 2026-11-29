@@ -25,6 +25,14 @@ Scope {
     property var pendingFocus: null
     property string why: ""
     property string version: ""
+    // Make permanent (board HPermanent): the config folder's git state, from pocod.
+    property var git: ({ repo: null })
+    property bool reviewing: false
+    property bool pushing: false
+    property string reviewError: ""
+    // The commit message: pocod's until you reword it.
+    property string draft: ""
+    property bool reworded: false
     // Items of the window, which the rows below reach.
     property Flickable flickRef: null
     property Item searchRef: null
@@ -81,6 +89,31 @@ Scope {
         undo = undo.concat([keys.map(k => ({ key: k, value: value(k) }))]);
         for (const k of keys)
             Pocod.call("config.unset", { key: k });
+    }
+
+    function refresh() {
+        Pocod.call("permanent.status", {}, r => {
+            root.git = r;
+            if (!root.reworded)
+                root.draft = r.message ?? "";
+        });
+    }
+
+    function commit(message) {
+        root.reviewError = "";
+        Pocod.call("permanent.commit", { message: message }, r => {
+            if (r.error)
+                root.reviewError = r.error;
+            else
+                root.reviewing = false;
+        });
+    }
+
+    function push() {
+        if (pushing)
+            return;
+        pushing = true;
+        Pocod.call("permanent.push", {}, () => root.pushing = false);
     }
 
     function go(title) {
@@ -150,6 +183,11 @@ Scope {
                 if (msg.section)
                     root.go(msg.section);
                 root.open = true;
+                root.refresh();
+                if (msg.do === "permanent")
+                    root.reviewing = true;
+            } else if (root.open && (msg.event === "config" || msg.event === "permanent")) {
+                root.refresh();
             }
         }
     }
@@ -240,6 +278,126 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
 
+                        // Make permanent, and the arrow that pushes: quiet when there is nothing to do.
+                        Rectangle {
+                            readonly property int count: root.git.changes?.length ?? 0
+                            readonly property int ahead: root.git.ahead ?? 0
+
+                            visible: !!root.git.repo
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: gitRow.implicitWidth + 2
+                            height: 28
+                            radius: 9
+                            color: Theme.tok.bgField
+                            border.color: Theme.tok.lineStrong
+                            clip: true
+
+                            Row {
+                                id: gitRow
+
+                                x: 1
+                                height: parent.height
+
+                                Rectangle {
+                                    width: commitRow.implicitWidth + 19
+                                    height: parent.height
+                                    color: parent.parent.count > 0 ? Theme.tok.selectBg : "transparent"
+
+                                    Row {
+                                        id: commitRow
+
+                                        x: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 8
+
+                                        Icon {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            icon: "check"
+                                            size: 13
+                                            color: gitRow.parent.count > 0 ? Theme.tok.accent : Theme.tok.ok
+                                        }
+                                        Label {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: gitRow.parent.count > 0 ? "Make permanent" : "Saved in git"
+                                            font.pixelSize: 12
+                                            font.weight: Font.Bold
+                                            color: gitRow.parent.count > 0 ? Theme.tok.fg : Theme.tok.fgMuted
+                                        }
+                                        Rectangle {
+                                            visible: gitRow.parent.count > 0
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: Math.max(18, countLabel.implicitWidth + 10)
+                                            height: 18
+                                            radius: 9
+                                            color: Theme.tok.accent
+
+                                            Label {
+                                                id: countLabel
+
+                                                anchors.centerIn: parent
+                                                text: gitRow.parent.count
+                                                font.pixelSize: 11
+                                                font.weight: Font.Bold
+                                                color: Theme.tok.onAccent
+                                            }
+                                        }
+                                    }
+                                    TapHandler {
+                                        enabled: gitRow.parent.count > 0
+                                        onTapped: root.reviewing = true
+                                    }
+                                }
+                                Rectangle {
+                                    width: 1
+                                    height: parent.height
+                                    color: Theme.tok.lineStrong
+                                }
+                                Item {
+                                    width: pushRow.implicitWidth + 17
+                                    height: parent.height
+
+                                    Row {
+                                        id: pushRow
+
+                                        anchors.centerIn: parent
+                                        spacing: 5
+
+                                        Label {
+                                            visible: gitRow.parent.ahead > 0
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "↑" + gitRow.parent.ahead
+                                            font.pixelSize: 11
+                                            font.weight: Font.Bold
+                                            color: Theme.tok.accent
+                                        }
+                                        Icon {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            icon: "upload"
+                                            size: 13
+                                            color: gitRow.parent.ahead > 0 || root.pushing ? Theme.tok.accent : Theme.tok.fgMuted
+
+                                            RotationAnimation on rotation {
+                                                running: root.pushing
+                                                from: 0
+                                                to: 360
+                                                duration: 1000
+                                                loops: Animation.Infinite
+                                                onStopped: parent.rotation = 0
+                                            }
+                                        }
+                                    }
+                                    TapHandler {
+                                        enabled: gitRow.parent.ahead > 0
+                                        onTapped: root.push()
+                                    }
+                                }
+                            }
+                        }
+                        Item {
+                            visible: !!root.git.repo
+                            width: 6
+                            height: 1
+                        }
                         RoundButton {
                             icon: "expand"
                             size: 13
@@ -256,6 +414,183 @@ Scope {
                         width: parent.width
                         height: 1
                         color: Theme.tok.line
+                    }
+                }
+
+                // What Make permanent will commit: ↵ commits, Esc keeps the changes, d diff, h reword.
+                MouseArea {
+                    anchors.fill: parent
+                    z: 9
+                    visible: root.reviewing
+                    onClicked: root.reviewing = false
+                }
+                Surface {
+                    id: review
+
+                    z: 10
+                    visible: root.reviewing
+                    x: parent.width - width - 16
+                    y: titleBar.height + 8
+                    width: 470
+                    height: reviewColumn.implicitHeight + 32
+                    radius: 16
+                    onVisibleChanged: {
+                        if (!visible)
+                            return;
+                        root.reworded = false;
+                        root.draft = root.git.message ?? "";
+                        root.reviewError = "";
+                        reviewKeys.forceActiveFocus();
+                    }
+
+                    Item {
+                        id: reviewKeys
+
+                        Keys.onPressed: e => {
+                            if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
+                                root.commit(root.draft);
+                            else if (e.key === Qt.Key_Escape)
+                                root.reviewing = false;
+                            else if (e.key === Qt.Key_D)
+                                Pocod.call("permanent.diff", {});
+                            else if (e.key === Qt.Key_H)
+                                message.forceActiveFocus();
+                            else
+                                return;
+                            e.accepted = true;
+                        }
+                    }
+
+                    Column {
+                        id: reviewColumn
+
+                        x: 16
+                        y: 16
+                        width: parent.width - 32
+                        spacing: 12
+
+                        Label {
+                            readonly property int count: root.git.changes?.length ?? 0
+                            text: `${count === 1 ? "1 change" : count + " changes"} since ${root.git.base ?? ""}`
+                            font.pixelSize: 15
+                            font.weight: Font.Bold
+                        }
+                        Flow {
+                            width: parent.width
+                            spacing: 6
+
+                            Repeater {
+                                model: root.git.files ?? []
+
+                                Rectangle {
+                                    required property string modelData
+
+                                    width: fileLabel.implicitWidth + 18
+                                    height: 24
+                                    radius: 12
+                                    color: Theme.tok.bgField
+
+                                    Label {
+                                        id: fileLabel
+
+                                        anchors.centerIn: parent
+                                        text: parent.modelData
+                                        font.family: Theme.tok.fontMono
+                                        font.pixelSize: 11
+                                        color: Theme.tok.fgMuted
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            width: parent.width
+                            height: 40
+                            radius: 10
+                            color: Theme.tok.bgField
+                            border.color: Theme.tok.accent
+
+                            TextInput {
+                                id: message
+
+                                anchors.fill: parent
+                                leftPadding: 12
+                                rightPadding: 12
+                                verticalAlignment: TextInput.AlignVCenter
+                                font.family: Theme.tok.fontMono
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                color: Theme.tok.fg
+                                selectionColor: Theme.tok.selectBg
+                                clip: true
+                                text: root.draft
+                                onTextEdited: {
+                                    root.draft = text;
+                                    root.reworded = true;
+                                }
+                                onAccepted: root.commit(text)
+                                Keys.onEscapePressed: reviewKeys.forceActiveFocus()
+                            }
+                        }
+                        Label {
+                            visible: root.reviewError !== ""
+                            width: parent.width
+                            text: root.reviewError
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 12
+                            color: Theme.tok.urgent
+                        }
+                        RowLayout {
+                            width: parent.width
+                            spacing: 8
+
+                            Key {
+                                keys: "d"
+                            }
+                            Label {
+                                text: "diff"
+                                font.pixelSize: 12
+                                color: Theme.tok.fgFaint
+                            }
+                            Key {
+                                keys: "h"
+                            }
+                            Label {
+                                text: "reword"
+                                font.pixelSize: 12
+                                color: Theme.tok.fgFaint
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                            Rectangle {
+                                implicitWidth: commitLabel.implicitWidth + 50
+                                implicitHeight: 32
+                                radius: 9
+                                color: Theme.tok.accent
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+
+                                    Label {
+                                        id: commitLabel
+
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "Commit"
+                                        font.pixelSize: 13
+                                        font.weight: Font.Bold
+                                        color: Theme.tok.onAccent
+                                    }
+                                    Key {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        keys: "↵"
+                                    }
+                                }
+                                TapHandler {
+                                    onTapped: root.commit(root.draft)
+                                }
+                            }
+                        }
                     }
                 }
 

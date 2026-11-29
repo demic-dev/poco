@@ -105,6 +105,49 @@ pub fn unset(user: &str, key: &str) -> Result<String, Vec<String>> {
     Ok(doc.to_string())
 }
 
+/// The settings that differ between two versions of config.toml, by short name:
+/// `accent`, `idle lock`. None when either doesn't parse.
+pub fn changed(old: &str, new: &str) -> Option<Vec<String>> {
+    fn flatten(prefix: &str, v: &Value, out: &mut Vec<(String, Value)>) {
+        match v.as_object() {
+            Some(table) => {
+                for (k, v) in table {
+                    let key = if prefix.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{prefix}.{k}")
+                    };
+                    flatten(&key, v, out);
+                }
+            }
+            None => out.push((prefix.to_string(), v.clone())),
+        }
+    }
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    flatten("", &toml_edit::de::from_str(old).ok()?, &mut a);
+    flatten("", &toml_edit::de::from_str(new).ok()?, &mut b);
+    let mut names: Vec<String> = Vec::new();
+    for (key, _) in a.iter().chain(&b) {
+        let before = a.iter().find(|(k, _)| k == key).map(|(_, v)| v);
+        let after = b.iter().find(|(k, _)| k == key).map(|(_, v)| v);
+        if before == after {
+            continue;
+        }
+        // Appearance keys are known by name alone; others need their section, as in "idle lock".
+        let parts: Vec<&str> = key.split('.').collect();
+        let name = match parts.as_slice() {
+            ["appearance", last] => (*last).to_string(),
+            [.., parent, last] => format!("{parent} {last}"),
+            _ => key.clone(),
+        }
+        .replace('_', " ");
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    Some(names)
+}
+
 fn merge(base: &mut Value, over: Value) {
     match (base, over) {
         (Value::Object(base), Value::Object(over)) => {
@@ -259,6 +302,18 @@ mod tests {
             load(&after).unwrap()["strip"]["tray"]["shown"],
             json!(["syncthing", "nextcloud"])
         );
+    }
+
+    #[test]
+    fn changed_names_each_setting_once_and_ignores_comments() {
+        let old = "[appearance]\naccent = \"#9DB4FF\"\n[idle]\nlock = 300\n";
+        let new = "# mine\n[appearance]\naccent = \"#7FD1C7\"\nskin = \"glass\"\n[idle]\nlock = 300\n[sound]\nenabled = false\n";
+        assert_eq!(
+            changed(old, new).unwrap(),
+            ["accent", "skin", "sound enabled"]
+        );
+        assert_eq!(changed(old, old).unwrap(), Vec::<String>::new());
+        assert!(changed("[", new).is_none());
     }
 
     #[test]

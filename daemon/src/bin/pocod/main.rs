@@ -4,6 +4,7 @@
 mod apply;
 mod bus;
 mod controls;
+mod permanent;
 mod run;
 mod session;
 mod sound;
@@ -202,6 +203,16 @@ fn notifications_event(st: &State) -> Value {
     json!({ "event": "notifications", "items": st.notifications.items, "dnd": st.dnd })
 }
 
+/// Adds a notification of pocod's own and shows it as a toast.
+pub fn post(st: &mut State, events: &Events, n: Notification) {
+    let id = st.notifications.add(n.clone(), 0);
+    let _ = events.send(
+        json!({ "event": "notification", "n": Notification { id, ..n }, "toast": true })
+            .to_string(),
+    );
+    publish(st, events);
+}
+
 /// Saves the history and sends it to every subscriber, after any change to it or to DND.
 pub fn publish(st: &State, events: &Events) {
     let saved = serde_json::to_string(&st.notifications.items)
@@ -302,6 +313,9 @@ async fn handle(
             let key = req["key"].as_str().unwrap_or("default");
             if key.starts_with("espresso.") {
                 controls::action(key, &mut *state.lock().await, events).await;
+            } else if key.starts_with("permanent.") {
+                let (key, state, events) = (key.to_string(), state.clone(), events.clone());
+                tokio::spawn(async move { permanent::action(&key, &state, &events).await });
             }
             bus::close(state, events, op, id, key).await;
             json!({ "ok": true })
@@ -393,6 +407,8 @@ async fn handle(
             if let Some(reply) = session::handle(op, &req, state, events, &locked).await {
                 reply
             } else if let Some(reply) = controls::handle(op, &req, state, events).await {
+                reply
+            } else if let Some(reply) = permanent::handle(op, &req, state, events).await {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))
