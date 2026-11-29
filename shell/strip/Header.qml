@@ -17,7 +17,6 @@ Item {
 
     // The open column, whose segment is highlighted.
     property string open
-    property bool expanded
 
     signal column(string name)
     signal trayList
@@ -51,7 +50,9 @@ Item {
     onOpenChanged: if (open === "")
         title = liveTitle
 
-    implicitHeight: expanded ? 44 : 40
+    // The same row in the strip and the panel: the board's 44 px panel header made every
+    // segment jump 2 px as the strip expanded.
+    implicitHeight: 40
 
     PwObjectTracker {
         objects: [root.sink]
@@ -65,8 +66,8 @@ Item {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: root.expanded ? 18 : 16
-        anchors.rightMargin: root.expanded ? 8 : 6
+        anchors.leftMargin: 16
+        anchors.rightMargin: 6
         spacing: 14
 
         // Wide is the current workspace, urgent ones take the urgent colour.
@@ -191,7 +192,6 @@ Item {
                         }
                         Icon {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !root.expanded
                             icon: "chevron"
                             size: 11
                             color: Theme.tok.fgFaint
@@ -206,8 +206,43 @@ Item {
             }
         }
 
+        // A chip while Espresso is on, so you never forget the laptop won't sleep. Clicking turns it off.
+        Rectangle {
+            visible: Pocod.controls.espresso.mode > 0
+            implicitWidth: espressoRow.implicitWidth + 18
+            implicitHeight: 26
+            radius: 13
+            color: Theme.tok.bgField
+
+            Row {
+                id: espressoRow
+
+                x: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: Pocod.controls.espresso.mode === 2 ? "doppio" : "espresso"
+                    size: 13
+                    color: Theme.tok.fg
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Pocod.controls.espresso.mode === 2 ? "Double espresso" : "Espresso"
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Pocod.call("espresso.set", { mode: 0 })
+            }
+        }
+
         Segment {
             pad: 4
+            selected: root.open === "controls"
             onClicked: root.column("controls")
 
             Row {
@@ -241,9 +276,9 @@ Item {
                         level: Math.round(root.battery.percentage * 100)
                         color: Theme.tok.fg
                     }
+                    // Kept when the strip expands, so the row doesn't shift under the pointer.
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: !root.expanded
                         text: Math.round(root.battery.percentage * 100) + "%"
                         font.pixelSize: 12
                         font.weight: Font.DemiBold

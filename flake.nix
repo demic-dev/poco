@@ -14,9 +14,9 @@
           src = ./daemon;
           cargoLock.lockFile = ./daemon/Cargo.lock;
           nativeBuildInputs = [ pkgs.makeWrapper ];
-          # The palette's calculator and clipboard history.
+          # The calculator, clipboard history, night light and volume.
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard ]}
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber ]}
           '';
           meta.mainProgram = "pocod";
         };
@@ -61,6 +61,7 @@
             pkgs.libnotify
             pkgs.libqalculate
             pkgs.wl-clipboard
+            pkgs.wlsunset
 
             (pkgs.writeShellApplication {
               name = "dev";

@@ -8,7 +8,9 @@ ShellRoot {
     Toasts {
         top: strip.shown ? 12 + strip.barHeight - 2 : 0
     }
-    Osd {}
+    Osd {
+        quiet: strip.open === "controls"
+    }
     Strip {
         id: strip
     }

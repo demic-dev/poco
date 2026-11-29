@@ -15,6 +15,10 @@ mode = "hidden"
 
 [strip.tray]
 shown = []
+
+[espresso]
+low_battery = true
+heat = true
 "#;
 
 const CHOICES: &[(&str, &[&str])] = &[
@@ -101,6 +105,11 @@ fn validate(config: &Value) -> Vec<String> {
     }
     if !get(config, "appearance.wallpaper").is_string() {
         problems.push(r#"appearance.wallpaper: expected a path, or "" for blooms"#.into());
+    }
+    for key in ["espresso.low_battery", "espresso.heat"] {
+        if !get(config, key).is_boolean() {
+            problems.push(format!("{key}: expected true or false"));
+        }
     }
     let shown = get(config, "strip.tray.shown").as_array();
     if !shown.is_some_and(|items| items.iter().all(Value::is_string)) {

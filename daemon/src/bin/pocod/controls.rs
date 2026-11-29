@@ -1,0 +1,315 @@
+//! The control center's ops, Espresso and night light (board HControl).
+
+use crate::{Events, Shared, State, now, publish, system};
+use pocod::notifications::Notification;
+use serde_json::{Value, json};
+use std::time::Duration;
+use tokio::process::{Child, Command};
+use zbus::zvariant::OwnedFd;
+
+/// One wpctl at a time, so a slider's values land in the order they were sent.
+static AUDIO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Battery floor and heat limit for Espresso, from the board.
+const LOW_BATTERY_PERCENT: u32 = 15;
+const HOT_CELSIUS: u32 = 85;
+
+#[derive(Default)]
+pub struct Controls {
+    /// 0 off, 1 Espresso, 2 Double espresso.
+    espresso: u8,
+    /// "forever", "1h", "3h" or "plugged".
+    until: String,
+    /// The mode space turns back on.
+    last: u8,
+    ends: Option<u64>,
+    inhibitor: Option<OwnedFd>,
+    warned: bool,
+    nightlight: Option<Child>,
+    screen: Option<u32>,
+    keyboard: Option<u32>,
+}
+
+pub fn event(st: &State) -> Value {
+    let c = &st.controls;
+    json!({
+        "event": "controls",
+        "espresso": { "mode": c.espresso, "until": if c.until.is_empty() { "forever" } else { &c.until }, "last": c.last.max(1) },
+        "nightlight": c.nightlight.is_some(),
+        "screen": c.screen,
+        "keyboard": c.keyboard,
+    })
+}
+
+fn system_bus(st: &State) -> Result<zbus::Connection, String> {
+    st.system.clone().ok_or_else(|| "no system bus".into())
+}
+
+async fn set_espresso(st: &mut State, mode: u8, until: &str) -> Result<(), String> {
+    let c = &mut st.controls;
+    c.inhibitor = None;
+    c.espresso = 0;
+    if mode > 0 {
+        let bus = st.system.clone().ok_or("no system bus")?;
+        let c = &mut st.controls;
+        c.inhibitor = Some(system::inhibit(&bus, mode == 2).await?);
+        c.espresso = mode;
+        c.last = mode;
+        c.until = until.to_string();
+        c.ends = match until {
+            "1h" => Some(now() + 3600),
+            "3h" => Some(now() + 3 * 3600),
+            _ => None,
+        };
+        c.warned = false;
+    }
+    Ok(())
+}
+
+fn backlight(st: &mut State, events: &Events, subsystem: &str, level: u32, osd: bool) {
+    if subsystem == "backlight" {
+        st.controls.screen = Some(level);
+    } else {
+        st.controls.keyboard = Some(level);
+    }
+    if osd {
+        let icon = if subsystem == "backlight" {
+            "sun"
+        } else {
+            "keyboard"
+        };
+        let _ = events.send(json!({ "event": "osd", "icon": icon, "level": level }).to_string());
+    }
+    let _ = events.send(event(st).to_string());
+}
+
+/// Handles a control op, or returns None when `op` isn't one.
+pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> Option<Value> {
+    if matches!(
+        op,
+        "volume.set" | "volume.step" | "volume.mute" | "audio.default"
+    ) {
+        let _audio = AUDIO.lock().await;
+        let done = match op {
+            "volume.set" => {
+                let value = req["value"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+                system::wpctl(&["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{value:.2}")]).await
+            }
+            "volume.step" => {
+                let by = req["by"].as_i64().unwrap_or(5);
+                let step = format!("{}%{}", by.abs(), if by < 0 { "-" } else { "+" });
+                system::wpctl(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", &step]).await
+            }
+            "volume.mute" => system::wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]).await,
+            _ => {
+                system::wpctl(&[
+                    "set-default",
+                    &req["node"].as_u64().unwrap_or_default().to_string(),
+                ])
+                .await
+            }
+        };
+        return Some(match done {
+            Ok(()) => json!({ "ok": true }),
+            Err(e) => json!({ "error": e }),
+        });
+    }
+    let str_arg = |k: &str| req[k].as_str().unwrap_or_default().to_string();
+    let on = req["on"].as_bool().unwrap_or(true);
+    let mut st = state.lock().await;
+    let result: Result<Value, String> = match op {
+        "wifi.enable" => match system_bus(&st) {
+            Ok(bus) => system::wifi_enable(&bus, on)
+                .await
+                .map(|()| json!({ "ok": true })),
+            Err(e) => Err(e),
+        },
+        "wifi.scan" | "wifi.connect" | "wifi.forget" | "bt.power" | "bt.connect" | "power.set" => {
+            let bus = match system_bus(&st) {
+                Ok(bus) => bus,
+                Err(e) => return Some(json!({ "error": e })),
+            };
+            // These can take seconds; others may use the state meanwhile.
+            drop(st);
+            let done = match op {
+                "wifi.scan" => system::wifi_scan(&bus).await,
+                "wifi.connect" => {
+                    system::wifi_connect(&bus, &str_arg("ssid"), req["psk"].as_str()).await
+                }
+                "wifi.forget" => system::wifi_forget(&bus, &str_arg("ssid")).await,
+                "bt.power" => system::bt_power(&bus, &str_arg("adapter"), on).await,
+                "bt.connect" => system::bt_connect(&bus, &str_arg("device"), on).await,
+                _ => system::power_profile(&bus, &str_arg("profile")).await,
+            };
+            return Some(match done {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "error": e }),
+            });
+        }
+        "brightness.set" | "brightness.step" | "kbd.set" | "kbd.step" => {
+            let subsystem = if op.starts_with("kbd") {
+                "leds"
+            } else {
+                "backlight"
+            };
+            match (system::backlight(subsystem), system_bus(&st)) {
+                (Some(device), Ok(bus)) => {
+                    let current = system::backlight_level(&device).unwrap_or(0);
+                    let target = match req["by"].as_i64() {
+                        Some(by) if op.ends_with("step") => {
+                            (i64::from(current) + by).clamp(0, 100) as u32
+                        }
+                        _ => req["value"].as_u64().unwrap_or(u64::from(current)).min(100) as u32,
+                    };
+                    match system::set_backlight(&bus, subsystem, &device, target).await {
+                        Ok(level) => {
+                            backlight(&mut st, events, subsystem, level, op.ends_with("step"));
+                            Ok(json!({ "level": level }))
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+                (None, _) => Err(format!("no {subsystem} device")),
+                (_, Err(e)) => Err(e),
+            }
+        }
+        "nightlight.set" | "nightlight.toggle" => {
+            let want = if op == "nightlight.toggle" {
+                st.controls.nightlight.is_none()
+            } else {
+                on
+            };
+            // The schedule "auto" uses for the theme: warm from 19:30 to 07:00.
+            st.controls.nightlight = if want {
+                match Command::new("wlsunset")
+                    .args(["-S", "07:00", "-s", "19:30"])
+                    .kill_on_drop(true)
+                    .spawn()
+                {
+                    Ok(child) => Some(child),
+                    Err(e) => return Some(json!({ "error": format!("wlsunset: {e}") })),
+                }
+            } else {
+                None
+            };
+            let _ = events.send(event(&st).to_string());
+            Ok(json!({ "ok": true }))
+        }
+        "espresso.set" | "espresso.toggle" => {
+            let (mode, until) = if op == "espresso.toggle" {
+                (
+                    if st.controls.espresso > 0 {
+                        0
+                    } else {
+                        st.controls.last.max(1)
+                    },
+                    st.controls.until.clone(),
+                )
+            } else {
+                (
+                    req["mode"].as_u64().unwrap_or(0).min(2) as u8,
+                    req["until"]
+                        .as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| st.controls.until.clone()),
+                )
+            };
+            let until = if until.is_empty() {
+                "forever".to_string()
+            } else {
+                until
+            };
+            match set_espresso(&mut st, mode, &until).await {
+                Ok(()) => {
+                    let _ = events.send(event(&st).to_string());
+                    Ok(json!({ "ok": true }))
+                }
+                Err(e) => Err(e),
+            }
+        }
+        _ => return None,
+    };
+    Some(result.unwrap_or_else(|e| json!({ "error": e })))
+}
+
+/// What an action on poco's own notification does.
+pub async fn action(key: &str, st: &mut State, events: &Events) {
+    if key == "espresso.single" && set_espresso(st, 1, "forever").await.is_ok() {
+        let _ = events.send(event(st).to_string());
+    }
+}
+
+/// Every 2 s: notices backlight changes made elsewhere, and keeps Espresso to its limits.
+pub async fn watch(state: Shared, events: Events) {
+    let mut tick = tokio::time::interval(Duration::from_secs(2));
+    loop {
+        tick.tick().await;
+        let mut st = state.lock().await;
+        for subsystem in ["backlight", "leds"] {
+            let level = system::backlight(subsystem).and_then(|d| system::backlight_level(&d));
+            let known = if subsystem == "backlight" {
+                st.controls.screen
+            } else {
+                st.controls.keyboard
+            };
+            if let (Some(level), true) = (level, level != known) {
+                backlight(&mut st, &events, subsystem, level, false);
+            }
+        }
+        if st.controls.espresso == 0 {
+            continue;
+        }
+        let (charge, plugged) = system::power();
+        let low = st.config["espresso"]["low_battery"].as_bool() == Some(true)
+            && !plugged
+            && charge.is_some_and(|c| c <= LOW_BATTERY_PERCENT);
+        let hot = st.config["espresso"]["heat"].as_bool() == Some(true)
+            && system::hottest().is_some_and(|t| t > HOT_CELSIUS);
+        let expired = st.controls.ends.is_some_and(|end| now() >= end);
+        let changed = if low || hot || expired {
+            set_espresso(&mut st, 0, "forever").await.is_ok()
+        } else if st.controls.espresso == 2 && !plugged && st.controls.until == "plugged" {
+            // "While plugged in" just switches itself back to Espresso.
+            set_espresso(&mut st, 1, "plugged").await.is_ok()
+        } else if st.controls.espresso == 2 && !plugged && !st.controls.warned {
+            st.controls.warned = true;
+            announce_unplugged(&mut st, &events, charge);
+            false
+        } else {
+            false
+        };
+        if plugged {
+            st.controls.warned = false;
+        }
+        if changed {
+            let _ = events.send(event(&st).to_string());
+        }
+    }
+}
+
+/// One notification asks when the charger comes out on Double espresso.
+fn announce_unplugged(st: &mut State, events: &Events, charge: Option<u32>) {
+    let n = Notification {
+        app: "poco".into(),
+        icon: "battery".into(),
+        summary: "Unplugged on Double espresso".into(),
+        body: format!(
+            "Battery {}%. Closing the lid won’t put the laptop to sleep.",
+            charge.unwrap_or(0)
+        ),
+        actions: vec![
+            ["espresso.single".into(), "Allow lid sleep".into()],
+            ["espresso.keep".into(), "Keep it on".into()],
+        ],
+        urgency: 1,
+        time: now(),
+        unread: true,
+        ..Default::default()
+    };
+    let id = st.notifications.add(n.clone(), 0);
+    let _ = events.send(
+        json!({ "event": "notification", "n": Notification { id, ..n }, "toast": true })
+            .to_string(),
+    );
+    publish(st, events);
+}

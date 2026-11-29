@@ -17,9 +17,10 @@ PanelWindow {
     property string open: ""
     property real menuX: 0
 
-    readonly property bool panelOpen: open === "notifications" || open === "calendar"
+    readonly property var columns: ["notifications", "calendar", "controls"]
+    readonly property bool panelOpen: columns.includes(open)
     readonly property bool shown: mode === "always" || peeking || open !== ""
-    readonly property real barHeight: panelOpen ? 44 + 560 + 44 : 40
+    readonly property real barHeight: panelOpen ? 40 + 560 + 44 : 40
 
     function setOpen(what) {
         open = what;
@@ -27,13 +28,16 @@ PanelWindow {
             Pocod.call("notif.read", {});
         if (what !== "")
             keys.forceActiveFocus();
+        if (what !== "controls")
+            controls.reset();
     }
 
     function toggleColumn(name) {
-        // ponytail: Controls arrives with the control center, step 6.
-        if (name === "controls")
-            return;
         setOpen(open === name ? "" : name);
+    }
+
+    function stepColumn(by) {
+        setOpen(columns[(columns.indexOf(open) + by + columns.length) % columns.length]);
     }
 
     function openMenu(item, x) {
@@ -147,6 +151,14 @@ PanelWindow {
         width: parent.width - 24
         height: root.barHeight
         radius: root.panelOpen ? Theme.tok.rPanel : 20
+
+        Behavior on radius {
+            NumberAnimation {
+                duration: Theme.ms(root.panelOpen ? "slow" : "base")
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.tok.curveStandard
+            }
+        }
         opacity: root.shown ? 1 : 0
         visible: opacity > 0
 
@@ -181,7 +193,6 @@ PanelWindow {
             id: header
 
             width: parent.width
-            expanded: root.panelOpen
             open: root.open
             onColumn: name => root.toggleColumn(name)
             onTrayList: root.setOpen(root.open === "tray" ? "" : "tray")
@@ -191,9 +202,9 @@ PanelWindow {
         Item {
             id: panel
 
-            y: 44
+            y: 40
             width: parent.width
-            height: parent.height - 44
+            height: parent.height - 40
             clip: true
             visible: root.panelOpen
             // Content fades in after the height has started to grow.
@@ -216,14 +227,13 @@ PanelWindow {
                 color: Theme.tok.line
             }
 
-            // Board widths: notifications 1.45, calendar 0.95, controls 1.05 (step 6).
-            // ponytail: until Controls exists, notifications take its share.
+            // Board widths: notifications 1.45, calendar 0.95, controls 1.05.
             Row {
                 y: 1
                 height: 560
 
                 Item {
-                    width: panel.width * 2.5 / 3.45
+                    width: panel.width * 1.45 / 3.45
                     height: parent.height
 
                     NotificationsColumn {
@@ -246,6 +256,26 @@ PanelWindow {
                         x: 16
                         y: 16
                         width: parent.width - 32
+                    }
+                }
+                Rectangle {
+                    width: 1
+                    height: parent.height
+                    color: Theme.tok.line
+                }
+                Item {
+                    width: panel.width * 1.05 / 3.45 - 1
+                    height: parent.height
+
+                    ControlsColumn {
+                        id: controls
+
+                        x: 16
+                        y: 16
+                        width: parent.width - 32
+                        height: parent.height - 32
+                        onLeave: root.setOpen("calendar")
+                        onRefocus: keys.forceActiveFocus()
                     }
                 }
             }
@@ -314,8 +344,12 @@ PanelWindow {
 
         Keys.onPressed: event => {
             const shift = event.modifiers & Qt.ShiftModifier;
+            if (root.open === "controls" && controls.key(event)) {
+                event.accepted = true;
+                return;
+            }
             if (event.key === Qt.Key_Escape) {
-                if (!(root.open === "menu" && menu.back()))
+                if (!(root.open === "menu" && menu.back()) && !(root.open === "controls" && controls.back()))
                     root.setOpen("");
             } else if (root.open === "menu") {
                 if (event.key === Qt.Key_Up)
@@ -340,11 +374,10 @@ PanelWindow {
                 else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                     trayList.activate();
             } else if (root.panelOpen) {
-                const other = root.open === "notifications" ? "calendar" : "notifications";
-                if (event.key === Qt.Key_Tab || event.key === Qt.Key_Left)
-                    root.setOpen(other);
-                else if (event.key === Qt.Key_Right && !(root.open === "notifications" && notifications.openGroup()))
-                    root.setOpen(other);
+                if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && shift) || event.key === Qt.Key_Left)
+                    root.stepColumn(-1);
+                else if (event.key === Qt.Key_Tab || (event.key === Qt.Key_Right && !(root.open === "notifications" && notifications.openGroup())))
+                    root.stepColumn(1);
                 else if (root.open !== "notifications")
                     return;
                 else if (event.key === Qt.Key_Up)

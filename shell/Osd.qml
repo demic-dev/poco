@@ -4,8 +4,8 @@ import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import qs.kit
 
-// The OSD (board HNotify): bottom centre, says what a key just changed and goes 1.2 s after
-// the last change. Muted keeps the level, in grey.
+// The OSD (board HNotify): bottom centre, says what a key just changed (volume, brightness,
+// keyboard backlight) and goes 1.2 s after the last change. Muted keeps the level, in grey.
 PanelWindow {
     id: root
 
@@ -13,6 +13,8 @@ PanelWindow {
     property int level: 0
     property bool muted: false
     property bool showing: false
+    // While the Controls column is open its slider shows the volume already.
+    property bool quiet: false
 
     readonly property var sink: Pipewire.defaultAudioSink
 
@@ -48,10 +50,22 @@ PanelWindow {
         target: root.sink?.audio ?? null
 
         function onVolumeChanged() {
-            root.show("volume", Math.round(root.sink.audio.volume * 100), root.sink.audio.muted);
+            if (!root.quiet)
+                root.show("volume", Math.round(root.sink.audio.volume * 100), root.sink.audio.muted);
         }
         function onMutedChanged() {
-            root.show(root.sink.audio.muted ? "mute" : "volume", Math.round(root.sink.audio.volume * 100), root.sink.audio.muted);
+            if (!root.quiet)
+                root.show(root.sink.audio.muted ? "mute" : "volume", Math.round(root.sink.audio.volume * 100), root.sink.audio.muted);
+        }
+    }
+
+    // Brightness and keyboard backlight keys, through pocod.
+    Connections {
+        target: Pocod
+
+        function onEvent(msg) {
+            if (msg.event === "osd")
+                root.show(msg.icon, msg.level, false);
         }
     }
 

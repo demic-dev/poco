@@ -29,7 +29,7 @@ The pinned version is 0.3.2 (Qt 6.12). Besides the usual services it has `Quicks
 Run these from the dev shell:
 
 - `check`: rustfmt, clippy with `-D warnings`, the tests, and a headless load of the shell. Any `WARN` or `ERROR` from Quickshell fails it.
-- `shot <png> ['command' …]`: renders the shell in headless sway at satie's logical size (2048x1280), with its own D-Bus, PipeWire and pocod, after running each command (`notify-send …`, `poco …`, `wtype -s 300 -k Down …`, one `wtype` per key sequence). Set `POCO_CONFIG` to a config file to start from. Fonts are the boards' (Manrope, JetBrains Mono). sway renders on the GPU's render node, so shaders (shadows, one-colour icons) show; blur doesn't, since sway has no ext-background-effect. Compare the result with the board in both skins and both themes.
+- `shot <png> ['command' …]`: renders the shell in headless sway at satie's logical size (2048x1280), with its own D-Bus, PipeWire and pocod, after running each command (`notify-send …`, `poco …`, `wtype -s 300 -k Down …`, one `wtype` per key sequence). Set `POCO_CONFIG` to a config file to start from. Fonts are the boards' (Manrope, JetBrains Mono). sway renders on the GPU's render node, so shaders (shadows, one-colour icons) show; blur doesn't, since sway has no ext-background-effect. Compare the result with the board in both skins and both themes. `shot`'s pocod uses the real system bus, so the Controls column shows and can change this laptop: never send keys or ops that toggle Wi-Fi, Bluetooth, brightness, power or Espresso from `shot`.
 
 ## Git
 

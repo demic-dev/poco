@@ -14,6 +14,8 @@ Singleton {
     // The notification history, oldest first, and do not disturb.
     property var notifications: []
     property bool dnd: false
+    // Espresso, night light and backlight levels: {espresso: {mode, until, last}, nightlight, screen, keyboard}.
+    property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null })
     readonly property int unread: notifications.filter(n => n.unread).length
     readonly property bool connected: socket.connected
 
@@ -38,6 +40,8 @@ Singleton {
         } else if (msg.event === "notifications") {
             notifications = msg.items;
             dnd = msg.dnd;
+        } else if (msg.event === "controls") {
+            controls = msg;
         }
         if (msg.event !== undefined) {
             event(msg);

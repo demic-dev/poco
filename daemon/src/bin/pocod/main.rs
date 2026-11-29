@@ -2,7 +2,9 @@
 //! and is the notification server.
 
 mod bus;
+mod controls;
 mod run;
+mod system;
 
 use notify::{RecursiveMode, Watcher};
 use pocod::{
@@ -33,6 +35,8 @@ pub struct State {
     clipboard: Vec<String>,
     recent_path: PathBuf,
     recent: Vec<Value>,
+    system: Option<zbus::Connection>,
+    controls: controls::Controls,
 }
 
 /// What the empty palette offers first.
@@ -82,6 +86,8 @@ async fn run() -> Result<(), String> {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default(),
         recent_path: state_dir.join("recent.json"),
+        system: None,
+        controls: controls::Controls::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -118,6 +124,11 @@ async fn run() -> Result<(), String> {
     }
 
     tokio::spawn(run::watch_clipboard(state.clone()));
+    match zbus::Connection::system().await {
+        Ok(bus) => state.lock().await.system = Some(bus),
+        Err(e) => eprintln!("pocod: the control center can't change anything: system bus: {e}"),
+    }
+    tokio::spawn(controls::watch(state.clone(), events.clone()));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -199,11 +210,15 @@ async fn client(stream: UnixStream, state: Shared, events: Events) {
     });
     let mut lines = BufReader::new(read).lines();
     while let Ok(Some(line)) = lines.next_line().await {
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(req) => handle(req, &state, &events, &out).await,
-            Err(e) => json!({ "error": format!("bad json: {e}") }),
-        };
-        let _ = out.send(reply.to_string());
+        // Each request on its own task: a Bluetooth connect mustn't hold up a volume change.
+        let (state, events, out) = (state.clone(), events.clone(), out.clone());
+        tokio::spawn(async move {
+            let reply = match serde_json::from_str::<Value>(&line) {
+                Ok(req) => handle(req, &state, &events, &out).await,
+                Err(e) => json!({ "error": format!("bad json: {e}") }),
+            };
+            let _ = out.send(reply.to_string());
+        });
     }
 }
 
@@ -220,6 +235,7 @@ async fn handle(
                 let st = state.lock().await;
                 let _ = out.send(config_event(&st).to_string());
                 let _ = out.send(notifications_event(&st).to_string());
+                let _ = out.send(controls::event(&st).to_string());
             }
             let (mut rx, out) = (events.subscribe(), out.clone());
             tokio::spawn(async move {
@@ -264,6 +280,9 @@ async fn handle(
                 );
             };
             let key = req["key"].as_str().unwrap_or("default");
+            if key.starts_with("espresso.") {
+                controls::action(key, &mut *state.lock().await, events).await;
+            }
             bus::close(state, events, op, id, key).await;
             json!({ "ok": true })
         }
@@ -338,7 +357,12 @@ async fn handle(
             publish(&st, events);
             json!({ "ok": true, "dnd": st.dnd })
         }
-        _ => disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") })),
+        _ => match controls::handle(op, &req, state, events).await {
+            Some(reply) => reply,
+            None => {
+                disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))
+            }
+        },
     };
     with_id(reply.take(), &req)
 }

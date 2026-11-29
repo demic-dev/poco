@@ -1,0 +1,353 @@
+//! The control center's writes (board HControl): NetworkManager, BlueZ, logind and
+//! power-profiles-daemon over the system bus, PipeWire through wpctl.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use tokio::process::Command;
+use zbus::{
+    Connection, Proxy,
+    zvariant::{ObjectPath, OwnedFd, OwnedObjectPath, OwnedValue, Value},
+};
+
+const NM: &str = "org.freedesktop.NetworkManager";
+const NM_PATH: &str = "/org/freedesktop/NetworkManager";
+const NM_WIFI_DEVICE: u32 = 2;
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+async fn proxy(
+    bus: &Connection,
+    dest: &str,
+    path: &str,
+    iface: &str,
+) -> Result<Proxy<'static>, String> {
+    Proxy::new(bus, dest.to_owned(), path.to_owned(), iface.to_owned())
+        .await
+        .map_err(err)
+}
+
+pub async fn wifi_enable(bus: &Connection, on: bool) -> Result<(), String> {
+    proxy(bus, NM, NM_PATH, NM)
+        .await?
+        .set_property("WirelessEnabled", on)
+        .await
+        .map_err(err)
+}
+
+async fn wifi_devices(bus: &Connection) -> Result<Vec<OwnedObjectPath>, String> {
+    let nm = proxy(bus, NM, NM_PATH, NM).await?;
+    let mut wifi = Vec::new();
+    for path in nm
+        .call::<_, _, Vec<OwnedObjectPath>>("GetDevices", &())
+        .await
+        .map_err(err)?
+    {
+        let device = proxy(
+            bus,
+            NM,
+            path.as_str(),
+            "org.freedesktop.NetworkManager.Device",
+        )
+        .await?;
+        if device
+            .get_property::<u32>("DeviceType")
+            .await
+            .map_err(err)?
+            == NM_WIFI_DEVICE
+        {
+            wifi.push(path);
+        }
+    }
+    Ok(wifi)
+}
+
+pub async fn wifi_scan(bus: &Connection) -> Result<(), String> {
+    for path in wifi_devices(bus).await? {
+        let wireless = proxy(
+            bus,
+            NM,
+            path.as_str(),
+            "org.freedesktop.NetworkManager.Device.Wireless",
+        )
+        .await?;
+        wireless
+            .call::<_, _, ()>("RequestScan", &(HashMap::<&str, Value>::new(),))
+            .await
+            .map_err(err)?;
+    }
+    Ok(())
+}
+
+/// The saved connections for `ssid`.
+async fn saved(bus: &Connection, ssid: &str) -> Result<Vec<OwnedObjectPath>, String> {
+    let settings = proxy(
+        bus,
+        NM,
+        "/org/freedesktop/NetworkManager/Settings",
+        "org.freedesktop.NetworkManager.Settings",
+    )
+    .await?;
+    let mut found = Vec::new();
+    for path in settings
+        .call::<_, _, Vec<OwnedObjectPath>>("ListConnections", &())
+        .await
+        .map_err(err)?
+    {
+        let conn = proxy(
+            bus,
+            NM,
+            path.as_str(),
+            "org.freedesktop.NetworkManager.Settings.Connection",
+        )
+        .await?;
+        let s: HashMap<String, HashMap<String, OwnedValue>> =
+            conn.call("GetSettings", &()).await.map_err(err)?;
+        let theirs = s
+            .get("802-11-wireless")
+            .and_then(|w| w.get("ssid"))
+            .and_then(|v| Vec::<u8>::try_from(v.try_clone().ok()?).ok());
+        if theirs.as_deref() == Some(ssid.as_bytes()) {
+            found.push(path);
+        }
+    }
+    Ok(found)
+}
+
+/// Joins `ssid`: its saved connection if there is one, else a new one with `psk`.
+pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Result<(), String> {
+    let device = wifi_devices(bus)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or("no Wi-Fi device")?;
+    let nm = proxy(bus, NM, NM_PATH, NM).await?;
+    let root = ObjectPath::try_from("/").map_err(err)?;
+    if let (Some(conn), None) = (saved(bus, ssid).await?.into_iter().next(), psk) {
+        nm.call::<_, _, OwnedObjectPath>("ActivateConnection", &(conn, device, root))
+            .await
+            .map_err(err)?;
+        return Ok(());
+    }
+    let wireless = proxy(
+        bus,
+        NM,
+        device.as_str(),
+        "org.freedesktop.NetworkManager.Device.Wireless",
+    )
+    .await?;
+    let mut access_point = OwnedObjectPath::from(root.clone());
+    for ap in wireless
+        .get_property::<Vec<OwnedObjectPath>>("AccessPoints")
+        .await
+        .map_err(err)?
+    {
+        let p = proxy(
+            bus,
+            NM,
+            ap.as_str(),
+            "org.freedesktop.NetworkManager.AccessPoint",
+        )
+        .await?;
+        if p.get_property::<Vec<u8>>("Ssid").await.map_err(err)? == ssid.as_bytes() {
+            access_point = ap;
+            break;
+        }
+    }
+    // ponytail: WPA2 personal only; WPA3 (sae) and enterprise networks come from NetworkManager's own tools.
+    let mut settings: HashMap<&str, HashMap<&str, Value>> = HashMap::new();
+    if let Some(psk) = psk {
+        settings.insert(
+            "802-11-wireless-security",
+            HashMap::from([
+                ("key-mgmt", Value::from("wpa-psk")),
+                ("psk", Value::from(psk)),
+            ]),
+        );
+    }
+    nm.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>(
+        "AddAndActivateConnection",
+        &(settings, device, access_point),
+    )
+    .await
+    .map_err(err)?;
+    Ok(())
+}
+
+pub async fn wifi_forget(bus: &Connection, ssid: &str) -> Result<(), String> {
+    for path in saved(bus, ssid).await? {
+        let conn = proxy(
+            bus,
+            NM,
+            path.as_str(),
+            "org.freedesktop.NetworkManager.Settings.Connection",
+        )
+        .await?;
+        conn.call::<_, _, ()>("Delete", &()).await.map_err(err)?;
+    }
+    Ok(())
+}
+
+pub async fn bt_power(bus: &Connection, adapter: &str, on: bool) -> Result<(), String> {
+    proxy(bus, "org.bluez", adapter, "org.bluez.Adapter1")
+        .await?
+        .set_property("Powered", on)
+        .await
+        .map_err(err)
+}
+
+pub async fn bt_connect(bus: &Connection, device: &str, on: bool) -> Result<(), String> {
+    let device = proxy(bus, "org.bluez", device, "org.bluez.Device1").await?;
+    device
+        .call::<_, _, ()>(if on { "Connect" } else { "Disconnect" }, &())
+        .await
+        .map_err(err)
+}
+
+pub async fn power_profile(bus: &Connection, profile: &str) -> Result<(), String> {
+    let ppd = proxy(
+        bus,
+        "net.hadess.PowerProfiles",
+        "/net/hadess/PowerProfiles",
+        "net.hadess.PowerProfiles",
+    )
+    .await?;
+    ppd.set_property("ActiveProfile", profile)
+        .await
+        .map_err(err)
+}
+
+/// A logind inhibitor held as long as the returned fd lives: `idle:sleep`, plus
+/// `handle-lid-switch` for Double espresso.
+pub async fn inhibit(bus: &Connection, lid: bool) -> Result<OwnedFd, String> {
+    let logind = proxy(
+        bus,
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+    )
+    .await?;
+    let what = if lid {
+        "idle:sleep:handle-lid-switch"
+    } else {
+        "idle:sleep"
+    };
+    logind
+        .call("Inhibit", &(what, "poco", "Espresso", "block"))
+        .await
+        .map_err(err)
+}
+
+/// The screen's backlight (`backlight`) or the keyboard's (`leds`).
+pub fn backlight(subsystem: &str) -> Option<PathBuf> {
+    let dir = Path::new("/sys/class").join(subsystem);
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect();
+    found.sort();
+    if subsystem == "leds" {
+        found.retain(|p| p.to_string_lossy().contains("kbd_backlight"));
+    }
+    found.into_iter().next()
+}
+
+fn read_number(path: &Path) -> Option<u32> {
+    std::fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+/// The level in percent.
+pub fn backlight_level(device: &Path) -> Option<u32> {
+    let max = read_number(&device.join("max_brightness"))?.max(1);
+    Some((read_number(&device.join("brightness"))? * 100 + max / 2) / max)
+}
+
+/// Sets the level in percent through logind, which lets the session user write it.
+pub async fn set_backlight(
+    bus: &Connection,
+    subsystem: &str,
+    device: &Path,
+    percent: u32,
+) -> Result<u32, String> {
+    let max = read_number(&device.join("max_brightness")).ok_or("no max_brightness")?;
+    let percent = percent.min(100);
+    let name = device
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("bad device name")?;
+    let session = proxy(
+        bus,
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1/session/auto",
+        "org.freedesktop.login1.Session",
+    )
+    .await?;
+    session
+        .call::<_, _, ()>("SetBrightness", &(subsystem, name, max * percent / 100))
+        .await
+        .map_err(err)?;
+    Ok(percent)
+}
+
+pub async fn wpctl(args: &[&str]) -> Result<(), String> {
+    let out = Command::new("wpctl")
+        .args(args)
+        .output()
+        .await
+        .map_err(|e| format!("wpctl: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "wpctl: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+/// Charge in percent and whether the charger is in, from /sys/class/power_supply.
+pub fn power() -> (Option<u32>, bool) {
+    let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") else {
+        return (None, true);
+    };
+    let (mut charge, mut plugged) = (None, false);
+    for entry in entries.flatten() {
+        let path = entry.path();
+        match std::fs::read_to_string(path.join("type"))
+            .unwrap_or_default()
+            .trim()
+        {
+            "Battery" => charge = read_number(&path.join("capacity")),
+            "Mains" | "USB" => plugged |= read_number(&path.join("online")) == Some(1),
+            _ => {}
+        }
+    }
+    (charge, plugged || charge.is_none())
+}
+
+/// The hottest thermal zone, in °C.
+pub fn hottest() -> Option<u32> {
+    std::fs::read_dir("/sys/class/thermal")
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("thermal_zone"))
+        .filter_map(|e| read_number(&e.path().join("temp")))
+        .max()
+        .map(|milli| milli / 1000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backlight_level_is_a_rounded_percentage_of_the_maximum() {
+        let dir = std::env::temp_dir().join(format!("poco-backlight-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("max_brightness"), "487\n").unwrap();
+        std::fs::write(dir.join("brightness"), "242\n").unwrap();
+        assert_eq!(backlight_level(&dir), Some(50));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
