@@ -1,0 +1,31 @@
+# AGENTS.md
+
+poco shell is the desktop layer that replaces noctalia on satie (niri, Asahi). The global rules apply. These are the local ones.
+
+## The spec
+
+The design canvas "poco: Glass & Calm" is the spec. It is claude.ai artifact `4fcb4d26-74a0-4087-8591-48d6ad3cccdb`, one board per surface (HPalette, HNotify, HControl, …). Read the board fully before building a surface: its markup gives the layout, and its `renderVals()` gives the copy, sizes, colours and states. The goal is UI perfect: same structure, copy, tokens, states and keys. Pixel-exact is not required. HTokens is the token sheet, HBackend the architecture, and Interaction-map the keys.
+
+## Architecture (board HBackend)
+
+- `shell/` is Quickshell QML. It draws. It never spawns a process or writes a file: no `Process`, no `FileView` writes.
+- `daemon/` is pocod plus the `poco` CLI. Everything that changes something goes through pocod.
+- The shell reads live state itself where Quickshell has a service for it (PipeWire, UPower, MPRIS, tray, Bluetooth, Networking, ext-workspace through `Quickshell.WindowManager`).
+- The two talk JSON lines over `$XDG_RUNTIME_DIR/poco.sock`. A request is `{"id","op",…}` and gets `{"id",…}` back. Events are `{"event",…}`. `show` with `surface=<name>` is forwarded to the shell as an event, which is how niri binds open surfaces.
+- A feature whose backend isn't built yet answers its ops with `{"disabled","why"}`, from the table in `daemon/src/lib.rs`. Its frontend still exists and shows the board's disabled state.
+- Restarting either side loses nothing. The shell resubscribes on reconnect.
+
+## Quickshell
+
+The pinned version is 0.3.2 (Qt 6.12). Besides the usual services it has `Quickshell.Networking`, `Services.Polkit`, `Services.Pam`, `Services.Greetd`, `Wayland._BackgroundEffect` (compositor blur through ext-background-effect, with a `blurRegion`), `Wayland._IdleNotify` (`IdleMonitor` with `respectInhibitors`) and `WindowManager`. Check what it already offers before writing code for a protocol.
+
+## Checks
+
+Run these from the dev shell:
+
+- `check`: rustfmt, clippy with `-D warnings`, the tests, and a headless load of the shell. Any `WARN` or `ERROR` from Quickshell fails it.
+- `shot <png> ['op key=value' …]`: renders the shell in headless sway at satie's logical size (2048x1280) after running each op. Set `POCO_CONFIG` to a config file to start from. Compare the result with the board in both skins and both themes. Blur doesn't render there.
+
+## Git
+
+Work in a worktree under `.worktrees/` (ignored).

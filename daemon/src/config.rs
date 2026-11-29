@@ -1,0 +1,171 @@
+//! `~/.config/poco/config.toml`: defaults, validation and edits that keep comments.
+
+use serde_json::Value;
+use toml_edit::{DocumentMut, Item};
+
+pub const DEFAULTS: &str = r#"[appearance]
+skin = "calm"
+theme = "auto"
+accent = ""
+motion = "full"
+wallpaper = ""
+"#;
+
+const CHOICES: &[(&str, &[&str])] = &[
+    ("appearance.skin", &["calm", "glass"]),
+    ("appearance.theme", &["dark", "light", "auto"]),
+    ("appearance.motion", &["full", "reduced", "off"]),
+];
+
+/// Reads `user` over the defaults. A config with any problem is rejected whole,
+/// so a bad value is never applied half-way.
+pub fn load(user: &str) -> Result<Value, Vec<String>> {
+    let mut merged: Value = toml_edit::de::from_str(DEFAULTS).expect("the defaults parse");
+    let user: Value = toml_edit::de::from_str(user).map_err(|e| vec![e.to_string()])?;
+    merge(&mut merged, user);
+    let problems = validate(&merged);
+    if problems.is_empty() {
+        Ok(merged)
+    } else {
+        Err(problems)
+    }
+}
+
+/// Sets `key` (dotted, as in `appearance.skin`) in `user` and returns the new text.
+/// Comments, order and the value's own trailing comment survive.
+pub fn set(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> {
+    let mut doc: DocumentMut = user
+        .parse()
+        .map_err(|e: toml_edit::TomlError| vec![e.to_string()])?;
+    let Some((path, name)) = key.rsplit_once('.') else {
+        return Err(vec![format!("{key}: expected section.key")]);
+    };
+    let mut table = doc.as_table_mut();
+    for part in path.split('.') {
+        table = table
+            .entry(part)
+            .or_insert(toml_edit::table())
+            .as_table_mut()
+            .ok_or_else(|| vec![format!("{part}: not a table")])?;
+    }
+    let mut new = to_toml(value)
+        .ok_or_else(|| vec![format!("{key}: expected a string, number or boolean")])?;
+    if let Some(old) = table.get(name).and_then(Item::as_value) {
+        *new.decor_mut() = old.decor().clone();
+    }
+    table.insert(name, Item::Value(new));
+    let text = doc.to_string();
+    load(&text)?;
+    Ok(text)
+}
+
+fn merge(base: &mut Value, over: Value) {
+    match (base, over) {
+        (Value::Object(base), Value::Object(over)) => {
+            for (k, v) in over {
+                merge(base.entry(k).or_insert(Value::Null), v);
+            }
+        }
+        (base, over) => *base = over,
+    }
+}
+
+fn validate(config: &Value) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (key, choices) in CHOICES {
+        if !get(config, key)
+            .as_str()
+            .is_some_and(|s| choices.contains(&s))
+        {
+            problems.push(format!("{key}: expected {}", one_of(choices)));
+        }
+    }
+    if !get(config, "appearance.accent")
+        .as_str()
+        .is_some_and(|s| s.is_empty() || is_hex(s))
+    {
+        problems.push(
+            r##"appearance.accent: expected a colour like "#9DB4FF", or "" for the skin's own"##
+                .into(),
+        );
+    }
+    if !get(config, "appearance.wallpaper").is_string() {
+        problems.push(r#"appearance.wallpaper: expected a path, or "" for blooms"#.into());
+    }
+    problems
+}
+
+fn get<'a>(config: &'a Value, key: &str) -> &'a Value {
+    key.split('.').fold(config, |v, k| &v[k])
+}
+
+/// `"a", "b" or "c"`
+fn one_of(choices: &[&str]) -> String {
+    let quoted: Vec<String> = choices.iter().map(|c| format!("\"{c}\"")).collect();
+    let (last, rest) = quoted.split_last().expect("choices are never empty");
+    format!("{} or {last}", rest.join(", "))
+}
+
+fn is_hex(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn to_toml(value: &Value) -> Option<toml_edit::Value> {
+    match value {
+        Value::String(s) => Some(s.as_str().into()),
+        Value::Bool(b) => Some((*b).into()),
+        Value::Number(n) => n
+            .as_i64()
+            .map(Into::into)
+            .or_else(|| n.as_f64().map(Into::into)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn empty_file_gives_the_defaults() {
+        assert_eq!(load("").unwrap()["appearance"]["skin"], "calm");
+    }
+
+    #[test]
+    fn user_values_override_and_keep_the_other_defaults() {
+        let c = load("[appearance]\nskin = \"glass\"\n").unwrap();
+        assert_eq!(c["appearance"]["skin"], "glass");
+        assert_eq!(c["appearance"]["theme"], "auto");
+    }
+
+    #[test]
+    fn a_bad_value_rejects_the_whole_file() {
+        let problems = load("[appearance]\nskin = \"glass\"\nmotion = \"fast\"\n").unwrap_err();
+        assert_eq!(
+            problems,
+            vec![r#"appearance.motion: expected "full", "reduced" or "off""#]
+        );
+    }
+
+    #[test]
+    fn set_keeps_comments_and_order() {
+        let before = "# mine\n[appearance]\ntheme = \"auto\" # 07:00 / 19:30\nskin = \"calm\"\n";
+        let after = set(before, "appearance.theme", &json!("dark")).unwrap();
+        assert_eq!(
+            after,
+            "# mine\n[appearance]\ntheme = \"dark\" # 07:00 / 19:30\nskin = \"calm\"\n"
+        );
+    }
+
+    #[test]
+    fn set_creates_the_section() {
+        let after = set("", "appearance.accent", &json!("#9DB4FF")).unwrap();
+        assert_eq!(load(&after).unwrap()["appearance"]["accent"], "#9DB4FF");
+    }
+
+    #[test]
+    fn set_refuses_a_bad_value_and_changes_nothing() {
+        assert!(set("", "appearance.accent", &json!("blue")).is_err());
+    }
+}

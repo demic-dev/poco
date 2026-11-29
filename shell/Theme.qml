@@ -1,0 +1,109 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+
+// The token sheet (board HTokens): a key resolves skin.theme → skin → shared.
+Singleton {
+    id: root
+
+    readonly property string skin: Pocod.config.appearance?.skin ?? "calm"
+    readonly property string themeSetting: Pocod.config.appearance?.theme ?? "auto"
+    readonly property string accentSetting: Pocod.config.appearance?.accent ?? ""
+    readonly property string motion: Pocod.config.appearance?.motion ?? "full"
+
+    // "auto" is light from 07:00 to 19:30, as Settings › Appearance says.
+    readonly property int minuteOfDay: clock.hours * 60 + clock.minutes
+    readonly property bool dark: themeSetting === "dark" || (themeSetting === "auto" && (minuteOfDay < 7 * 60 || minuteOfDay >= 19 * 60 + 30))
+
+    readonly property var tok: resolve(skin, dark ? "dark" : "light", accentSetting)
+
+    SystemClock {
+        id: clock
+        precision: SystemClock.Minutes
+    }
+
+    function rgba(r, g, b, a) {
+        return Qt.rgba(r / 255, g / 255, b / 255, a);
+    }
+
+    function resolve(skin, theme, accent) {
+        const shared = {
+            mod: "Super",
+            fontUi: "Manrope",
+            fontMono: "JetBrains Mono",
+            sizeBar: 38,
+            ccWidth: 440,
+            toastWidth: 380,
+            osdTrack: 170,
+            space: [0, 2, 4, 8, 12, 16, 24, 32],
+            peekHoldDelay: 300,
+            peekEventHold: 4000,
+            toastTimeout: 6000,
+            toastMaxVisible: 3,
+            osdHold: 1200
+        };
+        const skins = {
+            calm: {
+                fontSize: 14, fontInput: 18, weightTitle: 500,
+                radiusPanel: 24, radiusField: 14, radiusRow: 14, radiusKey: 6, radiusPill: 999,
+                borderPanel: 1, inset: 8, rowHeight: 48, inputHeight: 56,
+                blur: 24, saturate: 1.1, glassAlpha: 0.84,
+                iconTiles: false, accentUse: "focus", selectStyle: "frost + ring",
+                motionEnter: 220, motionEnterCurve: [0.2, 0.8, 0.2, 1, 1, 1], motionExit: 140, motionFrom: "fade",
+                meterStyle: "thin bars"
+            },
+            glass: {
+                fontSize: 14, fontInput: 17, weightTitle: 700,
+                radiusPanel: 18, radiusField: 12, radiusRow: 12, radiusKey: 6, radiusPill: 999,
+                borderPanel: 1, inset: 8, rowHeight: 38, inputHeight: 48,
+                blur: 28, saturate: 1.5, blurFallbackAlpha: 0.94, glassAlphaMin: 0.72,
+                iconTiles: true, accentUse: "all", selectStyle: "capsule",
+                motionEnter: 180, motionEnterCurve: [0.32, 0.72, 0, 1, 1, 1], motionExit: 120, motionFrom: "scale .98 + fade",
+                meterStyle: "bars + rim glow"
+            }
+        };
+        // desk is the "blooms" wallpaper: two radial gradients over a base, drawn on a 1152 px wide desk.
+        const themes = {
+            "calm.dark": {
+                bg: rgba(38, 40, 45, .84), bgField: rgba(255, 255, 255, .045), line: rgba(255, 255, 255, .065),
+                fg: "#E9EAEC", fgMuted: "#A9ADB4", fgFaint: "#8E929A", accent: "#AEB9CF",
+                selectBg: rgba(255, 255, 255, .07), urgent: "#F0A59B", ok: "#A8CBB0",
+                desk: { base: "#1B1D21", blooms: [
+                    { x: .20, y: .22, rx: 520, ry: 380, color: rgba(110, 120, 140, .30) },
+                    { x: .82, y: .78, rx: 520, ry: 420, color: rgba(100, 115, 112, .26) }] }
+            },
+            "calm.light": {
+                bg: rgba(250, 250, 251, .84), bgField: rgba(20, 22, 28, .04), line: rgba(20, 22, 28, .07),
+                fg: "#1F2125", fgMuted: "#50545C", fgFaint: "#62666E", accent: "#5A6680",
+                selectBg: rgba(20, 22, 28, .05), urgent: "#B0463C", ok: "#3F7A55",
+                desk: { base: "#E3E4E7", blooms: [
+                    { x: .20, y: .22, rx: 520, ry: 380, color: rgba(170, 178, 192, .45) },
+                    { x: .82, y: .78, rx: 520, ry: 420, color: rgba(180, 186, 182, .40) }] }
+            },
+            "glass.dark": {
+                bg: rgba(30, 33, 43, .76), bgField: rgba(255, 255, 255, .06), line: rgba(255, 255, 255, .10),
+                fg: "#F2F3F7", fgMuted: "#B4B8C4", fgFaint: "#9095A3", accent: "#9DB4FF",
+                selectAlpha: .22, urgent: "#FF9C8F", ok: "#8FD6A0",
+                desk: { base: "#141720", blooms: [
+                    { x: .18, y: .28, rx: 520, ry: 380, color: rgba(84, 110, 168, .55) },
+                    { x: .82, y: .72, rx: 520, ry: 420, color: rgba(60, 132, 136, .42) }] }
+            },
+            "glass.light": {
+                bg: rgba(255, 255, 255, .76), bgField: rgba(20, 24, 40, .05), line: rgba(20, 24, 40, .10),
+                fg: "#14161C", fgMuted: "#4A4F5C", fgFaint: "#5F6472", accent: "#3655D4",
+                selectAlpha: .14, urgent: "#C0352B", ok: "#2E7D4F",
+                desk: { base: "#DCE1EA", blooms: [
+                    { x: .18, y: .28, rx: 520, ry: 380, color: rgba(150, 175, 230, .65) },
+                    { x: .82, y: .72, rx: 520, ry: 420, color: rgba(240, 190, 160, .55) }] }
+            }
+        };
+        const t = Object.assign({}, shared, skins[skin], themes[skin + "." + theme]);
+        if (accent !== "")
+            t.accent = accent;
+        // Glass selects with the accent; Calm never puts colour behind text.
+        if (t.selectAlpha !== undefined)
+            t.selectBg = Qt.alpha(t.accent, t.selectAlpha);
+        return t;
+    }
+}

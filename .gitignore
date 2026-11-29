@@ -1,0 +1,3 @@
+.direnv/
+.worktrees/
+daemon/target/

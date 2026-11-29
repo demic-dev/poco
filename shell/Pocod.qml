@@ -1,0 +1,66 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// The shell's only way to change anything: JSON lines to pocod on $XDG_RUNTIME_DIR/poco.sock.
+// The shell holds nothing it would lose on restart; on reconnect it subscribes again.
+Singleton {
+    id: root
+
+    property var config: ({})
+    property var problems: []
+    readonly property bool connected: socket.connected
+
+    // Every event pocod sends, e.g. {"event":"show","surface":"palette"}.
+    signal event(var msg)
+
+    property int nextId: 1
+    property var pending: ({})
+
+    function call(op, fields, done) {
+        const id = nextId++;
+        if (done)
+            pending[id] = done;
+        socket.write(JSON.stringify(Object.assign({ id: id, op: op }, fields)) + "\n");
+        socket.flush();
+    }
+
+    function receive(msg) {
+        if (msg.event === "config") {
+            config = msg.config;
+            problems = msg.problems;
+        }
+        if (msg.event !== undefined) {
+            event(msg);
+            return;
+        }
+        const done = pending[msg.id];
+        delete pending[msg.id];
+        if (done)
+            done(msg);
+    }
+
+    Socket {
+        id: socket
+
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/poco.sock"
+        connected: true
+        onConnectedChanged: {
+            root.pending = {};
+            if (connected)
+                root.call("subscribe", {});
+        }
+        parser: SplitParser {
+            onRead: line => root.receive(JSON.parse(line))
+        }
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: !socket.connected
+        onTriggered: socket.connected = true
+    }
+}
