@@ -44,6 +44,11 @@ shown = []         # tray item ids in the strip; [] for the first four
 [espresso]
 low_battery = true # Espresso turns off at 15 % on battery
 heat = true        # and above 85 °C
+
+[sound]
+enabled = true
+volume = 0.4       # of the system volume
+off = ["audio-volume-change", "device-added"]
 ```
 
 `events` behaves as `hidden` until poco has events that peek (low battery comes later).
@@ -81,6 +86,14 @@ The panel's third column, opened by clicking the status icons or with `poco ui s
 - Output: the audio sinks; ↵ makes one the default.
 
 All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espresso) and power-profiles-daemon over the system bus, `wpctl` for audio. The OSD shows brightness and keyboard backlight changed by `poco brightness.step by=5` and `poco kbd.step by=5`.
+
+## Media
+
+One player for every app that plays, over MPRIS; the active one is the one that played last. A chip beside the clock shows the track while something plays or is paused; clicking it, `poco ui surface=player` (mod+.) or "Player" in the palette opens the full player: Space plays or pauses, ←→ seek 5 s, shift+←→ change track, ↑↓ change the app's own volume, `s` shuffles, `r` repeats, Tab moves to the next player. Media keys run `poco ui surface=media do=toggle|next|prev`, and the OSD says what happened. These are requests to the app, so they go straight to it, not through pocod.
+
+## Sounds
+
+pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the system volume: a chat message (a notification whose category starts with `im`), a critical notification, the charger going in or out, and each `volume.step` (off by default). Do not disturb silences all but critical ones and the volume tick. Sounds listed in `sound.off` never play.
 
 ## The palette
 

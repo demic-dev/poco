@@ -1,6 +1,6 @@
 //! The control center's ops, Espresso and night light (board HControl).
 
-use crate::{Events, Shared, State, now, publish, system};
+use crate::{Events, Shared, State, now, publish, sound, system};
 use pocod::notifications::Notification;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -26,6 +26,7 @@ pub struct Controls {
     inhibitor: Option<OwnedFd>,
     warned: bool,
     nightlight: Option<Child>,
+    plugged: Option<bool>,
     screen: Option<u32>,
     keyboard: Option<u32>,
 }
@@ -98,6 +99,7 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             "volume.step" => {
                 let by = req["by"].as_i64().unwrap_or(5);
                 let step = format!("{}%{}", by.abs(), if by < 0 { "-" } else { "+" });
+                sound::play(&*state.lock().await, "audio-volume-change");
                 system::wpctl(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", &step]).await
             }
             "volume.mute" => system::wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]).await,
@@ -256,10 +258,21 @@ pub async fn watch(state: Shared, events: Events) {
                 backlight(&mut st, &events, subsystem, level, false);
             }
         }
+        let (charge, plugged) = system::power();
+        if st.controls.plugged.is_some_and(|was| was != plugged) {
+            sound::play(
+                &st,
+                if plugged {
+                    "power-plug"
+                } else {
+                    "power-unplug"
+                },
+            );
+        }
+        st.controls.plugged = Some(plugged);
         if st.controls.espresso == 0 {
             continue;
         }
-        let (charge, plugged) = system::power();
         let low = st.config["espresso"]["low_battery"].as_bool() == Some(true)
             && !plugged
             && charge.is_some_and(|c| c <= LOW_BATTERY_PERCENT);

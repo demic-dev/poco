@@ -1,6 +1,6 @@
 //! org.freedesktop.Notifications, spec 1.2.
 
-use crate::{Events, Shared, now, publish};
+use crate::{Events, Shared, now, publish, sound};
 use pocod::notifications::Notification;
 use serde_json::json;
 use std::collections::HashMap;
@@ -96,11 +96,22 @@ impl Server {
             unread: true,
             resident: flag("resident"),
             transient: flag("transient"),
+            category: hints
+                .get("category")
+                .and_then(|v| v.downcast_ref::<&str>().ok())
+                .unwrap_or_default()
+                .to_string(),
         };
         let mut st = self.state.lock().await;
         let id = st.notifications.add(n.clone(), replaces_id);
         // Do not disturb holds everything but critical ones in the history.
         let toast = !st.dnd || n.urgency == 2;
+        // A person writing, or a problem: the only notifications with a sound.
+        if n.urgency == 2 {
+            sound::play(&st, "dialog-warning");
+        } else if n.category.starts_with("im") {
+            sound::play(&st, "message-new-instant");
+        }
         let _ = self.events.send(
             json!({ "event": "notification", "n": Notification { id, ..n }, "toast": toast })
                 .to_string(),

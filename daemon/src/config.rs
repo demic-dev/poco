@@ -19,6 +19,11 @@ shown = []
 [espresso]
 low_battery = true
 heat = true
+
+[sound]
+enabled = true
+volume = 0.4
+off = ["audio-volume-change", "device-added"]
 "#;
 
 const CHOICES: &[(&str, &[&str])] = &[
@@ -110,6 +115,21 @@ fn validate(config: &Value) -> Vec<String> {
         if !get(config, key).is_boolean() {
             problems.push(format!("{key}: expected true or false"));
         }
+    }
+    if !get(config, "sound.enabled").is_boolean() {
+        problems.push("sound.enabled: expected true or false".into());
+    }
+    if !get(config, "sound.volume")
+        .as_f64()
+        .is_some_and(|v| (0.0..=1.0).contains(&v))
+    {
+        problems.push("sound.volume: expected a number from 0 to 1, of the system volume".into());
+    }
+    if !get(config, "sound.off")
+        .as_array()
+        .is_some_and(|names| names.iter().all(Value::is_string))
+    {
+        problems.push(r#"sound.off: expected a list of sound names, like ["device-added"]"#.into());
     }
     let shown = get(config, "strip.tray.shown").as_array();
     if !shown.is_some_and(|items| items.iter().all(Value::is_string)) {

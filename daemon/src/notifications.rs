@@ -21,6 +21,8 @@ pub struct Notification {
     /// Seconds since the epoch.
     pub time: u64,
     pub unread: bool,
+    /// The spec's category hint, as in `im.received`.
+    pub category: String,
     /// The app keeps it after an action, so an action doesn't close it.
     pub resident: bool,
     /// Shown but never kept in the history.

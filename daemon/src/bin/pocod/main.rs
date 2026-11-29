@@ -4,6 +4,7 @@
 mod bus;
 mod controls;
 mod run;
+mod sound;
 mod system;
 
 use notify::{RecursiveMode, Watcher};

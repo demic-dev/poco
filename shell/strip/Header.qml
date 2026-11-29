@@ -329,6 +329,73 @@ Item {
         }
     }
 
+    // The player's chip, beside the clock while something plays or is paused (HMedia).
+    Rectangle {
+        visible: Media.showing
+        anchors.left: clockSegment.right
+        anchors.leftMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(chipRow.implicitWidth + 14, 300)
+        height: 28
+        radius: 14
+        color: Theme.tok.bgField
+        clip: true
+
+        Row {
+            id: chipRow
+
+            x: 4
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 22
+                height: 22
+                radius: 11
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: Qt.alpha(Theme.tok.accent, Theme.skin === "glass" ? .95 : .6)
+                    }
+                    GradientStop {
+                        position: 1
+                        color: Qt.alpha(Theme.tok.accent, Theme.skin === "glass" ? .45 : .2)
+                    }
+                }
+
+                Icon {
+                    anchors.centerIn: parent
+                    icon: "music"
+                    size: 12
+                    color: "#FFFFFF"
+                }
+            }
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Media.active?.trackTitle ?? ""
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Media.active?.trackArtist ?? ""
+                font.pixelSize: 12
+                color: Theme.tok.fgFaint
+            }
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                icon: Media.active?.isPlaying ? "pause" : "play"
+                size: 13
+                color: Theme.tok.fg
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: Pocod.call("ui", { surface: "player" })
+        }
+    }
+
     // A clickable pill around a segment, highlighted while its column is open.
     component Segment: Rectangle {
         id: segment

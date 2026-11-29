@@ -71,6 +71,7 @@ Item {
             c("peek", "Peek strip", "window", "mod+b", ui({ surface: "peek" })),
             c("dnd", "Do not disturb", "moon", "mod+d", () => Pocod.call("dnd.toggle", {}), { note: Pocod.dnd ? "On" : "Off", toggle: Pocod.dnd }),
             c("clear", "Clear notifications", "trash", "", () => Pocod.call("notif.clear", {})),
+            c("player", "Player", "music", "mod+.", ui({ surface: "player" }), { note: Media.active ? (Media.active.trackTitle || Media.active.identity) : "Nothing is playing" }),
             c("voice", "Voice", "mic", "mod+v", () => root.openMode("voice"), { keep: true }),
             c("screenshot", "Screenshot", "region", "mod+shift+s", disabledOp("capture.region"), { keep: true, note: "Not built yet" }),
             c("record", "Record the screen", "record", "mod+shift+r", disabledOp("capture.record"), { keep: true, note: "Not built yet" })

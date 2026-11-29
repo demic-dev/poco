@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Networking
-import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import qs
@@ -33,7 +32,7 @@ Item {
     readonly property var network: wifiDevice?.networks.values.find(n => n.connected) ?? null
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property var sink: Pipewire.defaultAudioSink
-    readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
+    readonly property var player: Media.active
     readonly property var espresso: Pocod.controls.espresso
     readonly property var profiles: ["power-saver", "balanced"].concat(PowerProfiles.hasPerformanceProfile ? ["performance"] : [])
     readonly property string profile: ["power-saver", "balanced", "performance"][PowerProfiles.profile] ?? "balanced"
@@ -97,7 +96,7 @@ Item {
     }
 
     function open(id) {
-        const lists = { wifi: "wifi", bt: "bt", espresso: "espresso", volume: "output" };
+        const lists = { wifi: "wifi", bt: "bt", espresso: "espresso", volume: "output", media: "media" };
         if (!lists[id])
             return toggle(id);
         view = lists[id];
@@ -120,7 +119,7 @@ Item {
         }
         if (view === "")
             return false;
-        selected = rows.indexOf({ wifi: "wifi", bt: "bt", espresso: "espresso", output: "volume" }[view]);
+        selected = rows.indexOf({ wifi: "wifi", bt: "bt", espresso: "espresso", output: "volume", media: "media" }[view]);
         view = "";
         return true;
     }
@@ -136,6 +135,8 @@ Item {
             return espressoList.key(k, event.text);
         if (view === "output")
             return outputList.key(k);
+        if (view === "media")
+            return playerBody.key(event);
         const id = rows[selected];
         const inPairs = selected < toggles.length;
         if (k === Qt.Key_Up)
@@ -238,6 +239,12 @@ Item {
             color: Theme.tok.bgField
             border.width: root.rows[root.selected] === "media" ? 1.5 : 0
             border.color: Theme.tok.selRing
+
+            // Under the buttons: the rest of the card opens the player in place.
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.open("media")
+            }
 
             Rectangle {
                 id: art
@@ -790,6 +797,19 @@ Item {
                     Pocod.call("audio.default", { node: modelData.id });
                 }
             }
+        }
+    }
+
+    // The player, in place of the column, like the Wi-Fi list (board HMedia).
+    SubList {
+        visible: root.view === "media"
+        title: root.player?.identity ?? "Player"
+        keys: [["space", "play"], ["←→", "seek"], ["tab", "next player"]]
+
+        PlayerBody {
+            id: playerBody
+
+            width: parent.width
         }
     }
 
