@@ -1,22 +1,38 @@
-//! pocod: serves JSON lines on $XDG_RUNTIME_DIR/poco.sock and owns poco's config.
+//! pocod: serves JSON lines on $XDG_RUNTIME_DIR/poco.sock, owns poco's config
+//! and is the notification server.
+
+mod bus;
 
 use notify::{RecursiveMode, Watcher};
-use pocod::{config, disabled, socket_path};
+use pocod::{
+    config, disabled,
+    notifications::{Notification, Store},
+    socket_path,
+};
 use serde_json::{Value, json};
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::{UnixListener, UnixStream},
     sync::{Mutex, broadcast, mpsc},
 };
 
-struct State {
-    path: PathBuf,
+pub struct State {
+    config_path: PathBuf,
     config: Value,
     problems: Vec<String>,
+    history_path: PathBuf,
+    notifications: Store,
+    dnd: bool,
+    bus: Option<zbus::Connection>,
 }
 
-type Shared = Arc<Mutex<State>>;
+pub type Shared = Arc<Mutex<State>>;
+pub type Events = broadcast::Sender<String>;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -34,12 +50,25 @@ async fn run() -> Result<(), String> {
     let _ = std::fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock).map_err(|e| format!("{}: {e}", sock.display()))?;
 
-    let dir = config_dir()?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let config_dir = xdg_dir("XDG_CONFIG_HOME", ".config")?;
+    let state_dir = xdg_dir("XDG_STATE_HOME", ".local/state")?;
+    for dir in [&config_dir, &state_dir] {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let history_path = state_dir.join("notifications.json");
+    let history =
+        match read(&history_path).map(|text| serde_json::from_str::<Vec<Notification>>(&text)) {
+            Ok(Ok(items)) => items,
+            Ok(Err(_)) | Err(_) => Vec::new(),
+        };
     let state: Shared = Arc::new(Mutex::new(State {
-        path: dir.join("config.toml"),
+        config_path: config_dir.join("config.toml"),
         config: config::load("").expect("the defaults are valid"),
         problems: Vec::new(),
+        history_path,
+        notifications: Store::from_items(history),
+        dnd: false,
+        bus: None,
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -57,8 +86,8 @@ async fn run() -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     // The directory, not the file: editors replace the file on save.
     watcher
-        .watch(&dir, RecursiveMode::NonRecursive)
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
+        .watch(&config_dir, RecursiveMode::NonRecursive)
+        .map_err(|e| format!("{}: {e}", config_dir.display()))?;
     tokio::spawn({
         let (state, events) = (state.clone(), events.clone());
         async move {
@@ -68,21 +97,29 @@ async fn run() -> Result<(), String> {
         }
     });
 
+    // Without the bus name poco runs on, just without notifications: another server
+    // (noctalia, mako) holds it while you try poco next to it.
+    match bus::serve(state.clone(), events.clone()).await {
+        Ok(conn) => state.lock().await.bus = Some(conn),
+        Err(e) => eprintln!("pocod: notifications are off: {e}"),
+    }
+
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
         tokio::spawn(client(stream, state.clone(), events.clone()));
     }
 }
 
-fn config_dir() -> Result<PathBuf, String> {
-    let base = match std::env::var_os("XDG_CONFIG_HOME") {
+/// `$XDG_*`, else `~/<fallback>`, with `poco` appended.
+fn xdg_dir(var: &str, fallback: &str) -> Result<PathBuf, String> {
+    let base = match std::env::var_os(var) {
         Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?).join(".config"),
+        None => PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?).join(fallback),
     };
     Ok(base.join("poco"))
 }
 
-fn read(path: &PathBuf) -> Result<String, String> {
+fn read(path: &Path) -> Result<String, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -90,10 +127,16 @@ fn read(path: &PathBuf) -> Result<String, String> {
     }
 }
 
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// Keeps the last good config when the file has problems, and tells every subscriber.
-async fn reload(state: &Shared, events: &broadcast::Sender<String>) {
+async fn reload(state: &Shared, events: &Events) {
     let mut st = state.lock().await;
-    match read(&st.path)
+    match read(&st.config_path)
         .map_err(|e| vec![e])
         .and_then(|text| config::load(&text))
     {
@@ -113,7 +156,22 @@ fn config_event(st: &State) -> Value {
     json!({ "event": "config", "config": st.config, "problems": st.problems })
 }
 
-async fn client(stream: UnixStream, state: Shared, events: broadcast::Sender<String>) {
+fn notifications_event(st: &State) -> Value {
+    json!({ "event": "notifications", "items": st.notifications.items, "dnd": st.dnd })
+}
+
+/// Saves the history and sends it to every subscriber, after any change to it or to DND.
+pub fn publish(st: &State, events: &Events) {
+    let saved = serde_json::to_string(&st.notifications.items)
+        .map_err(|e| e.to_string())
+        .and_then(|text| std::fs::write(&st.history_path, text).map_err(|e| e.to_string()));
+    if let Err(e) = saved {
+        eprintln!("pocod: {}: {e}", st.history_path.display());
+    }
+    let _ = events.send(notifications_event(st).to_string());
+}
+
+async fn client(stream: UnixStream, state: Shared, events: Events) {
     let (read, mut write) = stream.into_split();
     let (out, mut outbox) = mpsc::unbounded_channel::<String>();
     tokio::spawn(async move {
@@ -137,13 +195,17 @@ async fn client(stream: UnixStream, state: Shared, events: broadcast::Sender<Str
 async fn handle(
     req: Value,
     state: &Shared,
-    events: &broadcast::Sender<String>,
+    events: &Events,
     out: &mpsc::UnboundedSender<String>,
 ) -> Value {
     let op = req["op"].as_str().unwrap_or_default();
     let mut reply = match op {
         "subscribe" => {
-            let _ = out.send(config_event(&*state.lock().await).to_string());
+            {
+                let st = state.lock().await;
+                let _ = out.send(config_event(&st).to_string());
+                let _ = out.send(notifications_event(&st).to_string());
+            }
             let (mut rx, out) = (events.subscribe(), out.clone());
             tokio::spawn(async move {
                 loop {
@@ -165,12 +227,12 @@ async fn handle(
             json!({ "config": st.config, "problems": st.problems })
         }
         "config.set" => set(&req, state, events).await,
-        "show" => {
+        "ui" => {
             if events.receiver_count() == 0 {
                 json!({ "error": "the shell isn't running" })
             } else {
                 let mut ev = req.clone();
-                ev["event"] = "show".into();
+                ev["event"] = "ui".into();
                 if let Some(ev) = ev.as_object_mut() {
                     ev.remove("id");
                     ev.remove("op");
@@ -179,19 +241,57 @@ async fn handle(
                 json!({ "ok": true })
             }
         }
+        "notif.action" | "notif.dismiss" | "notif.remove" => {
+            let Some(id) = req["n"].as_u64().and_then(|id| u32::try_from(id).ok()) else {
+                return with_id(
+                    json!({ "error": format!("{op} needs n, the notification id") }),
+                    &req,
+                );
+            };
+            let key = req["key"].as_str().unwrap_or("default");
+            bus::close(state, events, op, id, key).await;
+            json!({ "ok": true })
+        }
+        "notif.clear" => {
+            let ids: Vec<u32> = state
+                .lock()
+                .await
+                .notifications
+                .items
+                .iter()
+                .map(|n| n.id)
+                .collect();
+            for id in ids {
+                bus::close(state, events, "notif.remove", id, "").await;
+            }
+            json!({ "ok": true })
+        }
+        "dnd.set" | "dnd.toggle" => {
+            let mut st = state.lock().await;
+            st.dnd = match req["on"].as_bool() {
+                Some(on) if op == "dnd.set" => on,
+                _ => !st.dnd,
+            };
+            publish(&st, events);
+            json!({ "ok": true, "dnd": st.dnd })
+        }
         _ => disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") })),
     };
+    with_id(reply.take(), &req)
+}
+
+fn with_id(mut reply: Value, req: &Value) -> Value {
     if !req["id"].is_null() {
         reply["id"] = req["id"].clone();
     }
     reply
 }
 
-async fn set(req: &Value, state: &Shared, events: &broadcast::Sender<String>) -> Value {
+async fn set(req: &Value, state: &Shared, events: &Events) -> Value {
     let Some(key) = req["key"].as_str() else {
         return json!({ "error": "config.set needs key and value" });
     };
-    let path = state.lock().await.path.clone();
+    let path = state.lock().await.config_path.clone();
     let written = read(&path)
         .map_err(|e| vec![e])
         .and_then(|text| config::set(&text, key, &req["value"]))

@@ -23,6 +23,16 @@ Singleton {
         precision: SystemClock.Minutes
     }
 
+    // A duration from HMotion, or 0 with motion off.
+    function ms(name) {
+        return motion === "off" ? 0 : tok[name];
+    }
+
+    // How far a surface moves in, or 0 when motion is reduced to fades.
+    function px(distance) {
+        return motion === "full" ? distance : 0;
+    }
+
     function rgba(r, g, b, a) {
         return Qt.rgba(r / 255, g / 255, b / 255, a);
     }
@@ -41,7 +51,13 @@ Singleton {
             peekEventHold: 4000,
             toastTimeout: 6000,
             toastMaxVisible: 3,
-            osdHold: 1200
+            osdHold: 1200,
+            // HMotion: one set of durations (ms) and curves for every surface.
+            quick: 100, base: 160, slow: 240, calm: 400,
+            curveStandard: [0.2, 0, 0, 1, 1, 1],
+            curveEnter: [0, 0, 0, 1, 1, 1],
+            curveExit: [0.3, 0, 1, 1, 1, 1],
+            rBtn: 10
         };
         const skins = {
             calm: {
@@ -50,8 +66,7 @@ Singleton {
                 borderPanel: 1, inset: 8, rowHeight: 48, inputHeight: 56,
                 blur: 24, saturate: 1.1, glassAlpha: 0.84,
                 iconTiles: false, accentUse: "focus", selectStyle: "frost + ring",
-                motionEnter: 220, motionEnterCurve: [0.2, 0.8, 0.2, 1, 1, 1], motionExit: 140, motionFrom: "fade",
-                meterStyle: "thin bars"
+                meterStyle: "thin bars", rBox: 20
             },
             glass: {
                 fontSize: 14, fontInput: 17, weightTitle: 700,
@@ -59,13 +74,14 @@ Singleton {
                 borderPanel: 1, inset: 8, rowHeight: 38, inputHeight: 48,
                 blur: 28, saturate: 1.5, blurFallbackAlpha: 0.94, glassAlphaMin: 0.72,
                 iconTiles: true, accentUse: "all", selectStyle: "capsule",
-                motionEnter: 180, motionEnterCurve: [0.32, 0.72, 0, 1, 1, 1], motionExit: 120, motionFrom: "scale .98 + fade",
-                meterStyle: "bars + rim glow"
+                meterStyle: "bars + rim glow", rBox: 16
             }
         };
         // desk is the "blooms" wallpaper: two radial gradients over a base, drawn on a 1152 px wide desk.
         const themes = {
             "calm.dark": {
+                surface: rgba(38, 40, 45, .84), lineStrong: rgba(255, 255, 255, .14), onAccent: "#16171A",
+                shadow: { y: 12, blur: 40, color: rgba(0, 0, 0, .28) },
                 bg: rgba(38, 40, 45, .84), bgField: rgba(255, 255, 255, .045), line: rgba(255, 255, 255, .065),
                 fg: "#E9EAEC", fgMuted: "#A9ADB4", fgFaint: "#8E929A", accent: "#AEB9CF",
                 selectBg: rgba(255, 255, 255, .07), urgent: "#F0A59B", ok: "#A8CBB0",
@@ -74,6 +90,8 @@ Singleton {
                     { x: .82, y: .78, rx: 520, ry: 420, color: rgba(100, 115, 112, .26) }] }
             },
             "calm.light": {
+                surface: rgba(250, 250, 251, .84), lineStrong: rgba(20, 22, 28, .14), onAccent: "#FFFFFF",
+                shadow: { y: 10, blur: 36, color: rgba(30, 34, 44, .10) },
                 bg: rgba(250, 250, 251, .84), bgField: rgba(20, 22, 28, .04), line: rgba(20, 22, 28, .07),
                 fg: "#1F2125", fgMuted: "#50545C", fgFaint: "#62666E", accent: "#5A6680",
                 selectBg: rgba(20, 22, 28, .05), urgent: "#B0463C", ok: "#3F7A55",
@@ -82,6 +100,8 @@ Singleton {
                     { x: .82, y: .78, rx: 520, ry: 420, color: rgba(180, 186, 182, .40) }] }
             },
             "glass.dark": {
+                surface: rgba(30, 33, 43, .80), lineStrong: rgba(255, 255, 255, .18), onAccent: "#0F1115",
+                shadow: { y: 20, blur: 50, color: rgba(0, 0, 0, .45) },
                 bg: rgba(30, 33, 43, .76), bgField: rgba(255, 255, 255, .06), line: rgba(255, 255, 255, .10),
                 fg: "#F2F3F7", fgMuted: "#B4B8C4", fgFaint: "#9095A3", accent: "#9DB4FF",
                 selectAlpha: .22, urgent: "#FF9C8F", ok: "#8FD6A0",
@@ -90,6 +110,8 @@ Singleton {
                     { x: .82, y: .72, rx: 520, ry: 420, color: rgba(60, 132, 136, .42) }] }
             },
             "glass.light": {
+                surface: rgba(255, 255, 255, .80), lineStrong: rgba(20, 24, 40, .18), onAccent: "#FFFFFF",
+                shadow: { y: 20, blur: 50, color: rgba(30, 40, 80, .18) },
                 bg: rgba(255, 255, 255, .76), bgField: rgba(20, 24, 40, .05), line: rgba(20, 24, 40, .10),
                 fg: "#14161C", fgMuted: "#4A4F5C", fgFaint: "#5F6472", accent: "#3655D4",
                 selectAlpha: .14, urgent: "#C0352B", ok: "#2E7D4F",
@@ -104,6 +126,12 @@ Singleton {
         // Glass selects with the accent; Calm never puts colour behind text.
         if (t.selectAlpha !== undefined)
             t.selectBg = Qt.alpha(t.accent, t.selectAlpha);
+        // Tiles behind icons: tinted in Glass, none in Calm, where urgency is only a thin border.
+        const glass = skin === "glass", light = theme === "light";
+        t.tileBg = glass ? (light ? rgba(20, 24, 40, .06) : rgba(255, 255, 255, .08)) : "transparent";
+        t.tileSelBg = glass ? Qt.alpha(t.accent, light ? .18 : .28) : "transparent";
+        t.urgTile = glass ? Qt.alpha(t.urgent, light ? .14 : .22) : "transparent";
+        t.urgBorder = Qt.alpha(t.urgent, glass ? .6 : .35);
         return t;
     }
 }

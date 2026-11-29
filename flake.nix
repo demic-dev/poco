@@ -16,6 +16,20 @@
           meta.mainProgram = "pocod";
         };
 
+        # nixpkgs dropped manrope when its upstream source was pulled; this is Google Fonts' copy.
+        manrope =
+          pkgs.runCommand "manrope"
+            {
+              src = pkgs.fetchurl {
+                name = "Manrope.ttf";
+                url = "https://raw.githubusercontent.com/google/fonts/b31870aff700ab7a1d74fa0c6887d95beb9e0037/ofl/manrope/Manrope%5Bwght%5D.ttf";
+                hash = "sha256-OuEcSdsEVaPMM+N9OA8g/bjH+LQdwHYlwXfj2HqdauY=";
+              };
+            }
+            ''
+              install -Dm444 $src $out/share/fonts/truetype/Manrope.ttf
+            '';
+
         poco-shell =
           pkgs.runCommand "poco-shell"
             {
@@ -39,6 +53,7 @@
             pkgs.rust-analyzer
             pkgs.quickshell
             pkgs.kdePackages.qtdeclarative
+            pkgs.libnotify
 
             (pkgs.writeShellApplication {
               name = "dev";
@@ -46,7 +61,7 @@
               text = ''
                 root=$(git rev-parse --show-toplevel)
                 cargo build --quiet --manifest-path "$root/daemon/Cargo.toml"
-                "$root/daemon/target/debug/pocod" &
+                "''${CARGO_TARGET_DIR:-$root/daemon/target}/debug/pocod" &
                 trap 'kill %1' EXIT
                 quickshell -p "$root/shell"
               '';
@@ -54,25 +69,38 @@
 
             (pkgs.writeShellApplication {
               name = "shot";
-              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim ];
+              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim pkgs.dbus pkgs.libnotify ];
               text = ''
                 if [ $# -lt 1 ]; then
-                  echo "usage: shot <file.png> ['op key=value' ...]" >&2
+                  echo "usage: shot <file.png> ['command' ...]" >&2
                   exit 2
                 fi
                 out=$(realpath "$1")
                 shift
                 root=$(git rev-parse --show-toplevel)
                 cargo build --quiet --manifest-path "$root/daemon/Cargo.toml"
+                bin=''${CARGO_TARGET_DIR:-$root/daemon/target}/debug
 
                 # Short on purpose: a socket path must fit in 108 bytes.
                 run=$(mktemp -d)
-                trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$run"' EXIT
+                trap 'kill $(jobs -p) "$bus_pid" 2>/dev/null; rm -rf "$run"' EXIT
                 mkdir -p "$run/config/poco"
                 if [ -n "''${POCO_CONFIG:-}" ]; then
                   cp "$POCO_CONFIG" "$run/config/poco/config.toml"
                 fi
-                export XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$run/config
+                export XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$run/config XDG_STATE_HOME=$run/state
+                export PATH=$bin:$PATH FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ self.packages.${pkgs.stdenv.hostPlatform.system}.manrope pkgs.jetbrains-mono ]; }}
+                # A bus with no activatable services, so nothing of the real session (portals, gvfs) starts.
+                cat > "$run/bus.conf" <<EOF
+                <busconfig>
+                  <type>session</type>
+                  <listen>unix:path=$run/bus</listen>
+                  <auth>EXTERNAL</auth>
+                  <policy context="default"><allow send_destination="*"/><allow eavesdrop="true"/><allow own="*"/></policy>
+                </busconfig>
+                EOF
+                read -r DBUS_SESSION_BUS_ADDRESS bus_pid < <(dbus-daemon --config-file="$run/bus.conf" --fork --print-address=1 --print-pid=1 | paste -sd ' ')
+                export DBUS_SESSION_BUS_ADDRESS
 
                 # satie's eDP-1 is 2560x1600 at scale 1.25.
                 echo 'output HEADLESS-1 resolution 2048x1280' > "$run/sway.conf"
@@ -82,18 +110,19 @@
                 [ -S "$run/wayland-1" ] || { cat "$run/sway.log" >&2; exit 1; }
                 export WAYLAND_DISPLAY=wayland-1
 
-                "$root/daemon/target/debug/pocod" 2> "$run/pocod.log" &
+                pocod 2> "$run/pocod.log" &
                 for _ in $(seq 50); do [ -S "$run/poco.sock" ] && break; sleep 0.1; done
                 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software quickshell -p "$root/shell" > "$run/qs.log" 2>&1 &
                 sleep 3
-                for op in "$@"; do
-                  read -ra words <<< "$op"
-                  "$root/daemon/target/debug/poco" "''${words[@]}"
+                # Each argument is a command line, with poco on PATH: 'poco ui surface=toast do=dismiss'.
+                for cmd in "$@"; do
+                  bash -c "$cmd"
                   sleep 0.8
                 done
                 grim "$out"
                 cat "$run/pocod.log" >&2
-                if grep -E 'WARN|ERROR' "$run/qs.log" >&2; then exit 1; fi
+                # Headless sway has no ext-background-effect and the test bus no portal: both warnings are expected.
+                if grep -E 'WARN|ERROR' "$run/qs.log" | grep -v -e 'ext-background-effect' -e 'host portal' >&2; then exit 1; fi
               '';
             })
 
@@ -116,7 +145,7 @@
           MOTD = ''
             dev                 run pocod and the shell from this checkout
             check               format, lint, test, and load the shell headless
-            shot <png> [op...]  render the shell headless, after running each poco op
+            shot <png> [cmd...]  render the shell headless, after running each command
           '';
           MOTD_LOGO = ''
              .--.

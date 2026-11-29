@@ -1,0 +1,432 @@
+import QtQuick
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Wayland
+import qs.kit
+
+// Toasts (board HNotify). Top right, and never take focus: mod+↵ runs the default action
+// of the newest, mod+shift+↵ its second, mod+⌫ dismisses it. One toast shows in full;
+// more stack compact, newest on top, three at most. Critical ones never time out.
+Scope {
+    id: root
+
+    // Newest first. A toast leaving keeps its place until its exit animation ends.
+    property var toasts: []
+    property var leaving: []
+    property double now: Date.now()
+
+    readonly property int visibleCount: toasts.filter(t => !leaving.includes(t.id)).length
+    readonly property bool stacked: visibleCount > 1
+
+    // The board's compact row: 10 px padding, two 18 px lines and a 1 px border, then a 6 px gap.
+    readonly property int compactHeight: 58
+    readonly property int edge: 10
+
+    function add(n) {
+        toasts = [Object.assign({ shownAt: Date.now() }, n)].concat(toasts.filter(t => t.id !== n.id));
+        leaving = leaving.filter(id => id !== n.id);
+    }
+
+    function leave(id) {
+        const index = toasts.findIndex(t => t.id === id);
+        if (index < 0 || leaving.includes(id))
+            return;
+        // Only the toasts on screen animate out.
+        if (index < Theme.tok.toastMaxVisible)
+            leaving = leaving.concat(id);
+        else
+            drop(id);
+    }
+
+    function drop(id) {
+        toasts = toasts.filter(t => t.id !== id);
+        leaving = leaving.filter(l => l !== id);
+    }
+
+    // The default action first, then the others in the app's order.
+    function actions(n) {
+        const first = n.actions.filter(a => a[0] === "default");
+        return first.concat(n.actions.filter(a => a[0] !== "default")).map(a => ({
+                    key: a[0],
+                    label: a[0] === "default" && (a[1] === "" || a[1] === "default") ? "Open" : a[1]
+                }));
+    }
+
+    function act(n, which) {
+        if (which === "dismiss") {
+            Pocod.call("notif.dismiss", { n: n.id });
+        } else {
+            const action = actions(n)[which === "second" ? 1 : 0];
+            if (!action)
+                return;
+            Pocod.call("notif.action", { n: n.id, key: action.key });
+        }
+        // A resident notification stays open, so no "closed" event comes back.
+        leave(n.id);
+    }
+
+    function when(n) {
+        const s = now / 1000 - n.time;
+        if (s < 60)
+            return "now";
+        if (s < 3600)
+            return Math.floor(s / 60) + " min";
+        return Qt.formatTime(new Date(n.time * 1000), "hh:mm");
+    }
+
+    Connections {
+        target: Pocod
+
+        function onEvent(msg) {
+            if (msg.event === "notification" && msg.toast)
+                root.add(msg.n);
+            else if (msg.event === "closed")
+                root.leave(msg.n);
+            else if (msg.event === "ui" && msg.surface === "toast") {
+                const newest = root.toasts.find(t => !root.leaving.includes(t.id));
+                if (newest)
+                    root.act(newest, msg.do);
+            }
+        }
+    }
+
+    Timer {
+        interval: 500
+        repeat: true
+        running: root.toasts.length > 0
+        onTriggered: {
+            root.now = Date.now();
+            for (const t of root.toasts)
+                if (t.urgency < 2 && root.now - t.shownAt > Theme.tok.toastTimeout)
+                    root.leave(t.id);
+        }
+    }
+
+    Variants {
+        model: root.toasts.slice(0, Theme.tok.toastMaxVisible).map(t => t.id)
+
+        PanelWindow {
+            id: window
+
+            required property int modelData
+            readonly property var n: root.toasts.find(t => t.id === modelData) ?? { actions: [] }
+            readonly property int index: root.toasts.findIndex(t => t.id === modelData)
+            readonly property bool full: !root.stacked
+            readonly property bool critical: n.urgency === 2
+            readonly property bool last: index === Math.min(root.toasts.length, Theme.tok.toastMaxVisible) - 1
+            readonly property int more: root.toasts.length - Theme.tok.toastMaxVisible
+
+            anchors {
+                top: true
+                right: true
+            }
+            margins.top: index * (root.compactHeight + 6)
+            // Room on the left and below for the single toast's shadow.
+            implicitWidth: root.edge + Theme.tok.toastWidth + 60
+            implicitHeight: root.edge + content.height + 70
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "poco-toast"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            mask: Region {
+                item: content
+            }
+            BackgroundEffect.blurRegion: Region {
+                item: card
+                radius: Theme.tok.rBox
+            }
+
+            Column {
+                id: content
+
+                readonly property bool out: root.leaving.includes(window.modelData)
+
+                x: root.edge + 60 + (out ? Theme.px(12) : 0)
+                y: root.edge
+                width: Theme.tok.toastWidth
+                spacing: 6
+                opacity: out ? 0 : 1
+
+                Component.onCompleted: {
+                    // Arrive: fade in, 12 px from the right.
+                    enter.start();
+                }
+
+                ParallelAnimation {
+                    id: enter
+
+                    NumberAnimation {
+                        target: content
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: Theme.ms("base")
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Theme.tok.curveEnter
+                    }
+                    NumberAnimation {
+                        target: content
+                        property: "x"
+                        from: root.edge + 60 + Theme.px(12)
+                        to: root.edge + 60
+                        duration: Theme.ms("base")
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Theme.tok.curveEnter
+                    }
+                }
+
+                Behavior on opacity {
+                    enabled: content.out
+                    NumberAnimation {
+                        duration: Theme.ms("quick")
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Theme.tok.curveExit
+                    }
+                }
+                Behavior on x {
+                    enabled: content.out
+                    NumberAnimation {
+                        duration: Theme.ms("quick")
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Theme.tok.curveExit
+                    }
+                }
+
+                Timer {
+                    running: content.out
+                    interval: Theme.ms("quick")
+                    onTriggered: root.drop(window.modelData)
+                }
+
+                Item {
+                    width: parent.width
+                    height: card.height
+
+                    RectangularShadow {
+                        anchors.fill: card
+                        visible: window.full
+                        radius: card.radius
+                        offset.y: Theme.tok.shadow.y
+                        blur: Theme.tok.shadow.blur
+                        color: Theme.tok.shadow.color
+                    }
+
+                    Rectangle {
+                        id: card
+
+                        width: parent.width
+                        height: (window.full ? fullBody.implicitHeight + 28 : root.compactHeight - 2) + 2
+                        radius: Theme.tok.rBox
+                        color: Theme.tok.surface
+                        border.width: 1
+                        border.color: window.critical ? Theme.tok.urgBorder : Theme.tok.line
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.act(window.n, "default")
+                        }
+
+                        // Single: tile, app and time, title, body, then the actions with their keys.
+                        Row {
+                            id: fullBody
+
+                            visible: window.full
+                            x: 15
+                            y: 15
+                            width: parent.width - 30
+                            spacing: 12
+
+                            Rectangle {
+                                width: 36
+                                height: 36
+                                radius: 10
+                                color: window.critical ? Theme.tok.urgTile : Theme.tok.tileSelBg
+
+                                AppIcon {
+                                    anchors.centerIn: parent
+                                    source: window.n.icon || window.n.app || ""
+                                    size: 18
+                                    color: window.critical ? Theme.tok.urgent : Theme.tok.accent
+                                }
+                            }
+
+                            Column {
+                                width: parent.width - 48
+                                spacing: 3
+
+                                Item {
+                                    width: parent.width
+                                    height: 19
+
+                                    Label {
+                                        width: parent.width - whenFull.width - 8
+                                        text: window.n.app ?? ""
+                                        font.pixelSize: 12
+                                        color: Theme.tok.fgFaint
+                                        lineHeight: 19
+                                        lineHeightMode: Text.FixedHeight
+                                    }
+                                    Label {
+                                        id: whenFull
+
+                                        anchors.right: parent.right
+                                        text: root.when(window.n)
+                                        font.pixelSize: 12
+                                        color: Theme.tok.fgFaint
+                                        lineHeight: 19
+                                        lineHeightMode: Text.FixedHeight
+                                    }
+                                }
+
+                                Label {
+                                    width: parent.width
+                                    text: window.n.summary ?? ""
+                                    font.weight: Theme.tok.weightTitle
+                                    lineHeight: 19
+                                    lineHeightMode: Text.FixedHeight
+                                }
+
+                                Label {
+                                    width: parent.width
+                                    visible: text !== ""
+                                    text: window.n.body ?? ""
+                                    textFormat: Text.StyledText
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 4
+                                    color: Theme.tok.fgMuted
+                                    lineHeight: 19
+                                    lineHeightMode: Text.FixedHeight
+                                }
+
+                                Flow {
+                                    width: parent.width
+                                    topPadding: 8
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: root.actions(window.n).slice(0, 2).map((a, i) => ({
+                                                    label: a.label,
+                                                    keys: i === 0 ? "mod+↵" : "mod+shift+↵",
+                                                    which: i === 0 ? "default" : "second"
+                                                })).concat([{ label: "Dismiss", keys: "mod+⌫", which: "dismiss" }])
+
+                                        Rectangle {
+                                            required property var modelData
+
+                                            width: buttonRow.implicitWidth + 16
+                                            height: 28
+                                            radius: Theme.tok.rBtn
+                                            color: Theme.tok.bgField
+
+                                            Row {
+                                                id: buttonRow
+
+                                                x: 10
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 8
+
+                                                Label {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: modelData.label
+                                                    font.pixelSize: 12
+                                                }
+                                                Key {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    keys: modelData.keys
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                onClicked: root.act(window.n, modelData.which)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Stacked: tile, app and time, and the title on one line.
+                        Row {
+                            visible: !window.full
+                            x: 13
+                            y: 11
+                            width: parent.width - 26
+                            spacing: 12
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 30
+                                height: 30
+                                radius: 9
+                                color: window.critical ? Theme.tok.urgTile : window.n.urgency === 0 ? Theme.tok.tileBg : Theme.tok.tileSelBg
+
+                                AppIcon {
+                                    anchors.centerIn: parent
+                                    source: window.n.icon || window.n.app || ""
+                                    size: 16
+                                    color: window.critical ? Theme.tok.urgent : window.n.urgency === 0 ? Theme.tok.fgMuted : Theme.tok.accent
+                                }
+                            }
+
+                            Column {
+                                width: parent.width - 42
+
+                                Item {
+                                    width: parent.width
+                                    height: 18
+
+                                    Label {
+                                        width: parent.width - whenCompact.width - 8
+                                        text: (window.n.app ?? "") + (window.critical ? " critical" : "")
+                                        font.pixelSize: 12
+                                        color: Theme.tok.fgFaint
+                                        lineHeight: 18
+                                        lineHeightMode: Text.FixedHeight
+                                    }
+                                    Label {
+                                        id: whenCompact
+
+                                        anchors.right: parent.right
+                                        text: root.when(window.n)
+                                        font.pixelSize: 12
+                                        color: Theme.tok.fgFaint
+                                        lineHeight: 18
+                                        lineHeightMode: Text.FixedHeight
+                                    }
+                                }
+
+                                Label {
+                                    width: parent.width
+                                    text: window.n.summary ?? ""
+                                    font.weight: Theme.tok.weightTitle
+                                    lineHeight: 18
+                                    lineHeightMode: Text.FixedHeight
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // "+2 more", under the last of the three.
+                Row {
+                    visible: window.last && window.more > 0
+                    anchors.right: parent.right
+                    spacing: 6
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "+" + window.more + " more"
+                        font.pixelSize: 12
+                        color: Theme.tok.fgFaint
+                    }
+                    Key {
+                        anchors.verticalCenter: parent.verticalCenter
+                        keys: "mod+n"
+                    }
+                }
+            }
+        }
+    }
+}

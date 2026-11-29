@@ -1,4 +1,5 @@
 pub mod config;
+pub mod notifications;
 
 use serde_json::{Value, json};
 use std::path::PathBuf;
