@@ -20,6 +20,10 @@ shown = []
 low_battery = true
 heat = true
 
+[idle]
+lock = 300
+suspend = 600
+
 [sound]
 enabled = true
 volume = 0.4
@@ -114,6 +118,11 @@ fn validate(config: &Value) -> Vec<String> {
     for key in ["espresso.low_battery", "espresso.heat"] {
         if !get(config, key).is_boolean() {
             problems.push(format!("{key}: expected true or false"));
+        }
+    }
+    for key in ["idle.lock", "idle.suspend"] {
+        if !get(config, key).is_u64() {
+            problems.push(format!("{key}: expected seconds, or 0 for never"));
         }
     }
     if !get(config, "sound.enabled").is_boolean() {

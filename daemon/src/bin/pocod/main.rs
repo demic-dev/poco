@@ -4,6 +4,7 @@
 mod bus;
 mod controls;
 mod run;
+mod session;
 mod sound;
 mod system;
 
@@ -38,6 +39,8 @@ pub struct State {
     recent: Vec<Value>,
     system: Option<zbus::Connection>,
     controls: controls::Controls,
+    /// Wakes a sleep that waits for the lock screen.
+    locked: Arc<tokio::sync::Notify>,
 }
 
 /// What the empty palette offers first.
@@ -89,6 +92,7 @@ async fn run() -> Result<(), String> {
         recent_path: state_dir.join("recent.json"),
         system: None,
         controls: controls::Controls::default(),
+        locked: Arc::new(tokio::sync::Notify::new()),
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -130,6 +134,8 @@ async fn run() -> Result<(), String> {
         Err(e) => eprintln!("pocod: the control center can't change anything: system bus: {e}"),
     }
     tokio::spawn(controls::watch(state.clone(), events.clone()));
+    let locked = state.lock().await.locked.clone();
+    tokio::spawn(session::watch(state.clone(), events.clone(), locked));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -358,12 +364,16 @@ async fn handle(
             publish(&st, events);
             json!({ "ok": true, "dnd": st.dnd })
         }
-        _ => match controls::handle(op, &req, state, events).await {
-            Some(reply) => reply,
-            None => {
+        _ => {
+            let locked = state.lock().await.locked.clone();
+            if let Some(reply) = session::handle(op, &req, state, events, &locked).await {
+                reply
+            } else if let Some(reply) = controls::handle(op, &req, state, events).await {
+                reply
+            } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))
             }
-        },
+        }
     };
     with_id(reply.take(), &req)
 }

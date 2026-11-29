@@ -16,6 +16,9 @@ ShellRoot {
     }
     Palette {}
     Player {}
+    SessionMenu {}
+    Lock {}
+    Auth {}
 
     // strip.mode = "always": windows make room for the strip, 12 px from the edge and 40 high.
     PanelWindow {

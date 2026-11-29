@@ -45,6 +45,10 @@ shown = []         # tray item ids in the strip; [] for the first four
 low_battery = true # Espresso turns off at 15 % on battery
 heat = true        # and above 85 °C
 
+[idle]
+lock = 300         # seconds idle before the lock screen; 0 for never
+suspend = 600      # before suspending, unless Espresso is on; 0 for never
+
 [sound]
 enabled = true
 volume = 0.4       # of the system volume
@@ -86,6 +90,16 @@ The panel's third column, opened by clicking the status icons or with `poco ui s
 - Output: the audio sinks; ↵ makes one the default.
 
 All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espresso) and power-profiles-daemon over the system bus, `wpctl` for audio. The OSD shows brightness and keyboard backlight changed by `poco brightness.step by=5` and `poco kbd.step by=5`.
+
+## Lock and session
+
+`poco session.lock` (mod+l), `loginctl lock-session`, idle (`idle.lock`) and every suspend lock the screen. At rest it shows only the clock on the wallpaper; the first key slides the sheet up and is typed into the field. ↵ unlocks through PAM, alt+p shows the password for 5 s, Esc clears the field, then hides the sheet, then turns the displays off. A wrong password turns the ring red for 2 s; after five, the field rests for 30 s. Play and pause, suspend (mod+s) and power off (mod+p) work without unlocking.
+
+Before the laptop sleeps, pocod holds a logind delay inhibitor, shows the lock screen and lets the suspend go on once the lock is up, or after 2 s.
+
+`poco ui surface=session` (mod+esc) opens the session menu: Lock and Suspend run at once; Log out, Restart and Shut down ask for ↵ again. L, S, O, R and P pick by initial.
+
+poco is the polkit agent: the administrator dialog dims the whole screen, the strip included, and asks for the password; Details shows the polkit action. Unlike the board's plan, the agent lives in the shell, through Quickshell's PolkitAgent and polkit's own agent library: restarting the shell cancels an open request, and the app asks again. Only one agent can run per session, so noctalia's has to be off.
 
 ## Media
 

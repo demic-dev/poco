@@ -92,7 +92,8 @@
 
                 # Short on purpose: a socket path must fit in 108 bytes.
                 run=$(mktemp -d)
-                trap 'kill $(jobs -p) "$bus_pid" 2>/dev/null; rm -rf "$run"' EXIT
+                bus_pid=
+                trap 'kill $(jobs -p) $bus_pid 2>/dev/null; rm -rf "$run"' EXIT
                 mkdir -p "$run/config/poco"
                 if [ -n "''${POCO_CONFIG:-}" ]; then
                   cp "$POCO_CONFIG" "$run/config/poco/config.toml"
@@ -141,9 +142,10 @@
                 done
                 grim "$out"
                 cat "$run/pocod.log" >&2
-                # Expected here: no ext-background-effect in sway, no portal on the test bus, and Qt
-                # complaining as wtype's keyboards come and go.
-                if grep -E 'WARN|ERROR' "$run/qs.log" | grep -v -e 'ext-background-effect' -e 'host portal' -e 'wl_keyboard.leave' -e 'QWaylandTextInputv3' >&2; then exit 1; fi
+                # Expected here: no ext-background-effect in sway, no portal on the test bus, Qt
+                # complaining as wtype's keyboards come and go, and polkit refusing an agent for a
+                # session that isn't this user's.
+                if grep -E 'WARN|ERROR' "$run/qs.log" | grep -v -e 'ext-background-effect' -e 'host portal' -e 'wl_keyboard.leave' -e 'QWaylandTextInputv3' -e 'register listener' >&2; then exit 1; fi
               '';
             })
 
