@@ -205,6 +205,20 @@ pub async fn bt_connect(bus: &Connection, device: &str, on: bool) -> Result<(), 
         .map_err(err)
 }
 
+/// Removes the pairing from BlueZ, through the adapter the device hangs under.
+pub async fn bt_forget(bus: &Connection, device: &str) -> Result<(), String> {
+    let adapter = device
+        .rsplit_once('/')
+        .map(|(a, _)| a)
+        .ok_or("bt.forget needs device")?;
+    let path = zbus::zvariant::ObjectPath::try_from(device).map_err(|e| e.to_string())?;
+    let adapter = proxy(bus, "org.bluez", adapter, "org.bluez.Adapter1").await?;
+    adapter
+        .call::<_, _, ()>("RemoveDevice", &(path,))
+        .await
+        .map_err(err)
+}
+
 pub async fn power_profile(bus: &Connection, profile: &str) -> Result<(), String> {
     let ppd = proxy(
         bus,

@@ -131,7 +131,8 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 .map(|()| json!({ "ok": true })),
             Err(e) => Err(e),
         },
-        "wifi.scan" | "wifi.connect" | "wifi.forget" | "bt.power" | "bt.connect" | "power.set" => {
+        "wifi.scan" | "wifi.connect" | "wifi.forget" | "bt.power" | "bt.connect" | "bt.forget"
+        | "power.set" => {
             let bus = match system_bus(&st) {
                 Ok(bus) => bus,
                 Err(e) => return Some(json!({ "error": e })),
@@ -146,6 +147,7 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 "wifi.forget" => system::wifi_forget(&bus, &str_arg("ssid")).await,
                 "bt.power" => system::bt_power(&bus, &str_arg("adapter"), on).await,
                 "bt.connect" => system::bt_connect(&bus, &str_arg("device"), on).await,
+                "bt.forget" => system::bt_forget(&bus, &str_arg("device")).await,
                 _ => system::power_profile(&bus, &str_arg("profile")).await,
             };
             return Some(match done {

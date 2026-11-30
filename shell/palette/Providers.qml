@@ -82,8 +82,10 @@ Item {
             c("session", "Session menu", "power", "mod+esc", ui({ surface: "session" }), { note: "Log out, restart, shut down" }),
             c("player", "Player", "music", "mod+.", ui({ surface: "player" }), { note: Media.active ? (Media.active.trackTitle || Media.active.identity) : "Nothing is playing" }),
             c("voice", "Voice", "mic", "mod+v", () => root.openMode("voice"), { keep: true }),
-            c("screenshot", "Screenshot", "region", "mod+shift+s", disabledOp("capture.region"), { keep: true, note: "Not built yet" }),
-            c("record", "Record the screen", "record", "mod+shift+r", disabledOp("capture.record"), { keep: true, note: "Not built yet" })
+            c("phone", "Pair a phone", "phone", "", ui({ surface: "settings", section: "Phone" })),
+            c("ring", "Ring my phone", "bell", "", disabledOp("phone.ring"), { keep: true, note: "Not built yet" }),
+            c("screenshot", "Screenshot", "region", "", ui({ surface: "capture" }), { note: "Region, window or screen" }),
+            c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { note: "With mic and system audio" })
         ];
     }
 

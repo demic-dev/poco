@@ -36,7 +36,9 @@ Scope {
     property Item searchRef: null
     property var pickerRef: null
 
-    readonly property var section: sections.all[current]
+    // A Bluetooth device whose page is open, over its section.
+    property var device: null
+    readonly property var section: device ? sections.device(device) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
     // Tokens only this window uses (HSettingsGlass renderVals).
@@ -101,6 +103,7 @@ Scope {
     }
 
     function go(title) {
+        device = null;
         const i = sections.all.findIndex(s => s.title === title);
         if (i >= 0)
             current = i;
@@ -142,6 +145,7 @@ Scope {
     property int hit: 0
     onSearchChanged: hit = 0
 
+    onDeviceChanged: currentChanged()
     onCurrentChanged: {
         why = "";
         const feature = section.feature;
@@ -738,6 +742,7 @@ Scope {
                                 }
                                 TapHandler {
                                     onTapped: {
+                                        root.device = null;
                                         root.current = entry.modelData.i;
                                         root.search = "";
                                     }
@@ -812,6 +817,13 @@ Scope {
                                     font.pixelSize: 13
                                     color: Theme.tok.fgFaint
                                 }
+                            }
+                            TextButton {
+                                Layout.alignment: Qt.AlignBottom
+                                visible: root.device !== null && root.search === ""
+                                text: "Back to Bluetooth"
+                                flat: true
+                                onClicked: root.device = null
                             }
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
@@ -1927,7 +1939,11 @@ Scope {
 
         TapHandler {
             enabled: r.acts
-            onTapped: r.forceActiveFocus()
+            onTapped: {
+                r.forceActiveFocus();
+                if (r.row.t === "device" || r.row.t === "value")
+                    r.activate();
+            }
         }
 
         RowLayout {
@@ -2322,6 +2338,13 @@ Scope {
                     height: 8
                     radius: 4
                     color: r.row.dot === "ok" ? Theme.tok.ok : Theme.tok.lineStrong
+                }
+                Icon {
+                    visible: !!r.row.chev
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "chevron"
+                    size: 13
+                    color: Theme.tok.fgFaint
                 }
                 Rectangle {
                     visible: r.row.radio !== undefined

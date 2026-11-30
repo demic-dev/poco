@@ -39,6 +39,41 @@ QtObject {
     function note(icon, text, tone, btn, act) {
         return { t: "note", icon: icon, text: text, tone: tone ?? "", btn: btn ?? "", act: act };
     }
+    function iconOf(d) {
+        return /head|audio|ear/.test(d.icon) ? "headphones" : /keyboard/.test(d.icon) ? "keyboard" : /phone/.test(d.icon) ? "phone" : "bluetooth";
+    }
+
+    // Settings › Bluetooth › a device (board HHeadphones). Battery comes from BlueZ; listening
+    // mode, ear detection and the rest need the headphones backend (LibrePods), not built yet.
+    function device(d) {
+        const audio = iconOf(d) === "headphones";
+        return {
+            icon: iconOf(d),
+            title: d.name,
+            sub: d.connected ? "Connected" : "Paired, not connected",
+            feature: audio ? "headphones" : "",
+            cap: audio ? "AirPods add listening mode, ear detection and conversational awareness when LibrePods is running; other headsets show codec choice and battery from BlueZ." : "",
+            cols: [[
+                    grp("", [
+                        { t: "value", l: "Battery", v: d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "Not reported" },
+                        { t: "toggle", l: "Connected", get: () => d.connected, set: on => Pocod.call("bt.connect", { device: d.dbusPath, on: on }) }
+                    ].concat(audio ? [
+                        off(seg("Listening mode", "", ["Off", "Transparency", "Adaptive", "Noise cancel"]), "Off"),
+                        off(sw("Ear detection", "", "Pause when you take one out, resume when it’s back."), false),
+                        off(sw("Conversational awareness", "", "Lower the volume when you start talking."), false),
+                        off({ t: "value", l: "Microphone for calls" }, "This computer"),
+                        off({ t: "value", l: "Sound quality", sub: "Higher bitrate drops out sooner at a distance." }, "Automatic")
+                    ] : [])),
+                    grp("", [
+                        { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the pairing. Re-pair from the device as new.", danger: true, act: () => {
+                                Pocod.call("bt.forget", { device: d.dbusPath });
+                                root.win.device = null;
+                            } }
+                    ])
+                ]]
+        };
+    }
+
     function open(path) {
         Pocod.call("launch", { argv: ["xdg-open", path] });
     }
@@ -206,7 +241,21 @@ QtObject {
                 grp("Bluetooth", [
                     { t: "toggle", l: "Bluetooth", get: () => root.adapter?.enabled ?? false, set: on => Pocod.call("bt.power", { adapter: root.adapter.dbusPath, on: on }) },
                     off(sw("Visible to others", "", "Only while this page is open"), false),
-                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: /head|audio/.test(d.icon) ? "headphones" : /keyboard/.test(d.icon) ? "keyboard" : /phone/.test(d.icon) ? "phone" : "bluetooth", l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off" })) }
+                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: root.iconOf(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
+                ])
+            ]] },
+        { group: "HARDWARE", icon: "phone", title: "Phone", sub: "Your phone on the desktop", feature: "phone", cap: "One card per phone, the same layout whatever pairs it. What the daemon can't do is listed, not hidden.", cols: [[
+                note("phone", "Open KDE Connect on Android or Tether on iPhone, on the same Wi-Fi.", ""),
+                grp("", [
+                    off({ t: "btn", l: "Pair a phone", btn: "Pair…", sub: "Found nearby over Wi-Fi or Bluetooth; no account or cloud" })
+                ])
+            ], [
+                grp("Android, with KDE Connect", [
+                    off({ t: "chips", l: "Can" }, ["*Notifications", "*Messages (SMS)", "*Clipboard", "*Files", "*Media controls", "*Ring", "*Browse"])
+                ]),
+                grp("iPhone, with Tether", [
+                    off({ t: "chips", l: "Can" }, ["*Messages (iMessage, SMS)", "*Notifications", "*Contacts", "*Clipboard", "*Files", "*One-time codes"]),
+                    off({ t: "chips", l: "Not available" }, ["Ring the phone", "Browse phone files", "Remote input"])
                 ])
             ]] },
         { group: "HARDWARE", icon: "bolt", title: "Power", sub: "Battery, profiles and idle", cols: [[

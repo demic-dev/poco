@@ -791,7 +791,9 @@ Item {
                 icon: (modelData.description ?? "").match(/head|buds|XM/i) ? "headphones" : "speaker"
                 iconColor: modelData === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
                 label: modelData.nickname || modelData.description || modelData.name
-                value: modelData === root.sink ? "Current" : ""
+                // A Bluetooth headset's battery, from BlueZ (board HHeadphones).
+                readonly property var headset: (root.adapter?.devices.values ?? []).find(d => d.connected && d.batteryAvailable && (modelData.description ?? "").includes(d.name)) ?? null
+                value: [headset ? Math.round(headset.battery * 100) + "%" : "", modelData === root.sink ? "Current" : ""].filter(v => v !== "").join("  ")
                 onClicked: {
                     root.selected = index;
                     Pocod.call("audio.default", { node: modelData.id });

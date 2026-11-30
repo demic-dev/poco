@@ -121,6 +121,14 @@ When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings 
 
 mod+z undoes the last thing the shell did through pocod, and mod+shift+z does it again: settings changes, the do not disturb, Wi-Fi, Bluetooth, night light and Espresso toggles, and notifications removed or cleared. pocod keeps the last 20 for 30 minutes, in memory. A pill at the bottom says what came back. `> undo` in the palette lists them; a row undoes everything down to it. ctrl+z in Settings is the same undo. What happens inside an app is the app's own ctrl+z.
 
+## Capture, phone and headphones
+
+These have their frontends; their pocod backends aren't built, and say so where they are used.
+
+- The capture bar (`poco ui surface=capture`, `kind=video`; "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. Print stays on your own screenshot tool until capturing works.
+- Settings › Phone: pairing steps and what KDE Connect and Tether can do. "Pair a phone" and "Ring my phone" are in the palette.
+- Settings › Network & Bluetooth › a device: battery from BlueZ, connect, and Forget (`bt.forget`, which removes the pairing). Headsets also list listening mode, ear detection, conversational awareness, the call microphone and sound quality, which need the headphones backend (LibrePods). The control center's output list shows a connected headset's battery.
+
 ## Themes for other apps
 
 pocod writes these from the skin, the theme and the accent, and rewrites a file only when its text changes. "auto" turns light at 07:00 and dark at 19:30.
