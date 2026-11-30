@@ -977,20 +977,24 @@ Scope {
     Component {
         id: columns
 
+        // Two columns only when each gets room for a row's label and its value; otherwise one,
+        // no wider than a row reads well.
         Row {
             id: cols
+
+            readonly property bool two: root.section.cols.length > 1 && parent.width >= 920
 
             spacing: 24
 
             Repeater {
-                model: root.section.cols
+                model: cols.two ? root.section.cols : [[].concat(...root.section.cols)]
 
                 Column {
                     id: col
 
                     required property var modelData
 
-                    width: (cols.parent.width - cols.spacing) / 2
+                    width: cols.two ? (cols.parent.width - cols.spacing) / 2 : Math.min(cols.parent.width, 680)
                     spacing: 20
 
                     Repeater {
