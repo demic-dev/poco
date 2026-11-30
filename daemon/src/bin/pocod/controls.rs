@@ -112,7 +112,16 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 sound::play(&*state.lock().await, "audio-volume-change");
                 system::wpctl(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", &step]).await
             }
-            "volume.mute" => system::wpctl(&["set-mute", node, "toggle"]).await,
+            // wpctl's toggle flips the mute the node reports, and a second toggle sent before
+            // the node reports the first sets the same state again. The shell sends `on`.
+            "volume.mute" => {
+                let to = match req["on"].as_bool() {
+                    Some(true) => "1",
+                    Some(false) => "0",
+                    None => "toggle",
+                };
+                system::wpctl(&["set-mute", node, to]).await
+            }
             _ => {
                 system::wpctl(&[
                     "set-default",

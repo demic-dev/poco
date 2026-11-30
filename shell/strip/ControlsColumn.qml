@@ -98,9 +98,9 @@ Item {
         else if (id === "night")
             Pocod.call("nightlight.toggle", {});
         else if (id === "volume")
-            Pocod.call("volume.mute", {});
+            Pocod.call("volume.mute", { on: !root.sink?.audio?.muted });
         else if (id === "mic")
-            Pocod.call("volume.mute", { input: true });
+            Pocod.call("volume.mute", { input: true, on: !root.source?.audio?.muted });
         else if (id === "media" && player)
             player.togglePlaying();
     }
@@ -263,7 +263,7 @@ Item {
             chip: root.sink ? (root.sink.nickname || root.sink.description || root.sink.name) : ""
             chipIcon: (chip).match(/head|buds|XM/i) ? "headphones" : "speaker"
             onMoved: v => Pocod.call("volume.set", { value: v / 100 })
-            onIconClicked: Pocod.call("volume.mute", {})
+            onIconClicked: root.toggle("volume")
             onChipClicked: root.open("volume")
         }
 
@@ -276,7 +276,7 @@ Item {
             chip: root.source ? (root.source.nickname || root.source.description || root.source.name) : ""
             chipIcon: "mic"
             onMoved: v => Pocod.call("volume.set", { input: true, value: v / 100 })
-            onIconClicked: Pocod.call("volume.mute", { input: true })
+            onIconClicked: root.toggle("mic")
             onChipClicked: root.open("mic")
         }
 
