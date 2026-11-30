@@ -90,7 +90,7 @@ The panel's third column, opened by clicking the status icons or with `poco ui s
 
 - Wi-Fi: networks by signal; ↵ joins one, asking for the password in place when the network is new; ctrl+↵ forgets it; ctrl+r rescans. Only WPA2 personal passwords can be entered here.
 - Bluetooth: paired devices; ↵ connects or disconnects. Pairing a new device isn't built yet.
-- Espresso: Off, Espresso (no idle sleep) or Double espresso (no lid sleep either), until you turn it off, for 1 or 3 hours, or while plugged in. pocod holds a logind inhibitor, visible in `systemd-inhibit --list` as "poco: Espresso", and releases it at the end, at 15 % battery, above 85 °C, or when pocod stops. Unplugging on Double espresso asks once; with "While plugged in" it drops to Espresso by itself. A chip in the strip shows it's on; clicking it turns Espresso off.
+- Espresso: Off, Espresso (no idle sleep) or Double espresso (no lid sleep either), until you turn it off, for 1 or 3 hours, or while plugged in. pocod holds a logind inhibitor, visible in `systemd-inhibit --list` as "poco: Espresso", and releases it at the end, at 15 % battery or above 85 °C. A restart of pocod keeps it on: pocod saves it in `~/.local/state/poco/espresso.json` and takes the inhibitor again as it starts, with the same end time. Unplugging on Double espresso asks once; with "While plugged in" it drops to Espresso by itself. A chip in the strip shows it's on; clicking it turns Espresso off.
 - Night light runs `wlsunset`, warm from 19:30 to 07:00.
 - Output and Input: the audio sinks or sources; ↵ makes one the default. Space on the microphone slider mutes it.
 

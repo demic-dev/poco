@@ -52,24 +52,67 @@ fn system_bus(st: &State) -> Result<zbus::Connection, String> {
 }
 
 async fn set_espresso(st: &mut State, mode: u8, until: &str) -> Result<(), String> {
+    let ends = match until {
+        "1h" => Some(now() + 3600),
+        "3h" => Some(now() + 3 * 3600),
+        _ => None,
+    };
+    turn_espresso(st, mode, until, ends).await
+}
+
+/// Espresso in `mode` until `ends`, saved so that a restart of pocod (an update, `dev`)
+/// keeps it on: the inhibitor goes with the process that held it.
+async fn turn_espresso(
+    st: &mut State,
+    mode: u8,
+    until: &str,
+    ends: Option<u64>,
+) -> Result<(), String> {
     let c = &mut st.controls;
     c.inhibitor = None;
     c.espresso = 0;
-    if mode > 0 {
-        let bus = st.system.clone().ok_or("no system bus")?;
-        let c = &mut st.controls;
-        c.inhibitor = Some(system::inhibit(&bus, mode == 2).await?);
-        c.espresso = mode;
-        c.last = mode;
-        c.until = until.to_string();
-        c.ends = match until {
-            "1h" => Some(now() + 3600),
-            "3h" => Some(now() + 3 * 3600),
-            _ => None,
-        };
-        c.warned = false;
+    let done = match (mode, st.system.clone()) {
+        (0, _) => Ok(()),
+        (_, None) => Err("no system bus".to_string()),
+        (_, Some(bus)) => system::inhibit(&bus, mode == 2).await.map(|fd| {
+            let c = &mut st.controls;
+            c.inhibitor = Some(fd);
+            c.espresso = mode;
+            c.last = mode;
+            c.until = until.to_string();
+            c.ends = ends;
+            c.warned = false;
+        }),
+    };
+    let c = &st.controls;
+    let saved = json!({ "mode": c.espresso, "until": c.until, "ends": c.ends }).to_string();
+    if let Err(e) = std::fs::write(&st.espresso_path, saved) {
+        eprintln!("pocod: {}: {e}", st.espresso_path.display());
     }
-    Ok(())
+    done
+}
+
+/// The Espresso to turn back on from what `turn_espresso` saved: none when it was off or
+/// its time ran out while pocod was down.
+fn saved_espresso(text: &str, now: u64) -> Option<(u8, String, Option<u64>)> {
+    let saved: Value = serde_json::from_str(text).ok()?;
+    let mode = saved["mode"].as_u64().filter(|m| (1..=2).contains(m))? as u8;
+    let ends = saved["ends"].as_u64();
+    if ends.is_some_and(|end| now >= end) {
+        return None;
+    }
+    let until = saved["until"].as_str().unwrap_or("forever").to_string();
+    Some((mode, until, ends))
+}
+
+/// Turns Espresso back on as pocod starts, as it was when pocod stopped.
+pub async fn restore_espresso(st: &mut State) {
+    let text = std::fs::read_to_string(&st.espresso_path).unwrap_or_default();
+    if let Some((mode, until, ends)) = saved_espresso(&text, now())
+        && let Err(e) = turn_espresso(st, mode, &until, ends).await
+    {
+        eprintln!("pocod: Espresso: {e}");
+    }
 }
 
 fn backlight(st: &mut State, events: &Events, subsystem: &str, level: u32, osd: bool) {
@@ -388,6 +431,23 @@ fn announce_unplugged(st: &mut State, events: &Events, charge: Option<u32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn espresso_comes_back_after_a_restart_until_its_time_runs_out() {
+        let on = r#"{"mode":2,"until":"1h","ends":1000}"#;
+        assert_eq!(saved_espresso(on, 999), Some((2, "1h".into(), Some(1000))));
+        assert_eq!(saved_espresso(on, 1000), None);
+        let forever = r#"{"mode":1,"until":"forever","ends":null}"#;
+        assert_eq!(
+            saved_espresso(forever, 5000),
+            Some((1, "forever".into(), None))
+        );
+        assert_eq!(
+            saved_espresso(r#"{"mode":0,"until":"forever","ends":null}"#, 0),
+            None
+        );
+        assert_eq!(saved_espresso("", 0), None);
+    }
 
     #[test]
     fn a_low_headset_warns_once_until_it_charges() {

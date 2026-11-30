@@ -40,6 +40,7 @@ pub struct State {
     clipboard: Vec<String>,
     recent_path: PathBuf,
     recent: Vec<Value>,
+    espresso_path: PathBuf,
     system: Option<zbus::Connection>,
     controls: controls::Controls,
     /// Wakes a sleep that waits for the lock screen.
@@ -98,6 +99,7 @@ async fn run() -> Result<(), String> {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default(),
         recent_path: state_dir.join("recent.json"),
+        espresso_path: state_dir.join("espresso.json"),
         system: None,
         controls: controls::Controls::default(),
         locked: Arc::new(tokio::sync::Notify::new()),
@@ -145,6 +147,7 @@ async fn run() -> Result<(), String> {
         Ok(bus) => state.lock().await.system = Some(bus),
         Err(e) => eprintln!("pocod: the control center can't change anything: system bus: {e}"),
     }
+    controls::restore_espresso(&mut *state.lock().await).await;
     tokio::spawn(controls::watch(state.clone(), events.clone()));
     tokio::spawn(controls::watch_headsets(state.clone(), events.clone()));
     let locked = state.lock().await.locked.clone();
