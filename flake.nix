@@ -10,7 +10,7 @@
       packages = forAll (pkgs: {
         pocod = pkgs.rustPlatform.buildRustPackage {
           pname = "pocod";
-          version = "0.1.0";
+          version = (builtins.fromTOML (builtins.readFile ./daemon/Cargo.toml)).package.version;
           src = ./daemon;
           cargoLock.lockFile = ./daemon/Cargo.lock;
           nativeBuildInputs = [ pkgs.makeWrapper ];
