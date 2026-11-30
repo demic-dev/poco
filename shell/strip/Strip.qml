@@ -18,6 +18,8 @@ PanelWindow {
     property real menuX: 0
 
     readonly property var columns: ["notifications", "calendar", "controls"]
+    // Where the pointer last was over the panel's columns.
+    property point pointer: Qt.point(-1, -1)
     readonly property bool panelOpen: columns.includes(open)
     readonly property bool shown: mode === "always" || peeking || open !== ""
     // The panel's columns share its width in these parts, notifications widest.
@@ -434,6 +436,22 @@ PanelWindow {
         readonly property bool focused: root.open === name
 
         height: parent.height
+
+        // The keys follow the pointer into a column, once it moves: a panel opening under a
+        // resting pointer keeps the column its key asked for. Leaving Controls this way keeps its
+        // open list, unlike ←→, so a stray move doesn't drop a half-typed password.
+        HoverHandler {
+            onPointChanged: {
+                const p = point.scenePosition;
+                const moved = root.pointer.x >= 0 && (p.x !== root.pointer.x || p.y !== root.pointer.y);
+                root.pointer = p;
+                if (!moved || column.focused || !root.panelOpen)
+                    return;
+                root.open = column.name;
+                if (column.name === "notifications")
+                    Pocod.call("notif.read", {});
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
