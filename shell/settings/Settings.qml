@@ -146,11 +146,17 @@ Scope {
     onSearchChanged: hit = 0
 
     onDeviceChanged: currentChanged()
+    // `section` may still be the old one while this runs, so read the new one from `current`;
+    // a reply that comes back after the next switch is dropped.
     onCurrentChanged: {
         why = "";
-        const feature = section.feature;
+        const at = current;
+        const feature = device ? "" : sections.all[at].feature;
         if (feature)
-            Pocod.call(feature + ".status", {}, r => why = r.why ? r.why + "." : "");
+            Pocod.call(feature + ".status", {}, r => {
+                if (root.current === at)
+                    root.why = r.why ? r.why + "." : "";
+            });
     }
 
     Sections {
