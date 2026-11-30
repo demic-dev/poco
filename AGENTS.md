@@ -35,3 +35,15 @@ Run these from the dev shell:
 ## Git
 
 Work in a worktree under `.worktrees/` (ignored).
+
+## Versions
+
+poco follows Semantic Versioning. The version lives in `daemon/Cargo.toml` alone: `flake.nix` reads it from there, and pocod's `version` op (shown in Settings) is built from it. Each release is a tag `vX.Y.Z` on main.
+
+When the user approves a change, its branch ends with one more commit, `chore(release): X.Y.Z`, that bumps `daemon/Cargo.toml` and `daemon/Cargo.lock`, and the merged commit gets the tag. The bump follows the commits since the last tag:
+
+- a breaking change (`!`) or a `feat`: the minor version while poco is 0.x
+- a `fix` or `perf` and nothing bigger: the patch version
+- only `docs`, `refactor`, `test`, `build`, `ci`, `style` or `chore`: no release
+
+Breaking means something the user's setup relies on changes: a `config.toml` or `poco.kdl` key, a socket op or event, a `poco` command, a home-manager option, a niri bind.
