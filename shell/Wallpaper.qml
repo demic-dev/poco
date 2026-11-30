@@ -27,8 +27,11 @@ Variants {
             WlrLayershell.layer: WlrLayer.Background
             WlrLayershell.namespace: "poco-backdrop"
 
+            // The blur averages in the empty space past the desk's edges, which lets the
+            // window's white background show as a rim: draw the desk a blur radius past them.
             Desk {
                 anchors.fill: parent
+                anchors.margins: -64
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     blurEnabled: true
