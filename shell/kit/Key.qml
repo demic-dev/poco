@@ -25,15 +25,6 @@ Row {
             radius: 6
             color: Theme.dark ? Qt.rgba(1, 1, 1, .10) : Theme.rgba(20, 24, 40, .07)
 
-            // The board's inset 0 -1px shadow, the cap's bottom edge.
-            Rectangle {
-                anchors.bottom: parent.bottom
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: parent.width - 2 * cap.radius
-                height: 1
-                color: Theme.dark ? Qt.rgba(0, 0, 0, .35) : Theme.rgba(20, 24, 40, .12)
-            }
-
             Text {
                 id: text
 
