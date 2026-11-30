@@ -81,13 +81,13 @@ The OSD shows volume changes at the bottom centre and goes 1.2 s after the last 
 
 ## Controls
 
-The panel's third column, opened by clicking the status icons or with `poco ui surface=panel column=controls` (mod+c). Paired toggles for Wi-Fi, Bluetooth, Do not disturb, Power, Espresso and Night light; sliders for volume (with its output device) and brightness; the player, while one exists. ↑↓ and ←→ move, Space toggles (Power cycles saver, balanced, performance), ↵ opens a list in place, ←→ on a slider changes it by 5 and shift+←→ by 1, Esc comes back.
+The panel's third column, opened by clicking the status icons or with `poco ui surface=panel column=controls` (mod+c). Paired toggles for Wi-Fi, Bluetooth, Do not disturb, Power, Espresso and Night light; sliders for volume (with its output device), the microphone (with its input) and brightness; the player, while one exists. ↑↓ and ←→ move, Space toggles (Power cycles saver, balanced, performance), ↵ opens a list in place, ←→ on a slider changes it by 5 and shift+←→ by 1, Esc comes back.
 
 - Wi-Fi: networks by signal; ↵ joins one, asking for the password in place when the network is new; ctrl+↵ forgets it; ctrl+r rescans. Only WPA2 personal passwords can be entered here.
 - Bluetooth: paired devices; ↵ connects or disconnects. Pairing a new device isn't built yet.
 - Espresso: Off, Espresso (no idle sleep) or Double espresso (no lid sleep either), until you turn it off, for 1 or 3 hours, or while plugged in. pocod holds a logind inhibitor, visible in `systemd-inhibit --list` as "poco: Espresso", and releases it at the end, at 15 % battery, above 85 °C, or when pocod stops. Unplugging on Double espresso asks once; with "While plugged in" it drops to Espresso by itself. A chip in the strip shows it's on; clicking it turns Espresso off.
 - Night light runs `wlsunset`, warm from 19:30 to 07:00.
-- Output: the audio sinks; ↵ makes one the default.
+- Output and Input: the audio sinks or sources; ↵ makes one the default. Space on the microphone slider mutes it.
 
 All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espresso) and power-profiles-daemon over the system bus, `wpctl` for audio. The OSD shows brightness and keyboard backlight changed by `poco brightness.step by=5` and `poco kbd.step by=5`.
 

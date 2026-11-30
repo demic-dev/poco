@@ -13,7 +13,7 @@ import qs.kit
 Item {
     id: root
 
-    // "", or the open list: "wifi", "bt", "espresso", "output".
+    // "", or the open list: "wifi", "bt", "espresso", "output", "input", "media".
     property string view: ""
     property int selected: 0
     // The network waiting for its password.
@@ -34,6 +34,7 @@ Item {
     readonly property var network: wifiDevice?.networks.values.find(n => n.connected) ?? null
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property var sink: Pipewire.defaultAudioSink
+    readonly property var source: Pipewire.defaultAudioSource
     readonly property var player: Media.active
     readonly property var espresso: Pocod.controls.espresso
     readonly property var profiles: ["power-saver", "balanced"].concat(PowerProfiles.hasPerformanceProfile ? ["performance"] : [])
@@ -76,7 +77,7 @@ Item {
     ]
     readonly property int connectedCount: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
     // The rows ↑↓ walk through: the toggles, then the sliders, then the player.
-    readonly property var rows: toggles.map(t => t.id).concat(["volume"], Pocod.controls.screen !== null ? ["brightness"] : [], player ? ["media"] : [])
+    readonly property var rows: toggles.map(t => t.id).concat(["volume"], source ? ["mic"] : [], Pocod.controls.screen !== null ? ["brightness"] : [], player ? ["media"] : [])
 
     function toggle(id) {
         if (id === "wifi")
@@ -93,12 +94,14 @@ Item {
             Pocod.call("nightlight.toggle", {});
         else if (id === "volume")
             Pocod.call("volume.mute", {});
+        else if (id === "mic")
+            Pocod.call("volume.mute", { input: true });
         else if (id === "media" && player)
             player.togglePlaying();
     }
 
     function open(id) {
-        const lists = { wifi: "wifi", bt: "bt", espresso: "espresso", volume: "output", media: "media" };
+        const lists = { wifi: "wifi", bt: "bt", espresso: "espresso", volume: "output", mic: "input", media: "media" };
         if (!lists[id])
             return toggle(id);
         view = lists[id];
@@ -121,7 +124,7 @@ Item {
         }
         if (view === "")
             return false;
-        selected = rows.indexOf({ wifi: "wifi", bt: "bt", espresso: "espresso", output: "volume", media: "media" }[view]);
+        selected = rows.indexOf({ wifi: "wifi", bt: "bt", espresso: "espresso", output: "volume", input: "mic", media: "media" }[view]);
         view = "";
         return true;
     }
@@ -137,6 +140,8 @@ Item {
             return espressoList.key(k, event.text);
         if (view === "output")
             return outputList.key(k);
+        if (view === "input")
+            return inputList.key(k);
         if (view === "media")
             return playerBody.key(event);
         const id = rows[selected];
@@ -151,9 +156,14 @@ Item {
             selected -= 1;
         else if (k === Qt.Key_Right && inPairs && selected % 2 === 0)
             selected += 1;
-        else if ((k === Qt.Key_Left || k === Qt.Key_Right) && (id === "volume" || id === "brightness")) {
+        else if ((k === Qt.Key_Left || k === Qt.Key_Right) && (id === "volume" || id === "mic" || id === "brightness")) {
             const by = (k === Qt.Key_Left ? -1 : 1) * (shift ? 1 : 5);
-            Pocod.call(id === "volume" ? "volume.step" : "brightness.set", id === "volume" ? { by: by } : { value: Math.max(0, Math.min(100, Pocod.controls.screen + by)) });
+            if (id === "volume")
+                Pocod.call("volume.step", { by: by });
+            else if (id === "mic")
+                Pocod.call("volume.set", { input: true, value: Math.max(0, Math.min(1, (source?.audio?.volume ?? 0) + by / 100)) });
+            else
+                Pocod.call("brightness.set", { value: Math.max(0, Math.min(100, Pocod.controls.screen + by)) });
         } else if ((k === Qt.Key_Left || k === Qt.Key_Right) && id === "media" && player)
             k === Qt.Key_Left ? player.previous() : player.next();
         else if (k === Qt.Key_Space)
@@ -166,7 +176,7 @@ Item {
     }
 
     PwObjectTracker {
-        objects: [root.sink]
+        objects: [root.sink, root.source]
     }
 
     // The board's slider colours: a thin track, filled grey in Calm and in the accent in Glass.
@@ -235,8 +245,21 @@ Item {
             value: Math.round((root.sink?.audio?.volume ?? 0) * 100)
             isSelected: root.rows[root.selected] === "volume"
             chip: root.sink ? (root.sink.nickname || root.sink.description || root.sink.name) : ""
+            chipIcon: (chip).match(/head|buds|XM/i) ? "headphones" : "speaker"
             onMoved: v => Pocod.call("volume.set", { value: v / 100 })
             onChipClicked: root.open("volume")
+        }
+
+        // The microphone: its level and, in the chip, the input in use.
+        Slider {
+            visible: root.source !== null
+            icon: root.source?.audio?.muted ? "micoff" : "mic"
+            value: Math.round((root.source?.audio?.volume ?? 0) * 100)
+            isSelected: root.rows[root.selected] === "mic"
+            chip: root.source ? (root.source.nickname || root.source.description || root.source.name) : ""
+            chipIcon: "mic"
+            onMoved: v => Pocod.call("volume.set", { input: true, value: v / 100 })
+            onChipClicked: root.open("mic")
         }
 
         Slider {
@@ -819,6 +842,48 @@ Item {
         }
     }
 
+    SubList {
+        id: inputList
+
+        readonly property var sources: Pipewire.nodes.values.filter(n => !n.isSink && !n.isStream && n.audio)
+
+        function key(k) {
+            const n = sources[root.selected];
+            if (k === Qt.Key_Up)
+                root.selected = Math.max(0, root.selected - 1);
+            else if (k === Qt.Key_Down)
+                root.selected = Math.min(sources.length - 1, root.selected + 1);
+            else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && n)
+                Pocod.call("audio.default", { node: n.id });
+            else
+                return false;
+            return true;
+        }
+
+        visible: root.view === "input"
+        title: "Input"
+        keys: [["↵", "use it"]]
+
+        Repeater {
+            model: inputList.sources
+
+            ListRow {
+                required property var modelData
+                required property int index
+
+                isSelected: root.selected === index
+                icon: "mic"
+                iconColor: modelData === root.source || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+                label: modelData.nickname || modelData.description || modelData.name
+                value: modelData === root.source ? "Current" : ""
+                onClicked: {
+                    root.selected = index;
+                    Pocod.call("audio.default", { node: modelData.id });
+                }
+            }
+        }
+    }
+
     // The player, in place of the column, like the Wi-Fi list (board HMedia).
     SubList {
         visible: root.view === "media"
@@ -927,6 +992,7 @@ Item {
         property int value
         property bool isSelected
         property string chip
+        property string chipIcon: "headphones"
         // While dragging the slider follows the pointer, and sends the latest value at most
         // every 60 ms: one request per pixel queued up behind wpctl.
         property bool dragging: false
@@ -1033,28 +1099,29 @@ Item {
             visible: slider.chip !== ""
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(chipRow.implicitWidth + 16, 120)
-            height: 26
-            radius: 13
+            // One width for every chip, so the sliders' tracks end together.
+            width: 140
+            height: 32
+            radius: 16
             color: Theme.tok.bgField
             clip: true
 
             Row {
                 id: chipRow
 
-                x: 8
+                x: 10
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 5
 
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
-                    icon: "headphones"
+                    icon: slider.chipIcon
                     size: 14
                     color: Theme.tok.fgMuted
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, 70)
+                    width: 140 - 20 - 14 - 12 - 10
                     text: slider.chip
                     font.pixelSize: 12
                     font.weight: Font.DemiBold

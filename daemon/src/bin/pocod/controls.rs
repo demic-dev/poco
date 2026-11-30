@@ -96,14 +96,14 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
         "volume.set" | "volume.step" | "volume.mute" | "audio.default"
     ) {
         let _audio = AUDIO.lock().await;
+        let node = if req["input"] == true {
+            "@DEFAULT_AUDIO_SOURCE@"
+        } else {
+            "@DEFAULT_AUDIO_SINK@"
+        };
         let done = match op {
             "volume.set" => {
                 let value = req["value"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
-                let node = if req["input"] == true {
-                    "@DEFAULT_AUDIO_SOURCE@"
-                } else {
-                    "@DEFAULT_AUDIO_SINK@"
-                };
                 system::wpctl(&["set-volume", node, &format!("{value:.2}")]).await
             }
             "volume.step" => {
@@ -112,7 +112,7 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 sound::play(&*state.lock().await, "audio-volume-change");
                 system::wpctl(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", &step]).await
             }
-            "volume.mute" => system::wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]).await,
+            "volume.mute" => system::wpctl(&["set-mute", node, "toggle"]).await,
             _ => {
                 system::wpctl(&[
                     "set-default",
