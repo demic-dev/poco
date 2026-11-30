@@ -877,7 +877,8 @@ Scope {
                                     font.letterSpacing: -.24
                                 }
                                 Label {
-                                    text: root.search !== "" ? "Every section, by name and description" : root.section.sub
+                                    visible: text !== ""
+                                    text: root.search === "" ? root.section.sub ?? "" : ""
                                     font.pixelSize: 13
                                     color: Theme.tok.fgFaint
                                 }
@@ -2057,7 +2058,7 @@ Scope {
                     color: r.row.t === "ro" ? Theme.tok.fgMuted : Theme.tok.fg
                 }
                 Label {
-                    readonly property string sub: r.row.t === "wallpaper" ? (r.value === "" ? "blooms, same on every display" : r.value.replace(/^.*\//, "")) : r.row.sub ?? ""
+                    readonly property string sub: r.row.t === "wallpaper" ? (r.value === "" ? "blooms" : r.value.replace(/^.*\//, "")) : r.row.sub ?? ""
                     visible: sub !== "" && !(r.activeFocus && r.row.key)
                     width: parent.width
                     text: sub

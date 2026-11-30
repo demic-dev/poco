@@ -415,7 +415,7 @@ PanelWindow {
                         color: Theme.tok.accent
                     }
                     Label {
-                        text: "Step 2 of 2: choose a value"
+                        text: "Step 2 of 2"
                         font.pixelSize: 12
                         color: Theme.tok.fgMuted
                     }
@@ -736,7 +736,7 @@ PanelWindow {
 
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    text: input.text === "" && root.mode === "all" && !providers.step ? "Recent, then apps" : root.rows.length + (root.rows.length === 1 ? " match" : " matches")
+                    text: input.text === "" && root.mode === "all" && !providers.step ? "" : root.rows.length + (root.rows.length === 1 ? " match" : " matches")
                     font.pixelSize: 12
                     color: Theme.tok.fgFaint
                 }

@@ -85,12 +85,12 @@ QtObject {
     readonly property var niriNote: note("region", "niri owns these settings, in its own config file.", "", "Open niri config", () => open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/niri/config.kdl"))
 
     readonly property var all: [
-        { group: "LOOK", icon: "sun", title: "Appearance", sub: "How every surface looks.", page: "appearance", cols: [[
+        { group: "LOOK", icon: "sun", title: "Appearance", page: "appearance", cols: [[
                 { t: "skins", label: "Skin" },
                 grp("Colour", [
                     seg("Theme", "appearance.theme", [["Dark", "dark"], ["Light", "light"], ["Auto", "auto"]], "Auto switches at 07:00 and 19:30"),
                     { t: "accent", l: "Accent", key: "appearance.accent" },
-                    off({ t: "slider", l: "Frost", sub: "Clear → solid" }, [.76, "76%"]),
+                    off({ t: "slider", l: "Frost" }, [.76, "76%"]),
                     off(seg("Corners", "", ["Square", "Soft", "Round"], "Calm is always round"), "Soft")
                 ])
             ], [
@@ -106,7 +106,7 @@ QtObject {
                 ]),
                 { t: "preview", label: "Live preview" }
             ]] },
-        { group: "LOOK", icon: "window", title: "Peek strip & panels", sub: "The strip along the top edge", cap: "The preview at the top follows the strip's skin and accent.", cols: [[
+        { group: "LOOK", icon: "window", title: "Peek strip & panels", cols: [[
                 { t: "strip" },
                 grp("Showing it", [
                     off(sw("Hold mod to peek"), true),
@@ -122,7 +122,7 @@ QtObject {
                     off(seg("On display", "", ["Focused", "Primary", "All"]), "Primary")
                 ])
             ]] },
-        { group: "SHELL", icon: "search", title: "Palette", sub: "How it opens, ranks and remembers", cap: "Prefixes and their providers live under Providers, so this page stays about the palette itself.", cols: [[
+        { group: "SHELL", icon: "search", title: "Palette", cols: [[
                 grp("Opening", [
                     { t: "key", l: "Open", k: "mod+space" },
                     off(seg("Position", "", ["Top edge", "Centre"]), "Centre"),
@@ -138,8 +138,8 @@ QtObject {
                     { t: "btn", l: "History", btn: "Clear", sub: "Recent items and learned ranking", danger: true, act: () => Pocod.call("recent.clear", {}) }
                 ])
             ]] },
-        { group: "SHELL", icon: "grid", title: "Providers", sub: "Prefixes, sources and what they may reach", cols: [[root.notBuilt("Providers from files")]] },
-        { group: "SHELL", icon: "bell", title: "Notifications", sub: "Toasts, history and do not disturb", cap: "Apps appear in the list the first time they notify.", cols: [[
+        { group: "SHELL", icon: "grid", title: "Providers", cols: [[root.notBuilt("Providers from files")]] },
+        { group: "SHELL", icon: "bell", title: "Notifications", cap: "Apps appear in the list the first time they notify.", cols: [[
                 grp("", [
                     off(sw("Do not disturb on a schedule", "", "22:00 to 07:00 every day"), false),
                     off({ t: "chips", l: "Still show during DND" }, ["*Critical", "Alarms"]),
@@ -149,9 +149,9 @@ QtObject {
             ], [
                 grp("Per app", [{ t: "devices", off: true, list: () => [...new Set(Pocod.notifications.map(n => n.app).filter(a => a))].map(a => ({ icon: "bell", l: a, state: "banners" })) }])
             ]] },
-        { group: "SHELL", icon: "mic", title: "Voice", sub: "What listens, and when", feature: "voice", cols: [[]] },
-        { group: "SHELL", icon: "sparkle", title: "Agents", sub: "What your harness may do for you", feature: "agent", cols: [[]] },
-        { group: "SHELL", icon: "clipboard", title: "Clipboard", sub: "What gets remembered, and for how long", cap: "History lives in pocod's memory, so a restart clears it.", cols: [[
+        { group: "SHELL", icon: "mic", title: "Voice", feature: "voice", cols: [[]] },
+        { group: "SHELL", icon: "sparkle", title: "Agents", feature: "agent", cols: [[]] },
+        { group: "SHELL", icon: "clipboard", title: "Clipboard", cap: "History lives in pocod's memory, so a restart clears it.", cols: [[
                 grp("History", [
                     off(sw("Keep clipboard history"), true),
                     off({ t: "slider", l: "Items kept" }, [.2, "100"]),
@@ -165,8 +165,8 @@ QtObject {
                     { t: "btn", l: "Everything", btn: "Clear now", danger: true, act: () => Pocod.call("clip.clear", {}) }
                 ])
             ]] },
-        { group: "SHELL", icon: "note", title: "Notes & index", sub: "What the / search can see", cols: [[root.notBuilt("The index")]] },
-        { group: "SHELL", icon: "camera", title: "Screenshots & recording", sub: "Where captures go and what they include", feature: "capture", cols: [[
+        { group: "SHELL", icon: "note", title: "Notes & index", cols: [[root.notBuilt("The index")]] },
+        { group: "SHELL", icon: "camera", title: "Screenshots & recording", feature: "capture", cols: [[
                 grp("Screenshots", [
                     off({ t: "select", l: "Save to", mono: true }, "~/Pictures/Screenshots"),
                     off({ t: "select", l: "File name", mono: true, sub: "e.g. 2026-11-20_143205.png" }, "%Y-%m-%d_%H%M%S"),
@@ -183,8 +183,8 @@ QtObject {
                     { t: "key", l: "Stop recording", k: "mod+shift+r" }
                 ])
             ]] },
-        { group: "INPUT", icon: "keyboard", title: "Keyboard", sub: "Layouts and typing", cols: [[root.niriNote]] },
-        { group: "INPUT", icon: "key", title: "Shortcuts", sub: "Every key poco and niri answer to", cols: [[
+        { group: "INPUT", icon: "keyboard", title: "Keyboard", cols: [[root.niriNote]] },
+        { group: "INPUT", icon: "key", title: "Shortcuts", cols: [[
                 note("key", "poco's keys are in niri/poco.kdl, which pocod writes. Recording new keys here isn't built yet.", ""),
                 grp("", [
                     { t: "key", l: "Open palette", k: "mod+space" },
@@ -196,8 +196,8 @@ QtObject {
                     { t: "key", l: "Session menu", k: "mod+esc" }
                 ])
             ]] },
-        { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", sub: "Pointer speed, scrolling and gestures", cols: [[root.niriNote]] },
-        { group: "INPUT", icon: "region", title: "Workspaces & windows", sub: "Shared between poco and niri", cols: [[
+        { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", cols: [[root.niriNote]] },
+        { group: "INPUT", icon: "region", title: "Workspaces & windows", cols: [[
                 grp("", [
                     { t: "ro", l: "Workspaces", v: "from niri" },
                     { t: "ro", l: "Layout", v: "from niri" },
@@ -207,14 +207,14 @@ QtObject {
                 ]),
                 root.niriNote
             ]] },
-        { group: "HARDWARE", icon: "monitor", title: "Displays", sub: "Arrangement, scale and night light", cols: [[
+        { group: "HARDWARE", icon: "monitor", title: "Displays", cols: [[
                 grp("Night light", [
                     { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, set: on => Pocod.call("nightlight.set", { on: on }) },
                     off({ t: "value", l: "Schedule", sub: "The same hours as the auto theme" }, "19:30 to 07:00"),
                     off({ t: "slider", l: "Warmth" }, [.65, "4000 K"])
                 ])
             ], [root.niriNote]] },
-        { group: "HARDWARE", icon: "volume", title: "Sound", sub: "Devices, levels and alerts", cap: "Per-app volume stays in the control center, where you need it mid-call; this page is for devices.", cols: [[
+        { group: "HARDWARE", icon: "volume", title: "Sound", cols: [[
                 grp("Output", [
                     { t: "devices", list: () => Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio).map(n => ({ icon: /blue|head/i.test(n.name) ? "headphones" : /hdmi/i.test(n.name) ? "monitor" : "speaker", l: n.description || n.name, radio: n === root.sink, act: () => Pocod.call("audio.default", { node: n.id }) })) },
                     { t: "slider", l: "Volume", get: () => root.sink?.audio?.volume ?? 0, text: f => `${Math.round(f * 100)}`, set: f => Pocod.call("volume.set", { value: f }) },
@@ -232,7 +232,7 @@ QtObject {
                     off(sw("Noise suppression"), false)
                 ])
             ]] },
-        { group: "HARDWARE", icon: "wifi", title: "Network & Bluetooth", sub: "Connections and nearby devices", cap: "Quick toggles and joining a network live in the control center; this page manages what is saved.", cols: [[
+        { group: "HARDWARE", icon: "wifi", title: "Network & Bluetooth", cols: [[
                 grp("Wi-Fi", [
                     { t: "toggle", l: "Wi-Fi", get: () => Networking.wifiEnabled, set: on => Pocod.call("wifi.enable", { on: on }) },
                     { t: "devices", list: () => (root.wifi?.networks.values ?? []).filter(n => n.known).map(n => ({ icon: "wifi", l: n.name, sub: n.connected ? "Connected" : "Saved", dot: n.connected ? "ok" : "" })) }
@@ -244,7 +244,7 @@ QtObject {
                     { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: root.iconOf(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
                 ])
             ]] },
-        { group: "HARDWARE", icon: "phone", title: "Phone", sub: "Your phone on the desktop", feature: "phone", cap: "One card per phone, the same layout whatever pairs it. What the daemon can't do is listed, not hidden.", cols: [[
+        { group: "HARDWARE", icon: "phone", title: "Phone", feature: "phone", cols: [[
                 note("phone", "Open KDE Connect on Android or Tether on iPhone, on the same Wi-Fi.", ""),
                 grp("", [
                     { t: "btn", l: "Pair a phone", btn: "Pair…", sub: "Found nearby over Wi-Fi or Bluetooth; no account or cloud", act: () => Pocod.call("ui", { surface: "pair" }) }
@@ -258,7 +258,7 @@ QtObject {
                     off({ t: "chips", l: "Not available" }, ["Ring the phone", "Browse phone files", "Remote input"])
                 ])
             ]] },
-        { group: "HARDWARE", icon: "bolt", title: "Power", sub: "Battery, profiles and idle", cols: [[
+        { group: "HARDWARE", icon: "bolt", title: "Power", cols: [[
                 { t: "battery" },
                 grp("Profile", [
                     { t: "seg", l: "Power profile", opts: [["Saver", "power-saver"], ["Balanced", "balanced"]].concat(PowerProfiles.hasPerformanceProfile ? [["Performance", "performance"]] : []), get: () => root.profiles[PowerProfiles.profile], set: p => Pocod.call("power.set", { profile: p }) },
@@ -276,7 +276,7 @@ QtObject {
                     off(seg("Warn at", "", ["10%", "15%", "20%"]), "10%")
                 ])
             ]] },
-        { group: "SYSTEM", icon: "lock", title: "Lock & session", sub: "Locking, unlocking and logging in", cols: [[
+        { group: "SYSTEM", icon: "lock", title: "Lock & session", cols: [[
                 grp("Locking", [
                     Object.assign(seg("Lock when idle", "idle.lock", [["1 min", 60], ["5 min", 300], ["15 min", 900], ["Never", 0]]), { fmt: root.minutes }),
                     off(sw("Lock on suspend"), true),
@@ -294,7 +294,7 @@ QtObject {
                     { t: "key", l: "Session menu", k: "mod+esc" }
                 ])
             ]] },
-        { group: "SYSTEM", icon: "eyeoff", title: "Privacy", sub: "What can see, hear and remember", cols: [[
+        { group: "SYSTEM", icon: "eyeoff", title: "Privacy", cols: [[
                 note("check", "poco sends nothing anywhere. No telemetry, and crash reports only when you choose to send one.", "ok"),
                 grp("History", [
                     { t: "value", l: "Clipboard history", v: "In memory", chev: true, act: () => root.win.go("Clipboard") },
@@ -306,7 +306,7 @@ QtObject {
                     off(sw("Name the app", "", "The dot expands to show who is using it"), false)
                 ])
             ]] },
-        { group: "SYSTEM", icon: "timer", title: "Usage", sub: "Screen time, limits and breaks", page: "usage", feature: "usage", cols: [[
+        { group: "SYSTEM", icon: "timer", title: "Usage", page: "usage", feature: "usage", cols: [[
                 grp("Habits", [
                     off(sw("Count usage", "", "Focused app while active, idle after 2 min"), false),
                     off({ t: "value", l: "Downtime", sub: "Only the apps you allow open from the palette; notifications wait", chev: true }, "23:30 – 07:00"),
@@ -315,7 +315,7 @@ QtObject {
                     off({ t: "value", l: "Keep history", chev: true }, "90 days")
                 ])
             ]] },
-        { group: "SYSTEM", icon: "eye", title: "Accessibility", sub: "Seeing, hearing, typing and pointing", cols: [[
+        { group: "SYSTEM", icon: "eye", title: "Accessibility", cols: [[
                 grp("Seeing", [
                     off(sw("Reduce transparency"), false),
                     off(sw("High contrast"), false),
@@ -329,9 +329,9 @@ QtObject {
                     off(seg("Colour filter", "", ["None", "Grey", "Warm"]), "None")
                 ])
             ]] },
-        { group: "SYSTEM", icon: "globe", title: "Region & language", sub: "Words, dates and units", cols: [[root.notBuilt("Region & language")]] },
-        { group: "SYSTEM", icon: "cube", title: "Default apps", sub: "What opens when an action needs an app", cols: [[root.notBuilt("Default apps")]] },
-        { group: "SYSTEM", icon: "restart", title: "Updates & about", sub: "Version, your config, and help", cols: [[
+        { group: "SYSTEM", icon: "globe", title: "Region & language", cols: [[root.notBuilt("Region & language")]] },
+        { group: "SYSTEM", icon: "cube", title: "Default apps", cols: [[root.notBuilt("Default apps")]] },
+        { group: "SYSTEM", icon: "restart", title: "Updates & about", cols: [[
                 { t: "about" },
                 grp("Updates", [
                     off(seg("Channel", "", ["Stable", "Beta", "Nightly"]), "Stable"),
