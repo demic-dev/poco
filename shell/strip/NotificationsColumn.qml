@@ -11,9 +11,13 @@ Item {
     // The app whose group → opened, shown one card per notification.
     property string openApp: ""
     property int selected: 0
+    // The panel's keys are on this column; the selection only shows while they are.
+    property bool focused: true
     property double now: Date.now()
 
     readonly property var items: Pocod.notifications.slice().reverse()
+    // What the column needs to show every card without scrolling.
+    implicitHeight: top.height + 10 + list.contentHeight + 14 + keys.height
     readonly property var cards: rows.filter(r => !r.head)
     readonly property var rows: build(items, filter, openApp, now)
 
@@ -91,8 +95,8 @@ Item {
             Pocod.call("notif.action", { n: c.n.id, key: "default" });
     }
 
-    function dismiss() {
-        const c = cards[selected];
+    function dismiss(ci) {
+        const c = cards[ci ?? selected];
         if (!c)
             return;
         for (const n of c.list)
@@ -196,7 +200,7 @@ Item {
             id: row
 
             required property var modelData
-            readonly property bool isSelected: !modelData.head && modelData.ci === root.selected
+            readonly property bool isSelected: root.focused && !modelData.head && modelData.ci === root.selected
 
             width: ListView.view.width
             height: modelData.head ? 24 : 72
@@ -300,6 +304,7 @@ Item {
                         Label {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
+                            visible: !cardHover.hovered
                             text: row.modelData.head ? "" : root.when(row.modelData.n)
                             font.pixelSize: 12
                             color: Theme.tok.fgFaint
@@ -320,11 +325,42 @@ Item {
                     }
                 }
 
+                HoverHandler {
+                    id: cardHover
+                }
+                // A group opens like →; a single notification runs its default action.
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {
                         root.selected = row.modelData.ci;
-                        root.activate();
+                        if (!root.openGroup())
+                            root.activate();
+                    }
+                }
+
+                // On hover, × dismisses the card (the whole group when it is one).
+                Rectangle {
+                    visible: cardHover.hovered
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    y: 6
+                    width: 26
+                    height: 26
+                    radius: 13
+                    color: closeHover.hovered ? Theme.tok.selFill : "transparent"
+
+                    Icon {
+                        anchors.centerIn: parent
+                        icon: "x"
+                        size: 14
+                        color: closeHover.hovered ? Theme.tok.fg : Theme.tok.fgMuted
+                    }
+                    HoverHandler {
+                        id: closeHover
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.dismiss(row.modelData.ci)
                     }
                 }
             }
@@ -347,10 +383,16 @@ Item {
         Repeater {
             model: [["↑↓", "move"], ["→", "open group"], ["⌫", "dismiss"], ["shift+⌫", "clear all"]]
 
+            // "dismiss" and "clear all" are also buttons.
             Row {
                 required property var modelData
 
                 spacing: 6
+
+                TapHandler {
+                    enabled: modelData[0].endsWith("⌫")
+                    onTapped: modelData[0] === "⌫" ? root.dismiss() : Pocod.call("notif.clear", {})
+                }
 
                 Key {
                     keys: modelData[0]

@@ -8,6 +8,7 @@ ShellRoot {
     Wallpaper {}
     Toasts {
         top: strip.shown ? 12 + strip.barHeight - 2 : 0
+        hidden: strip.panelOpen
     }
     Osd {
         quiet: strip.open === "controls"

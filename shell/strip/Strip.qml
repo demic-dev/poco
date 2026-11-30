@@ -20,7 +20,18 @@ PanelWindow {
     readonly property var columns: ["notifications", "calendar", "controls"]
     readonly property bool panelOpen: columns.includes(open)
     readonly property bool shown: mode === "always" || peeking || open !== ""
-    readonly property real barHeight: panelOpen ? 40 + 560 + 44 : 40
+    // The panel's columns share its width in these parts, notifications widest.
+    readonly property var weights: [1.6, 0.95, 0.9]
+    readonly property real weightSum: weights[0] + weights[1] + weights[2]
+    // As tall as the tallest column wants, within bounds: the list scrolls past the top one.
+    readonly property real bodyHeight: Math.max(420, Math.min(640, Math.max(notifications.implicitHeight, calendar.implicitHeight, controls.implicitHeight) + 32))
+    readonly property real barHeight: panelOpen ? 40 + bodyHeight + 44 : 40
+
+    // A right click on the strip opens the column under the pointer, or closes the panel.
+    function columnAt(x) {
+        const at = x / bar.width * weightSum;
+        return at < weights[0] ? "notifications" : at < weights[0] + weights[1] ? "calendar" : "controls";
+    }
 
     function setOpen(what) {
         open = what;
@@ -183,10 +194,14 @@ PanelWindow {
         }
 
         // A click on the open panel's empty space stays here instead of reaching the veil,
-        // which closes it.
+        // which closes it; a right click on the strip's row opens or closes the panel.
         MouseArea {
             anchors.fill: parent
-            enabled: root.panelOpen
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: m => {
+                if (m.button === Qt.RightButton && m.y < 40)
+                    root.setOpen(root.panelOpen ? "" : root.columnAt(m.x));
+            }
         }
 
         HoverHandler {
@@ -234,17 +249,18 @@ PanelWindow {
                 color: Theme.tok.line
             }
 
-            // Board widths: notifications 1.45, calendar 0.95, controls 1.05.
             Row {
                 y: 1
-                height: 560
+                height: root.bodyHeight
 
-                Item {
-                    width: panel.width * 1.45 / 3.45
-                    height: parent.height
+                PanelColumn {
+                    name: "notifications"
+                    width: panel.width * root.weights[0] / root.weightSum
 
                     NotificationsColumn {
                         id: notifications
+
+                        focused: root.open === "notifications"
 
                         anchors.fill: parent
                         anchors.margins: 16
@@ -255,11 +271,13 @@ PanelWindow {
                     height: parent.height
                     color: Theme.tok.line
                 }
-                Item {
-                    width: panel.width * 0.95 / 3.45 - 1
-                    height: parent.height
+                PanelColumn {
+                    name: "calendar"
+                    width: panel.width * root.weights[1] / root.weightSum - 1
 
                     CalendarColumn {
+                        id: calendar
+
                         x: 16
                         y: 16
                         width: parent.width - 32
@@ -270,12 +288,14 @@ PanelWindow {
                     height: parent.height
                     color: Theme.tok.line
                 }
-                Item {
-                    width: panel.width * 1.05 / 3.45 - 1
-                    height: parent.height
+                PanelColumn {
+                    name: "controls"
+                    width: panel.width * root.weights[2] / root.weightSum - 1
 
                     ControlsColumn {
                         id: controls
+
+                        focused: root.open === "controls"
 
                         x: 16
                         y: 16
@@ -402,6 +422,42 @@ PanelWindow {
                 }
             }
             event.accepted = true;
+        }
+    }
+
+    // A panel column. The one the keys act on has a faint fill and a short line on top: tinted
+    // in Glass, neutral in Calm, which never puts colour behind text.
+    component PanelColumn: Item {
+        id: column
+
+        property string name
+        readonly property bool focused: root.open === name
+
+        height: parent.height
+
+        Rectangle {
+            anchors.fill: parent
+            color: column.focused ? (Theme.skin === "glass" ? Qt.alpha(Theme.tok.accent, Theme.dark ? .06 : .05) : (Theme.dark ? Qt.rgba(1, 1, 1, .03) : Theme.rgba(20, 22, 28, .025))) : "transparent"
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: Theme.ms("base")
+                }
+            }
+        }
+        Rectangle {
+            x: 16
+            width: parent.width - 32
+            height: 2
+            radius: 1
+            color: Theme.tok.selRing
+            opacity: column.focused ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.ms("base")
+                }
+            }
         }
     }
 }

@@ -16,6 +16,9 @@ Item {
     // "", or the open list: "wifi", "bt", "espresso", "output", "input", "media".
     property string view: ""
     property int selected: 0
+    // The panel's keys are on this column; the selection only shows while they are.
+    property bool focused: true
+    readonly property int at: focused ? selected : -1
     // The network waiting for its password.
     property string asking: ""
 
@@ -183,8 +186,12 @@ Item {
     readonly property color track: glass ? (Theme.dark ? Qt.rgba(1, 1, 1, .12) : Theme.rgba(20, 24, 40, .12)) : (Theme.dark ? Qt.rgba(1, 1, 1, .10) : Theme.rgba(20, 22, 28, .10))
     readonly property color fill: glass ? Theme.tok.accent : (Theme.dark ? Theme.rgba(233, 234, 236, .7) : Theme.rgba(20, 22, 28, .55))
 
+    implicitHeight: [main, wifiList, btList, espressoList, outputList, inputList, mediaList].find(v => v.visible)?.implicitHeight ?? 0
+
     // The main view.
     Column {
+        id: main
+
         visible: root.view === ""
         width: parent.width
         spacing: 10
@@ -225,7 +232,7 @@ Item {
 
                     width: (parent.width - 8) / 2
                     item: modelData
-                    isSelected: root.view === "" && root.selected === index
+                    isSelected: root.view === "" && root.at === index
                     onToggled: {
                         root.selected = index;
                         root.toggle(modelData.id);
@@ -243,7 +250,7 @@ Item {
 
             icon: root.sink?.audio?.muted ? "mute" : "volume"
             value: Math.round((root.sink?.audio?.volume ?? 0) * 100)
-            isSelected: root.rows[root.selected] === "volume"
+            isSelected: root.rows[root.at] === "volume"
             chip: root.sink ? (root.sink.nickname || root.sink.description || root.sink.name) : ""
             chipIcon: (chip).match(/head|buds|XM/i) ? "headphones" : "speaker"
             onMoved: v => Pocod.call("volume.set", { value: v / 100 })
@@ -255,7 +262,7 @@ Item {
             visible: root.source !== null
             icon: root.source?.audio?.muted ? "micoff" : "mic"
             value: Math.round((root.source?.audio?.volume ?? 0) * 100)
-            isSelected: root.rows[root.selected] === "mic"
+            isSelected: root.rows[root.at] === "mic"
             chip: root.source ? (root.source.nickname || root.source.description || root.source.name) : ""
             chipIcon: "mic"
             onMoved: v => Pocod.call("volume.set", { input: true, value: v / 100 })
@@ -266,7 +273,7 @@ Item {
             visible: Pocod.controls.screen !== null
             icon: "sun"
             value: Pocod.controls.screen ?? 0
-            isSelected: root.rows[root.selected] === "brightness"
+            isSelected: root.rows[root.at] === "brightness"
             onMoved: v => Pocod.call("brightness.set", { value: v })
         }
 
@@ -277,7 +284,7 @@ Item {
             height: 60
             radius: 16
             color: Theme.tok.bgField
-            border.width: root.rows[root.selected] === "media" ? 1.5 : 0
+            border.width: root.rows[root.at] === "media" ? 1.5 : 0
             border.color: Theme.tok.selRing
 
             // Under the buttons: the rest of the card opens the player in place.
@@ -424,7 +431,7 @@ Item {
                 required property var modelData
                 required property int index
 
-                isSelected: root.selected === index
+                isSelected: root.at === index
                 icon: "wifi"
                 level: Math.round(modelData.signalStrength * 100)
                 iconColor: modelData.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
@@ -521,7 +528,7 @@ Item {
                 required property var modelData
                 required property int index
 
-                isSelected: root.selected === index
+                isSelected: root.at === index
                 icon: btList.iconFor(modelData)
                 iconColor: modelData.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
                 label: modelData.name
@@ -600,7 +607,7 @@ Item {
                 height: Math.max(58, modeText.implicitHeight + 16)
                 radius: 14
                 color: on ? Theme.tok.selFill : "transparent"
-                border.width: on || root.selected === index ? 1.5 : 0
+                border.width: on || root.at === index ? 1.5 : 0
                 border.color: Theme.tok.selRing
 
                 Icon {
@@ -692,7 +699,7 @@ Item {
                     height: 32
                     radius: 16
                     color: on ? Theme.tok.selFill : Theme.tok.bgField
-                    border.width: on || root.selected === espressoList.modes.length + index ? 1.5 : 0
+                    border.width: on || root.at === espressoList.modes.length + index ? 1.5 : 0
                     border.color: Theme.tok.selRing
 
                     Label {
@@ -767,7 +774,7 @@ Item {
                 height: 46
                 radius: 12
                 color: "transparent"
-                border.width: root.selected === espressoList.modes.length + espressoList.untils.length + index ? 1.5 : 0
+                border.width: root.at === espressoList.modes.length + espressoList.untils.length + index ? 1.5 : 0
                 border.color: Theme.tok.selRing
 
                 Column {
@@ -827,7 +834,7 @@ Item {
                 required property var modelData
                 required property int index
 
-                isSelected: root.selected === index
+                isSelected: root.at === index
                 icon: (modelData.description ?? "").match(/head|buds|XM/i) ? "headphones" : "speaker"
                 iconColor: modelData === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
                 label: modelData.nickname || modelData.description || modelData.name
@@ -871,7 +878,7 @@ Item {
                 required property var modelData
                 required property int index
 
-                isSelected: root.selected === index
+                isSelected: root.at === index
                 icon: "mic"
                 iconColor: modelData === root.source || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
                 label: modelData.nickname || modelData.description || modelData.name
@@ -886,6 +893,8 @@ Item {
 
     // The player, in place of the column, like the Wi-Fi list (board HMedia).
     SubList {
+        id: mediaList
+
         visible: root.view === "media"
         title: root.player?.identity ?? "Player"
         keys: [["space", "play"], ["←→", "seek"], ["tab", "next player"]]

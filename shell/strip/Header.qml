@@ -16,7 +16,7 @@ import qs.kit
 Item {
     id: root
 
-    // The open column, whose segment is highlighted.
+    // The open column: "" when the panel is closed.
     property string open
 
     signal column(string name)
@@ -243,7 +243,6 @@ Item {
 
         Segment {
             pad: 4
-            selected: root.open === "controls"
             onClicked: root.column("controls")
 
             Row {
@@ -299,7 +298,6 @@ Item {
         // A count instead of a bell badge: unread notifications.
         Segment {
             filled: true
-            selected: root.open === "notifications"
             onClicked: root.column("notifications")
 
             Row {
@@ -327,7 +325,6 @@ Item {
         id: clockSegment
 
         anchors.centerIn: parent
-        selected: root.open === "calendar"
         onClicked: root.column("calendar")
 
         Label {
@@ -409,12 +406,11 @@ Item {
         }
     }
 
-    // A clickable pill around a segment, highlighted while its column is open.
+    // A clickable pill around a segment.
     component Segment: Rectangle {
         id: segment
 
         default property alias content: inner.data
-        property bool selected
         property bool filled
         property int pad: 10
 
@@ -423,9 +419,7 @@ Item {
         implicitWidth: inner.childrenRect.width + 2 * pad
         implicitHeight: 30
         radius: 15
-        color: selected ? Theme.tok.selFill : filled ? Theme.tok.bgField : "transparent"
-        border.width: selected ? 1.5 : 0
-        border.color: Theme.tok.selRing
+        color: filled ? Theme.tok.bgField : "transparent"
 
         Item {
             id: inner

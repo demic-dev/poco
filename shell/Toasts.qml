@@ -16,6 +16,8 @@ Scope {
     property double now: Date.now()
     // Pushed down while the strip is on screen, so the two never overlap.
     property int top: 0
+    // While the panel is open its notifications column shows them already.
+    property bool hidden: false
 
     readonly property int visibleCount: toasts.filter(t => !leaving.includes(t.id)).length
     readonly property bool stacked: visibleCount > 1
@@ -128,6 +130,7 @@ Scope {
             implicitHeight: root.edge + content.height + 70
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
+            visible: !root.hidden
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.namespace: "poco-toast"
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
