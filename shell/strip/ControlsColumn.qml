@@ -80,6 +80,7 @@ Item {
     ]
     readonly property int connectedCount: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
     // The rows ↑↓ walk through: the toggles, then the sliders, then the player.
+    property int brightnessBefore: 50
     readonly property var rows: toggles.map(t => t.id).concat(["volume"], source ? ["mic"] : [], Pocod.controls.screen !== null ? ["brightness"] : [], player ? ["media"] : [])
 
     function toggle(id) {
@@ -261,6 +262,7 @@ Item {
             chip: root.sink ? (root.sink.nickname || root.sink.description || root.sink.name) : ""
             chipIcon: (chip).match(/head|buds|XM/i) ? "headphones" : "speaker"
             onMoved: v => Pocod.call("volume.set", { value: v / 100 })
+            onIconClicked: Pocod.call("volume.mute", {})
             onChipClicked: root.open("volume")
         }
 
@@ -273,6 +275,7 @@ Item {
             chip: root.source ? (root.source.nickname || root.source.description || root.source.name) : ""
             chipIcon: "mic"
             onMoved: v => Pocod.call("volume.set", { input: true, value: v / 100 })
+            onIconClicked: Pocod.call("volume.mute", { input: true })
             onChipClicked: root.open("mic")
         }
 
@@ -282,6 +285,12 @@ Item {
             value: Pocod.controls.screen ?? 0
             isSelected: root.rows[root.at] === "brightness"
             onMoved: v => Pocod.call("brightness.set", { value: v })
+            // Like mute: to 0, and back to where it was.
+            onIconClicked: {
+                if (value > 0)
+                    root.brightnessBefore = value;
+                Pocod.call("brightness.set", { value: value > 0 ? 0 : root.brightnessBefore });
+            }
         }
 
         // The player: compact here, in full on the media board.
@@ -1020,6 +1029,7 @@ Item {
 
         signal moved(int value)
         signal chipClicked
+        signal iconClicked
 
         function drag(x, width) {
             dragValue = Math.round(Math.max(0, Math.min(1, x / width)) * 100);
@@ -1053,6 +1063,13 @@ Item {
             level: slider.shown
             size: 16
             color: Theme.tok.fgMuted
+
+            Hit {
+                anchors.fill: parent
+                anchors.margins: -6
+                radius: 8
+                onClicked: slider.iconClicked()
+            }
         }
 
         Item {
