@@ -71,12 +71,34 @@
               runtimeInputs = [ pkgs.cargo pkgs.quickshell ];
               text = ''
                 root=$(git rev-parse --show-toplevel)
+                if [ $# -gt 0 ]; then
+                  if [ "$1" != --worktree ] || [ $# -ne 2 ]; then
+                    echo "usage: dev [--worktree <name>]" >&2
+                    exit 2
+                  fi
+                  # The main checkout's folder, also when dev runs from inside a worktree.
+                  root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.worktrees/$2
+                  [ -d "$root" ] || { echo "dev: no worktree at $root" >&2; exit 1; }
+                fi
                 cargo build --quiet --manifest-path "$root/daemon/Cargo.toml"
+
+                # The installed pocod and shell (home-manager's user services) step aside while this
+                # runs, and come back when it exits.
+                running=()
+                for unit in pocod poco-shell; do
+                  if systemctl --user --quiet is-active "$unit"; then running+=("$unit"); fi
+                done
+                if [ ''${#running[@]} -gt 0 ]; then systemctl --user stop "''${running[@]}"; fi
                 "''${CARGO_TARGET_DIR:-$root/daemon/target}/debug/pocod" &
-                trap 'kill %1' EXIT
+                trap 'kill %1; if [ ''${#running[@]} -gt 0 ]; then systemctl --user start "''${running[@]}"; fi' EXIT
                 quickshell -p "$root/shell"
               '';
             })
+            # fish finds it on XDG_DATA_DIRS, where the dev shell puts each package's share/.
+            (pkgs.writeTextDir "share/fish/vendor_completions.d/dev.fish" ''
+              complete -c dev -f
+              complete -c dev -l worktree -x -d "build and run .worktrees/<name>" -a "(path basename (path dirname (git rev-parse --path-format=absolute --git-common-dir 2>/dev/null))/.worktrees/*/)"
+            '')
 
             (pkgs.writeShellApplication {
               name = "shot";
@@ -168,9 +190,9 @@
           ];
 
           MOTD = ''
-            dev                 run pocod and the shell from this checkout
-            check               format, lint, test, and load the shell headless
-            shot <png> [cmd...]  render the shell headless, after running each command
+            dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones
+            check                    format, lint, test, and load the shell headless
+            shot <png> [cmd...]      render the shell headless, after running each command
           '';
           MOTD_LOGO = ''
              .--.
