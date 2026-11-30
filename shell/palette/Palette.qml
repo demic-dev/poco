@@ -22,7 +22,7 @@ PanelWindow {
     readonly property int shownRows: Math.min(8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
     readonly property real rowStep: 48
 
-    readonly property var prefixes: ({ ">": "cmd", "/": "find", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
+    readonly property var prefixes: ({ ">": "cmd", "/": "find", ".": "apps", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
     readonly property var words: ({ cb: "clip", pw: "pw" })
     // The disabled provider behind each mode that has none yet.
     readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", chars: "chars.list", pw: "pw.list", voice: "voice.listen" })
@@ -161,7 +161,7 @@ PanelWindow {
         // Sized like a launcher rather than the board's full width, with the input 30 % down.
         x: (parent.width - width) / 2
         y: Math.round(parent.height * 0.3) + (root.open ? 0 : -Theme.px(6))
-        width: Math.min(760, parent.width - 24)
+        width: Math.min(880, parent.width - 24)
         height: column.implicitHeight
         radius: root.glass ? 18 : 24
         opacity: root.open ? 1 : 0
@@ -734,7 +734,7 @@ PanelWindow {
                 Label {
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    text: input.text === "" && root.mode === "all" && !providers.step ? "Recent" : root.rows.length + (root.rows.length === 1 ? " match" : " matches")
+                    text: input.text === "" && root.mode === "all" && !providers.step ? "Recent, then apps" : root.rows.length + (root.rows.length === 1 ? " match" : " matches")
                     font.pixelSize: 12
                     color: Theme.tok.fgFaint
                 }
@@ -748,7 +748,7 @@ PanelWindow {
                     Repeater {
                         model: {
                             if (input.text === "" && root.mode === "all" && !providers.step)
-                                return [[">", "cmd"], ["/", "find"], ["@", "agent"]];
+                                return [[">", "cmd"], ["/", "find"], [".", "apps"], ["@", "agent"]];
                             const keys = [];
                             if (root.current?.argument)
                                 keys.push(["tab", "argument"]);

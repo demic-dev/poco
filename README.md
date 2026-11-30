@@ -166,12 +166,13 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 
 ## The palette
 
-`poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 760 px wide; `mode=voice` (mod+v) opens it listening. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:
+`poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 880 px wide; `mode=voice` (mod+v) opens it listening. Empty, it lists what you ran last, then every app by name. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:
 
 | Prefix | Mode | What it lists |
 |---|---|---|
 | `>` | cmd | commands and settings |
 | `/` | find | open windows (files and notes later) |
+| `.` | apps | the installed apps, by name until you type |
 | `!` | notif | the notification history: ↵ default action, ctrl+↵ the second, del dismisses, shift+del clears all |
 | `cb ` | clip | text copied since pocod started: ↵ copies it again |
 | `=` | calc | `qalc`'s answer: ↵ copies it. An expression typed without `=` gets an answer row too. |

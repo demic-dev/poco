@@ -228,6 +228,10 @@ Item {
     }
 
     // Filters and ranks `rows` by `q`; ties keep the providers' order.
+    function byName(rows) {
+        return rows.map(r => Object.assign(r, { m: { score: 0, at: -1, len: 0 } })).sort((a, b) => a.title.localeCompare(b.title));
+    }
+
     function ranked(rows, q, recent) {
         const keys = recent.map(r => r.key);
         return rows.map((r, i) => {
@@ -248,6 +252,8 @@ Item {
             return ranked(commands().concat(settingRows(q, config)), q, recent);
         if (mode === "find")
             return ranked(windowRows(), q, recent);
+        if (mode === "apps")
+            return q === "" ? byName(appRows()) : ranked(appRows(), q, recent);
         if (mode === "notif")
             return ranked(notificationRows(notifications), q, []);
         if (mode === "clip")
@@ -260,9 +266,9 @@ Item {
             return [];
         const all = commands().concat(windowRows(), appRows());
         if (q === "") {
-            // Recent things first, as the board's empty palette shows.
-            const known = recent.map(r => all.find(row => row.key === r.key)).filter(r => r);
-            return (known.length > 0 ? known : commands()).slice(0, 4).map(r => Object.assign(r, { m: { score: 0, at: -1, len: 0 } }));
+            // Recent things first, as the board's empty palette shows, then every app.
+            const known = recent.map(r => all.find(row => row.key === r.key)).filter(r => r).slice(0, 4);
+            return known.concat(byName(appRows().filter(a => !known.some(r => r.key === a.key)))).map(r => Object.assign(r, { m: { score: 0, at: -1, len: 0 } }));
         }
         const rows = ranked(all.concat(settingRows(q, config)), q, recent);
         return (answer && answer.expr === q ? [answerRow(answer)] : []).concat(rows).slice(0, 50);
