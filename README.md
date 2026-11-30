@@ -126,6 +126,10 @@ mod+z undoes the last thing the shell did through pocod, and mod+shift+z does it
 These have their frontends; their pocod backends aren't built, and say so where they are used.
 
 - The capture bar (`poco ui surface=capture`, `kind=video`; "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. Print stays on your own screenshot tool until capturing works.
+  - Region opens the selector first: drag to draw, a handle to resize, inside to move; arrows move by 10 px (alt for 1 px), shift+arrows resize, ↵ takes it, Esc goes back to the bar. The label shows size and position in real pixels. Snapping to a window isn't there: Quickshell has no window geometry on niri.
+  - A screenshot delay counts down on screen first; Esc cancels.
+  - pocod refuses the capture, and the bar comes back saying why.
+  - The recording chip (top right, with pause and stop keys) and the "done" toast (thumbnail, where it was saved, edit or play, folder, delete or copy path) draw from pocod's `capture` and `captured` events, which the backend will send. Their shapes are at the top of `shell/Recording.qml`.
 - Settings › Phone: pairing steps and what KDE Connect and Tether can do. "Pair a phone" and "Ring my phone" are in the palette.
 - Settings › Network & Bluetooth › a device: battery from BlueZ, connect, and Forget (`bt.forget`, which removes the pairing). Headsets also list listening mode, ear detection, conversational awareness, the call microphone and sound quality, which need the headphones backend (LibrePods). The control center's output list shows a connected headset's battery.
 - A headset connecting shows a peek under the strip for 4 s, with its name and its battery, and a headphones icon joins the strip's status while one is connected. Without LibrePods the peek has one battery and no listening modes.

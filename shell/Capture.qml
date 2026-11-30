@@ -6,7 +6,8 @@ import qs.kit
 // The capture bar (board HCapture): `poco ui surface=capture`, `kind=video` for recording.
 // Tab switches screenshot and video, 1 2 3 pick region, window or screen, one letter per
 // option (d delay, p pointer; m mic, a system audio), ↵ captures, Esc closes. The choices
-// last until the shell restarts. pocod's capture backend isn't built: ↵ says so in place.
+// last until the shell restarts. pocod's capture backend isn't built: the bar comes back and
+// says so.
 PanelWindow {
     id: root
 
@@ -24,14 +25,31 @@ PanelWindow {
     readonly property var delays: [0, 3, 5]
     readonly property color tint: Qt.alpha(Theme.tok.accent, Theme.dark ? .2 : .12)
 
+    // Region goes through the selector first; a screenshot's delay counts down on screen.
     function capture() {
+        open = false;
+        if (target === 0)
+            select.selectRegion(video ? 0 : delay);
+        else
+            select.countdown(null, video ? 0 : delay);
+    }
+
+    function send(region) {
         const op = video ? "capture.record" : "capture.shot";
-        Pocod.call(op, { target: ["region", "window", "screen"][target], delay: delay, pointer: pointer, mic: mic, system: system }, reply => {
-            if (reply.disabled || reply.error)
+        const fields = { target: ["region", "window", "screen"][target], delay: delay, pointer: pointer, mic: mic, system: system };
+        if (region)
+            fields.region = { output: select.screen.name, x: Math.round(region.x), y: Math.round(region.y), width: Math.round(region.width), height: Math.round(region.height) };
+        Pocod.call(op, fields, reply => {
+            if (reply.disabled || reply.error) {
                 root.why = (reply.why ?? reply.error) + ".";
-            else
-                root.open = false;
+                reopen();
+            }
         });
+    }
+
+    function reopen() {
+        open = true;
+        keys.forceActiveFocus();
     }
 
     anchors.top: true
@@ -49,6 +67,14 @@ PanelWindow {
     BackgroundEffect.blurRegion: Region {
         item: bar
         radius: bar.radius
+    }
+
+    CaptureSelect {
+        id: select
+
+        screen: root.screen
+        onPicked: region => root.send(region)
+        onCancelled: root.reopen()
     }
 
     Connections {
