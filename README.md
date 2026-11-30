@@ -148,7 +148,7 @@ pocod writes these from the skin, the theme and the accent, and rewrites a file 
 | `qt5ct/colors/poco.conf`, `qt6ct/colors/poco.conf` | Qt apps | qt5ct/qt6ct with `color_scheme_path` set to it |
 | `vesktop/themes/poco.theme.css` | Vesktop | turn on "poco" in Vesktop's themes |
 | `zen/<profile>/chrome/poco.css` | Zen, every profile | `@import "poco.css";` in `userChrome.css` |
-| `niri/poco.kdl` | niri: poco's keys, blur for poco's surfaces, focus ring and border in the accent, HMotion's animations (none unless `motion = "full"`) | `include "poco.kdl"` at the end of `config.kdl`; niri reloads it live |
+| `niri/poco.kdl` | niri: poco's keys, blur for poco's surfaces, the blurred copy of the wallpaper in the overview's backdrop, focus ring and border in the accent, HMotion's animations (none unless `motion = "full"`) | `include "poco.kdl"` at the end of `config.kdl`; niri reloads it live |
 
 It also sets dconf's `color-scheme` and the GTK 3 theme (`adw-gtk3` or `adw-gtk3-dark`), which apps follow through the settings portal. The 16 terminal colours are poco's own, made from each skin's colours; no board defines them.
 

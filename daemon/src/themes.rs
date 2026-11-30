@@ -286,7 +286,7 @@ layout {{\n    focus-ring {{\n        active-color \"{a}\"\n        inactive-col
 {animations}\n\
 // poco's surfaces ask for blur over ext-background-effect: blur what is really behind them.\n\
 layer-rule {{\n    match namespace=\"^poco-(strip|toast|osd|palette|player|session|auth)$\"\n    background-effect {{\n        xray false\n    }}\n}}\n\n\
-layer-rule {{\n    match namespace=\"^poco-wallpaper$\"\n    place-within-backdrop true\n}}\n\n\
+layer-rule {{\n    match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true\n}}\n\n\
 window-rule {{\n    match app-id=\"^org\\\\.quickshell$\" title=\"^Settings$\"\n    open-floating true\n    geometry-corner-radius 16\n    clip-to-geometry true\n    draw-border-with-background false\n}}\n\n\
 binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mod+V {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=voice\"; }}\n    Mod+B {{ spawn \"poco\" \"ui\" \"surface=peek\"; }}\n    Mod+N {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=notifications\"; }}\n    Mod+C {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=controls\"; }}\n    Mod+Period {{ spawn \"poco\" \"ui\" \"surface=player\"; }}\n    Mod+Escape {{ spawn \"poco\" \"ui\" \"surface=session\"; }}\n    Mod+L allow-when-locked=true {{ spawn \"poco\" \"session.lock\"; }}\n    Mod+D {{ spawn \"poco\" \"dnd.toggle\"; }}\n    Mod+Z {{ spawn \"poco\" \"undo\"; }}\n    Mod+Shift+Z {{ spawn \"poco\" \"redo\"; }}\n    Mod+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=open\"; }}\n    Mod+Shift+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=second\"; }}\n    Mod+BackSpace {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=dismiss\"; }}\n{chats}\n    XF86AudioRaiseVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=5\"; }}\n    XF86AudioLowerVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=-5\"; }}\n    XF86AudioMute allow-when-locked=true {{ spawn \"poco\" \"volume.mute\"; }}\n    XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=5\"; }}\n    XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=-5\"; }}\n    Mod+XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=10\"; }}\n    Mod+XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=-10\"; }}\n    XF86AudioNext allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=next\"; }}\n    XF86AudioPrev allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=prev\"; }}\n    XF86AudioPlay allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n    XF86AudioPause allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n}}\n",
         a = p.accent,
@@ -339,6 +339,15 @@ mod tests {
     fn niri_rules_escape_the_dot_in_kdl() {
         let kdl = niri(&palette("calm", true, ""), "full");
         assert!(kdl.contains(r#"app-id="^org\\.quickshell$""#));
+    }
+
+    #[test]
+    fn only_the_blurred_copy_goes_into_the_overview_backdrop() {
+        let kdl = niri(&palette("glass", true, ""), "full");
+        assert!(
+            kdl.contains("match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true")
+        );
+        assert!(!kdl.contains("^poco-wallpaper$"));
     }
 
     #[test]
