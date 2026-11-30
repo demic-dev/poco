@@ -69,7 +69,7 @@ async fn apply(skin: &str, dark: bool, accent: &str, motion: &str, dark_changed:
         ("qt5ct/colors/poco.conf", qt.clone()),
         ("qt6ct/colors/poco.conf", qt),
         ("vesktop/themes/poco.theme.css", themes::vesktop(&p)),
-        ("niri/poco.kdl", themes::niri(&p, motion)),
+        ("niri/poco.kdl", themes::niri(&p, skin, motion)),
     ] {
         write(&home.join(path), &text);
     }

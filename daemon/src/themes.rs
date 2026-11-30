@@ -273,8 +273,8 @@ pub fn zen(p: &Palette) -> String {
 }
 
 /// niri's poco.kdl: poco's keys, the blur its surfaces ask for, the focus ring in the
-/// accent and HMotion's animations (none with reduced motion).
-pub fn niri(p: &Palette, motion: &str) -> String {
+/// accent, the Alt+Tab switcher's highlight and HMotion's animations (none with reduced motion).
+pub fn niri(p: &Palette, skin: &str, motion: &str) -> String {
     let animations = if motion == "full" {
         "animations {\n    window-open { duration-ms 160; curve \"ease-out-expo\"; }\n    window-close { duration-ms 100; curve \"ease-out-quad\"; }\n    workspace-switch { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    horizontal-view-movement { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    window-movement { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    overview-open-close { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n}\n"
     } else {
@@ -284,6 +284,9 @@ pub fn niri(p: &Palette, motion: &str) -> String {
         "// Written by pocod from ~/.config/poco/config.toml; changes here are replaced.\n\n\
 layout {{\n    focus-ring {{\n        active-color \"{a}\"\n        inactive-color \"{line}\"\n        urgent-color \"{u}\"\n    }}\n    border {{\n        active-color \"{a}\"\n        inactive-color \"{line}\"\n        urgent-color \"{u}\"\n    }}\n}}\n\n\
 {animations}\n\
+// niri's own binds open the switcher: a binds block here would remove them all. With max-scale 1\n\
+// the height limit wins for almost every window, so the previews share one height.\n\
+recent-windows {{\n    open-delay-ms 150\n    highlight {{\n        active-color \"{a}{active}\"\n        urgent-color \"{u}73\"\n        padding 12\n        corner-radius 16\n    }}\n    previews {{\n        max-height 240\n        max-scale 1.0\n    }}\n}}\n\n\
 // poco's surfaces ask for blur over ext-background-effect: blur what is really behind them.\n\
 layer-rule {{\n    match namespace=\"^poco-(strip|toast|osd|palette|player|session|auth)$\"\n    background-effect {{\n        xray false\n    }}\n}}\n\n\
 layer-rule {{\n    match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true\n}}\n\n\
@@ -293,6 +296,9 @@ binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mo
         line = p.line,
         u = p.urgent,
         animations = animations,
+        // The accent at 45% on calm, 60% on glass (stronger than HWindows' 25% and 40%, as the
+        // user asked); urgent at 45%.
+        active = if skin == "glass" { "99" } else { "73" },
         // Pinned chats open the palette's chats, which aren't built yet.
         chats = (1..=9)
             .map(|n| format!(
@@ -326,8 +332,8 @@ mod tests {
     #[test]
     fn reduced_motion_turns_niri_animations_off() {
         let p = palette("calm", true, "");
-        assert!(niri(&p, "reduced").contains("animations {\n    off\n}"));
-        assert!(niri(&p, "full").contains("window-open { duration-ms 160;"));
+        assert!(niri(&p, "calm", "reduced").contains("animations {\n    off\n}"));
+        assert!(niri(&p, "calm", "full").contains("window-open { duration-ms 160;"));
     }
 
     #[test]
@@ -337,17 +343,26 @@ mod tests {
 
     #[test]
     fn niri_rules_escape_the_dot_in_kdl() {
-        let kdl = niri(&palette("calm", true, ""), "full");
+        let kdl = niri(&palette("calm", true, ""), "calm", "full");
         assert!(kdl.contains(r#"app-id="^org\\.quickshell$""#));
     }
 
     #[test]
     fn only_the_blurred_copy_goes_into_the_overview_backdrop() {
-        let kdl = niri(&palette("glass", true, ""), "full");
+        let kdl = niri(&palette("glass", true, ""), "glass", "full");
         assert!(
             kdl.contains("match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true")
         );
         assert!(!kdl.contains("^poco-wallpaper$"));
+    }
+
+    #[test]
+    fn the_switcher_highlight_is_the_accent_stronger_on_glass() {
+        let calm = niri(&palette("calm", true, ""), "calm", "full");
+        assert!(calm.contains("active-color \"#AEB9CF73\""));
+        assert!(calm.contains("urgent-color \"#F0A59B73\""));
+        let glass = niri(&palette("glass", true, "#7FD1C7"), "glass", "full");
+        assert!(glass.contains("active-color \"#7FD1C799\""));
     }
 
     #[test]
