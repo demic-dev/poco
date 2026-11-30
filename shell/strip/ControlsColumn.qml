@@ -201,10 +201,17 @@ Item {
             height: 24
 
             Label {
+                id: controlsTitle
+
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Controls"
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
+            }
+            DevMark {
+                anchors.left: controlsTitle.right
+                anchors.leftMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
             }
             IconButton {
                 anchors.right: parent.right

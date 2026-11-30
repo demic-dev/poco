@@ -263,10 +263,17 @@ Scope {
                         size: 16
                     }
                     Label {
+                        id: windowTitle
+
                         anchors.centerIn: parent
                         text: "Settings"
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
+                    }
+                    DevMark {
+                        anchors.left: windowTitle.right
+                        anchors.leftMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                     Row {
                         anchors.right: parent.right

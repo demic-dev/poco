@@ -1,0 +1,27 @@
+import QtQuick
+import Quickshell
+import qs
+
+// Shows only while the shell runs from a checkout instead of the Nix store: a dot in the
+// urgent colour and "dev" with the checkout's folder, which names the worktree.
+Row {
+    readonly property string dir: Quickshell.shellDir.replace(/\/shell\/?$/, "")
+
+    visible: !Quickshell.shellDir.startsWith("/nix/store/")
+    spacing: 5
+
+    Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: 5
+        height: 5
+        radius: 2.5
+        color: Theme.tok.urgent
+    }
+    Label {
+        anchors.verticalCenter: parent.verticalCenter
+        text: "dev " + parent.dir.slice(parent.dir.lastIndexOf("/") + 1)
+        font.family: Theme.tok.fontMono
+        font.pixelSize: 10
+        color: Theme.tok.fgFaint
+    }
+}

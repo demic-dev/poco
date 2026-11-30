@@ -732,11 +732,18 @@ PanelWindow {
                 height: 30
 
                 Label {
+                    id: footLabel
+
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
                     text: input.text === "" && root.mode === "all" && !providers.step ? "Recent, then apps" : root.rows.length + (root.rows.length === 1 ? " match" : " matches")
                     font.pixelSize: 12
                     color: Theme.tok.fgFaint
+                }
+                DevMark {
+                    anchors.left: footLabel.right
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Row {

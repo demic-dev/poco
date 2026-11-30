@@ -21,6 +21,8 @@ shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=d
 
 `shot` runs each argument as a command in a headless session (its own sway, D-Bus, PipeWire with one silent sink, and pocod, with `poco` on `PATH`), then saves a screenshot. Send keys with one `wtype` per sequence: `'wtype -s 300 -k Down -s 300 -k Return'`. `POCO_CONFIG=<file>` starts it from that config.
 
+A shell run from a checkout instead of the Nix store marks itself: a red dot and `dev <folder>` (the worktree's name) in the strip, the Controls column, the palette's footer and the Settings title bar.
+
 The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config) and `.#manrope`, the interface font, which nixpkgs no longer ships.
 
 ## Config

@@ -71,6 +71,8 @@ Item {
         anchors.rightMargin: 6
         spacing: 14
 
+        DevMark {}
+
         // Wide is the current workspace, urgent ones take the urgent colour.
         Row {
             spacing: 6

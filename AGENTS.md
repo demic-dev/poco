@@ -19,8 +19,9 @@ The design canvas "poco: Glass & Calm" is the spec. It is claude.ai artifact `4f
 ## Shell
 
 - `shell/Theme.qml` holds the token sheet plus the surface tokens the boards share (surface, shadow, tiles, motion). A value only one surface uses stays in that surface's file.
-- `shell/kit/` holds what several surfaces draw: `Icon` (the canvas's icon set), `Key` (keycaps), `Label`, `AppIcon`, `Hit` (a click area with the hand cursor and the hover tint). `kit/icons.js` is generated: run `scripts/icons.py <Icon.dc.html> shell/kit/icons.js` when the canvas's Icon component changes, never edit it by hand.
+- `shell/kit/` holds what several surfaces draw: `Icon` (the canvas's icon set), `Key` (keycaps), `Label`, `AppIcon`, `Hit` (a click area with the hand cursor and the hover tint), `DevMark`.
 - Anything clickable uses `Hit`, or sets `cursorShape: Qt.PointingHandCursor` where it draws its own hover.
+- Every surface shows `DevMark` (it shows only when the shell runs from a checkout): the strip, the Controls column, the palette, Settings, and each new one. `kit/icons.js` is generated: run `scripts/icons.py <Icon.dc.html> shell/kit/icons.js` when the canvas's Icon component changes, never edit it by hand.
 
 ## Quickshell
 
