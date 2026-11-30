@@ -365,18 +365,27 @@ Scope {
                                             color: Theme.tok.accent
                                         }
                                         Icon {
+                                            visible: !root.pushing
                                             anchors.verticalCenter: parent.verticalCenter
                                             icon: "upload"
                                             size: 13
-                                            color: gitRow.parent.ahead > 0 || root.pushing ? Theme.tok.accent : Theme.tok.fgMuted
+                                            color: gitRow.parent.ahead > 0 ? Theme.tok.accent : Theme.tok.fgMuted
+                                        }
+                                        // While pushing, a ring in its place with an accent arc going round.
+                                        Rectangle {
+                                            visible: root.pushing
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 11
+                                            height: 11
+                                            radius: 5.5
+                                            color: "transparent"
+                                            border.width: 2
+                                            border.color: Theme.tok.lineStrong
 
-                                            RotationAnimation on rotation {
+                                            Busy {
+                                                anchors.fill: parent
+                                                radius: 5.5
                                                 running: root.pushing
-                                                from: 0
-                                                to: 360
-                                                duration: 1000
-                                                loops: Animation.Infinite
-                                                onStopped: parent.rotation = 0
                                             }
                                         }
                                     }
