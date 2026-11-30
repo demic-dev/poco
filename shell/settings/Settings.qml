@@ -31,6 +31,8 @@ Scope {
     // The commit message: pocod's until you reword it.
     property string draft: ""
     property bool reworded: false
+    // The review's diff, shown under its files while d is on: `git diff HEAD` of the folder.
+    property var diff: null
     // Items of the window, which the rows below reach.
     property Flickable flickRef: null
     property Item searchRef: null
@@ -443,7 +445,13 @@ Scope {
                         root.reworded = false;
                         root.draft = root.git.message ?? "";
                         root.reviewError = "";
+                        root.diff = null;
                         reviewKeys.forceActiveFocus();
+                    }
+
+                    // A click on the popover's empty space stays here instead of closing it.
+                    MouseArea {
+                        anchors.fill: parent
                     }
 
                     Item {
@@ -454,8 +462,10 @@ Scope {
                                 root.commit(root.draft);
                             else if (e.key === Qt.Key_Escape)
                                 root.reviewing = false;
+                            else if (e.key === Qt.Key_D && root.diff)
+                                root.diff = null;
                             else if (e.key === Qt.Key_D)
-                                Pocod.call("permanent.diff", {});
+                                Pocod.call("permanent.diff", {}, r => root.diff = (r.diff ?? "").split("\n"));
                             else if (e.key === Qt.Key_H)
                                 message.forceActiveFocus();
                             else
@@ -502,6 +512,34 @@ Scope {
                                         font.pixelSize: 11
                                         color: Theme.tok.fgMuted
                                     }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            visible: !!root.diff
+                            width: parent.width
+                            height: Math.min(diffList.contentHeight + 16, 280)
+                            radius: 10
+                            color: Theme.tok.bgField
+
+                            ListView {
+                                id: diffList
+
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                model: root.diff ?? []
+
+                                delegate: Label {
+                                    required property string modelData
+
+                                    width: ListView.view.width
+                                    text: modelData
+                                    textFormat: Text.PlainText
+                                    font.family: Theme.tok.fontMono
+                                    font.pixelSize: 11
+                                    color: modelData.startsWith("+") && !modelData.startsWith("+++") ? Theme.tok.ok : modelData.startsWith("-") && !modelData.startsWith("---") ? Theme.tok.urgent : Theme.tok.fgMuted
                                 }
                             }
                         }

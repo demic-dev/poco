@@ -115,7 +115,7 @@ pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the sy
 
 ### Make permanent
 
-When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings title bar shows "Make permanent" with the number of settings changed since the last commit, counted by comparing `config.toml` with `HEAD`, so hand edits count too. It opens a popover with the files and a message naming the changes (`settings: accent, idle lock`): ↵ commits only that folder, Esc closes, d opens the diff in a terminal (`xdg-terminal-exec`), h rewords. The arrow beside it runs `git push` and shows how many commits wait. The notification after a commit offers Undo while it is local; a rejected push offers "Pull and push" (`git pull --rebase`, then push). The palette has "Make permanent" and "Push settings". With no repo, the button doesn't show.
+When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings title bar shows "Make permanent" with the number of settings changed since the last commit, counted by comparing `config.toml` with `HEAD`, so hand edits count too. It opens a popover with the files and a message naming the changes (`settings: accent, idle lock`): ↵ commits only that folder, Esc closes, d shows the diff (`git diff HEAD` of the folder) under the files and hides it again, h rewords. The arrow beside it runs `git push` and shows how many commits wait. The notification after a commit offers Undo while it is local; a rejected push offers "Pull and push" (`git pull --rebase`, then push). The palette has "Make permanent" and "Push settings". With no repo, the button doesn't show.
 
 ## Undo
 

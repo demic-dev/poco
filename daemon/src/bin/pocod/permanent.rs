@@ -246,18 +246,9 @@ pub async fn handle(
                 Err(e)
             }
         },
-        "permanent.diff" => crate::run::launch(&[
-            "xdg-terminal-exec".into(),
-            "git".into(),
-            "-C".into(),
-            repo.to_string_lossy().into_owned(),
-            "diff".into(),
-            "HEAD".into(),
-            "--".into(),
-            path.clone(),
-        ])
-        .await
-        .map(|()| json!({ "ok": true })),
+        "permanent.diff" => git(&repo, &["diff", "HEAD", "--", &path])
+            .await
+            .map(|diff| json!({ "diff": diff })),
         _ => Err(format!("{op}: unknown op")),
     };
     // The window's button follows every change.
