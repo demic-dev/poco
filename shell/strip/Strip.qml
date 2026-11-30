@@ -276,6 +276,7 @@ PanelWindow {
                         height: parent.height - 32
                         onLeave: root.setOpen("calendar")
                         onRefocus: keys.forceActiveFocus()
+                        onClose: root.setOpen("")
                     }
                 }
             }

@@ -111,7 +111,7 @@ pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the sy
 
 ## Settings
 
-`poco ui surface=settings` (or `section=Sound`), or "Settings" in the palette, opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents, Screenshots & recording and Usage show why they are off.
+`poco ui surface=settings` (or `section=Sound`), "Settings" in the palette, or the sliders button beside the Controls title in the expanded strip opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents, Screenshots & recording and Usage show why they are off.
 
 ### Make permanent
 

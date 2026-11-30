@@ -23,6 +23,8 @@ Item {
     signal leave
     // The password field let go of the keyboard.
     signal refocus
+    // Settings opened: the panel gives up the keyboard to its window.
+    signal close
 
     onAskingChanged: if (asking === "")
         refocus()
@@ -177,10 +179,25 @@ Item {
         width: parent.width
         spacing: 10
 
-        Label {
-            text: "Controls"
-            font.pixelSize: 15
-            font.weight: Font.DemiBold
+        Item {
+            width: parent.width
+            height: 24
+
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Controls"
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+            IconButton {
+                anchors.right: parent.right
+                icon: "sliders"
+                size: 16
+                onClicked: {
+                    Pocod.call("ui", { surface: "settings" });
+                    root.close();
+                }
+            }
         }
 
         Grid {
