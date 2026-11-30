@@ -335,7 +335,7 @@ Item {
         anchors.left: clockSegment.right
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.min(chipRow.implicitWidth + 14, 300)
+        width: chipRow.implicitWidth + 14
         height: 28
         radius: 14
         color: Theme.tok.bgField
@@ -373,12 +373,16 @@ Item {
             }
             Label {
                 anchors.verticalCenter: parent.verticalCenter
+                // Long titles and artists elide, so the state icon always shows.
+                width: Math.min(implicitWidth, 160)
                 text: Media.active?.trackTitle ?? ""
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
             }
             Label {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: text !== ""
+                width: Math.min(implicitWidth, 100)
                 text: Media.active?.trackArtist ?? ""
                 font.pixelSize: 12
                 color: Theme.tok.fgFaint
