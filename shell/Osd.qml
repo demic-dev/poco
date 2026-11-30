@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
+import Quickshell.Widgets
 import qs.kit
 
 // The OSD (boards HNotify, HMedia): bottom centre, says what a key just changed (volume,
@@ -41,7 +42,7 @@ PanelWindow {
     // 22 px from the bottom, with room above the pill for its shadow.
     anchors.bottom: true
     implicitWidth: pill.width + 120
-    implicitHeight: 30 + 56 + 22
+    implicitHeight: 30 + pill.height + 22
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
@@ -96,8 +97,8 @@ PanelWindow {
 
         x: (parent.width - width) / 2
         y: parent.height - 22 - height
-        width: root.media !== "" ? mediaRow.implicitWidth + 22 : row.implicitWidth + 26
-        height: root.media !== "" ? 56 : 42
+        width: root.media !== "" ? mediaRow.implicitWidth + 24 : row.implicitWidth + 26
+        height: root.media !== "" ? mediaRow.implicitHeight + 20 : 42
         radius: root.media !== "" ? 18 : 21
         opacity: root.showing ? 1 : 0
 
@@ -114,23 +115,28 @@ PanelWindow {
             id: mediaRow
 
             visible: root.media !== ""
-            x: 8
+            x: 10
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12
 
-            Rectangle {
+            // A Rectangle's clip is square: this one cuts the art to its rounded corners.
+            ClippingRectangle {
                 width: 40
                 height: 40
-                radius: 10
-                clip: true
-                gradient: Gradient {
-                    GradientStop {
-                        position: 0
-                        color: Qt.alpha(Theme.tok.accent, Theme.skin === "glass" ? .95 : .6)
-                    }
-                    GradientStop {
-                        position: 1
-                        color: Qt.alpha(Theme.tok.accent, Theme.skin === "glass" ? .45 : .2)
+                radius: 4
+                color: "transparent"
+
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: Qt.alpha(Theme.tok.accent, Theme.skin === "glass" ? .95 : .6)
+                        }
+                        GradientStop {
+                            position: 1
+                            color: Qt.alpha(Theme.tok.accent, Theme.skin === "glass" ? .45 : .2)
+                        }
                     }
                 }
 
@@ -152,24 +158,37 @@ PanelWindow {
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 190
-                spacing: 5
+                width: 215
+                spacing: 8
 
                 Row {
-                    spacing: 6
+                    width: parent.width
+                    spacing: 12
 
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 25
+                        spacing: 0
+
+                        Label {
+                            width: parent.width
+                            text: Media.active?.trackTitle ?? ""
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                        }
+                        Label {
+                            width: parent.width
+                            visible: text !== ""
+                            text: Media.active?.trackArtist ?? ""
+                            font.pixelSize: 11
+                            color: Theme.tok.fgMuted
+                        }
+                    }
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         icon: root.media === "next" ? "next" : root.media === "prev" ? "prev" : Media.active?.isPlaying ? "play" : "pause"
                         size: 13
                         color: Theme.tok.accent
-                    }
-                    Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 170
-                        text: (root.media === "next" ? "Next: " : root.media === "prev" ? "Previous: " : Media.active?.isPlaying ? "Playing: " : "Paused: ") + (Media.active?.trackTitle ?? "")
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
                     }
                 }
                 Rectangle {
