@@ -15,7 +15,7 @@ Singleton {
     property var notifications: []
     property bool dnd: false
     // Espresso, night light and backlight levels: {espresso: {mode, until, last}, nightlight, screen, keyboard}.
-    property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null })
+    property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null, camera: [] })
     readonly property int unread: notifications.filter(n => n.unread).length
     readonly property bool connected: socket.connected
 

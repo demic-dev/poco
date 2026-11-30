@@ -13,7 +13,7 @@ PanelWindow {
 
     readonly property string mode: Pocod.config.strip?.mode ?? "hidden"
     property bool peeking: false
-    // "", a panel column ("notifications", "calendar"), "tray" or "menu".
+    // "", a panel column ("notifications", "calendar"), "tray", "menu" or "privacy".
     property string open: ""
     property real menuX: 0
 
@@ -85,7 +85,7 @@ PanelWindow {
         radius: bar.radius
 
         Region {
-            item: root.open === "tray" ? trayList : root.open === "menu" ? menu : null
+            item: root.open === "tray" ? trayList : root.open === "menu" ? menu : root.open === "privacy" ? privacyList : null
             radius: 20
         }
     }
@@ -221,6 +221,10 @@ PanelWindow {
             onColumn: name => root.toggleColumn(name)
             onTrayList: root.setOpen(root.open === "tray" ? "" : "tray")
             onTrayMenu: (item, x) => root.openMenu(item, x)
+            onPrivacy: x => {
+                root.menuX = x;
+                root.setOpen(root.open === "privacy" ? "" : "privacy");
+            }
         }
 
         Item {
@@ -365,6 +369,14 @@ PanelWindow {
         y: 12 + 40 + 8
         visible: root.open === "menu"
         onDone: root.setOpen("")
+    }
+
+    PrivacyList {
+        id: privacyList
+
+        x: Math.max(12, Math.min(root.menuX - width, parent.width - 12 - width))
+        y: 12 + 40 + 8
+        visible: root.open === "privacy"
     }
 
     Item {

@@ -34,6 +34,8 @@ pub struct Controls {
     keyboard: Option<u32>,
     /// Headsets already warned about, until they charge above the floor again.
     headsets_warned: HashSet<String>,
+    /// The programs holding a camera open.
+    camera: Vec<String>,
 }
 
 pub fn event(st: &State) -> Value {
@@ -44,6 +46,7 @@ pub fn event(st: &State) -> Value {
         "nightlight": c.nightlight.is_some(),
         "screen": c.screen,
         "keyboard": c.keyboard,
+        "camera": c.camera,
     })
 }
 
@@ -305,7 +308,8 @@ pub async fn action(key: &str, st: &mut State, events: &Events) {
     }
 }
 
-/// Every 2 s: notices backlight changes made elsewhere, and keeps Espresso to its limits.
+/// Every 2 s: notices backlight changes made elsewhere and apps opening a camera, and keeps
+/// Espresso to its limits.
 pub async fn watch(state: Shared, events: Events) {
     let mut tick = tokio::time::interval(Duration::from_secs(2));
     loop {
@@ -334,6 +338,11 @@ pub async fn watch(state: Shared, events: Events) {
             );
         }
         st.controls.plugged = Some(plugged);
+        let camera = system::camera_users();
+        if camera != st.controls.camera {
+            st.controls.camera = camera;
+            let _ = events.send(event(&st).to_string());
+        }
         if st.controls.espresso == 0 {
             continue;
         }

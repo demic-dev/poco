@@ -16,6 +16,9 @@ ShellRoot {
     Strip {
         id: strip
     }
+    PrivacyDot {
+        hidden: strip.shown
+    }
     Palette {}
     Player {}
     SessionMenu {}

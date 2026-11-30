@@ -22,6 +22,7 @@ Item {
     signal column(string name)
     signal trayList
     signal trayMenu(var item, real x)
+    signal privacy(real x)
 
     // Tray items in the strip: strip.tray.shown, or the first four.
     readonly property var trayItems: SystemTray.items.values
@@ -242,6 +243,43 @@ Item {
             Hit {
                 anchors.fill: parent
                 onClicked: Pocod.call("espresso.set", { mode: 0 })
+            }
+        }
+
+        // While an app captures the screen, a camera or the microphone: their icons in their colours.
+        // Clicking lists which app uses what.
+        Rectangle {
+            id: privacyChip
+
+            visible: Privacy.uses.length > 0
+            implicitWidth: privacyRow.implicitWidth + 16
+            implicitHeight: 26
+            radius: 13
+            color: Theme.tok.bgField
+
+            Row {
+                id: privacyRow
+
+                anchors.centerIn: parent
+                spacing: 6
+
+                Repeater {
+                    model: Privacy.order.filter(kind => Privacy[kind])
+
+                    Icon {
+                        required property string modelData
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: Privacy.icon(modelData)
+                        size: 14
+                        filled: true
+                        color: Privacy.tint(modelData)
+                    }
+                }
+            }
+            Hit {
+                anchors.fill: parent
+                onClicked: root.privacy(privacyChip.mapToItem(null, privacyChip.width, 0).x)
             }
         }
 

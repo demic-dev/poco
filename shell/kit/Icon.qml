@@ -13,6 +13,9 @@ Item {
     // The filled parts only: the battery's charge.
     property color fillColor: color
     property int level: 100
+    // Solid instead of outlined: fills each closed shape, and each made of straight lines only
+    // (a camera's lens). An open arc stays a line: filled, the mic's stand would be a half-disc.
+    property bool filled: false
 
     implicitWidth: size
     implicitHeight: size
@@ -31,7 +34,7 @@ Item {
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {
-                fillColor: modelData.fill ? root.fillColor : "transparent"
+                fillColor: modelData.fill ? root.fillColor : root.filled && (/z$/i.test(modelData.d) || !/a/i.test(modelData.d)) ? root.color : "transparent"
                 strokeColor: modelData.stroke ? root.color : "transparent"
                 strokeWidth: modelData.stroke ? modelData.width : -1
                 capStyle: ShapePath.RoundCap

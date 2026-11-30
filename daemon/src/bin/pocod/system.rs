@@ -379,6 +379,62 @@ pub fn power() -> (Option<u32>, bool) {
     (charge, plugged || charge.is_none())
 }
 
+/// The programs holding a camera open, by name. Browsers mostly open it over V4L2, never
+/// through PipeWire; for the apps that do use PipeWire it is pipewire holding it, and the
+/// shell names those from PipeWire's links. A camera is a /dev/video* device that udev marks
+/// `:capture:`, which leaves out decoders such as Apple's avd.
+pub fn camera_users() -> Vec<String> {
+    let cameras: Vec<PathBuf> = std::fs::read_dir("/sys/class/video4linux")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let dev = std::fs::read_to_string(e.path().join("dev")).unwrap_or_default();
+            std::fs::read_to_string(format!("/run/udev/data/c{}", dev.trim()))
+                .is_ok_and(|data| data.contains("ID_V4L_CAPABILITIES=:capture:"))
+        })
+        .map(|e| Path::new("/dev").join(e.file_name()))
+        .collect();
+    let mut names = Vec::new();
+    if cameras.is_empty() {
+        return names;
+    }
+    for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Ok(fds) = std::fs::read_dir(process.path().join("fd")) else {
+            continue;
+        };
+        let holds = fds
+            .flatten()
+            .any(|fd| std::fs::read_link(fd.path()).is_ok_and(|to| cameras.contains(&to)));
+        if !holds {
+            continue;
+        }
+        let cmdline = std::fs::read(process.path().join("cmdline")).unwrap_or_default();
+        let name = program_name(&cmdline);
+        if !name.is_empty()
+            && !["pipewire", "wireplumber"].contains(&name.as_str())
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
+    names.sort();
+    names
+}
+
+/// A program's name from its /proc cmdline: its first argument's file name, unwrapped.
+fn program_name(cmdline: &[u8]) -> String {
+    let argv0 = String::from_utf8_lossy(cmdline.split(|&b| b == 0).next().unwrap_or_default());
+    // Nix wraps programs as .<name>-wrapped.
+    argv0
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .trim_start_matches('.')
+        .trim_end_matches("-wrapped")
+        .to_string()
+}
+
 /// The hottest thermal zone, in °C.
 pub fn hottest() -> Option<u32> {
     std::fs::read_dir("/sys/class/thermal")
@@ -393,6 +449,16 @@ pub fn hottest() -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_is_named_by_its_first_argument_without_the_nix_wrapper() {
+        assert_eq!(
+            program_name(b"/nix/store/abc-firefox/bin/.firefox-wrapped\0--new-window\0"),
+            "firefox"
+        );
+        assert_eq!(program_name(b"chromium\0--type=utility\0"), "chromium");
+        assert_eq!(program_name(b""), "");
+    }
 
     #[test]
     fn backlight_level_is_a_rounded_percentage_of_the_maximum() {
