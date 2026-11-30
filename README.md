@@ -130,7 +130,8 @@ These have their frontends; their pocod backends aren't built, and say so where 
   - A screenshot delay counts down on screen first; Esc cancels.
   - pocod refuses the capture, and the bar comes back saying why.
   - The recording chip (top right, with pause and stop keys) and the "done" toast (thumbnail, where it was saved, edit or play, folder, delete or copy path) draw from pocod's `capture` and `captured` events, which the backend will send. Their shapes are at the top of `shell/Recording.qml`.
-- Settings › Phone: pairing steps and what KDE Connect and Tether can do. "Pair a phone" and "Ring my phone" are in the palette.
+- Pairing a phone (`poco ui surface=pair`, "Pair a phone" in the palette or Settings › Phone): phones found nearby, the same code on both, then what to share (clipboard starts off). Keys: ↑↓ and ↵, Esc rejects or closes, Space switches. The first step says the backend isn't built. The ops and events it expects are at the top of `shell/Pair.qml`.
+- Settings › Phone: what KDE Connect and Tether can do. "Ring my phone" is in the palette.
 - Settings › Network & Bluetooth › a device: battery from BlueZ, connect, and Forget (`bt.forget`, which removes the pairing). Headsets also list listening mode, ear detection, conversational awareness, the call microphone and sound quality, which need the headphones backend (LibrePods). The control center's output list shows a connected headset's battery.
 - A headset connecting shows a peek under the strip for 4 s, with its name and its battery, and a headphones icon joins the strip's status while one is connected. Without LibrePods the peek has one battery and no listening modes.
 - pocod checks connected headsets' batteries every minute and posts one notification when one reaches 10%; it warns again only after the headset has charged above that. BlueZ reports headset batteries only with `General.Experimental = true` in its settings (`hardware.bluetooth.settings` on NixOS).

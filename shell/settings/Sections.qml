@@ -247,7 +247,7 @@ QtObject {
         { group: "HARDWARE", icon: "phone", title: "Phone", sub: "Your phone on the desktop", feature: "phone", cap: "One card per phone, the same layout whatever pairs it. What the daemon can't do is listed, not hidden.", cols: [[
                 note("phone", "Open KDE Connect on Android or Tether on iPhone, on the same Wi-Fi.", ""),
                 grp("", [
-                    off({ t: "btn", l: "Pair a phone", btn: "Pair…", sub: "Found nearby over Wi-Fi or Bluetooth; no account or cloud" })
+                    { t: "btn", l: "Pair a phone", btn: "Pair…", sub: "Found nearby over Wi-Fi or Bluetooth; no account or cloud", act: () => Pocod.call("ui", { surface: "pair" }) }
                 ])
             ], [
                 grp("Android, with KDE Connect", [

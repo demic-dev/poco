@@ -26,6 +26,7 @@ ShellRoot {
         top: strip.shown ? 12 + strip.barHeight + 12 : 12
     }
     Capture {}
+    Pair {}
     Recording {
         top: strip.shown ? 12 + strip.barHeight - 2 : 0
     }
