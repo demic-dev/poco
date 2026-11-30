@@ -146,6 +146,7 @@ async fn run() -> Result<(), String> {
         Err(e) => eprintln!("pocod: the control center can't change anything: system bus: {e}"),
     }
     tokio::spawn(controls::watch(state.clone(), events.clone()));
+    tokio::spawn(controls::watch_headsets(state.clone(), events.clone()));
     let locked = state.lock().await.locked.clone();
     tokio::spawn(session::watch(state.clone(), events.clone(), locked));
 

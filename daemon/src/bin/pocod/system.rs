@@ -219,6 +219,45 @@ pub async fn bt_forget(bus: &Connection, device: &str) -> Result<(), String> {
         .map_err(err)
 }
 
+/// Connected audio devices with a battery BlueZ knows: path, name and percent. BlueZ only
+/// reports headset batteries with `General.Experimental = true` in its settings.
+pub async fn headset_batteries(bus: &Connection) -> Result<Vec<(String, String, u8)>, String> {
+    let objects: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> =
+        proxy(bus, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager")
+            .await?
+            .call("GetManagedObjects", &())
+            .await
+            .map_err(err)?;
+    let mut found = Vec::new();
+    for (path, ifaces) in objects {
+        let (Some(device), Some(battery)) = (
+            ifaces.get("org.bluez.Device1"),
+            ifaces.get("org.bluez.Battery1"),
+        ) else {
+            continue;
+        };
+        let text = |k: &str| {
+            device
+                .get(k)
+                .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
+                .unwrap_or_default()
+        };
+        let connected = device
+            .get("Connected")
+            .and_then(|v| bool::try_from(v).ok())
+            .unwrap_or(false);
+        let percent = battery.get("Percentage").and_then(|v| u8::try_from(v).ok());
+        if let (true, true, Some(percent)) = (connected, text("Icon").starts_with("audio"), percent)
+        {
+            let name = Some(text("Alias"))
+                .filter(|a| !a.is_empty())
+                .unwrap_or_else(|| text("Name"));
+            found.push((path.to_string(), name, percent));
+        }
+    }
+    Ok(found)
+}
+
 pub async fn power_profile(bus: &Connection, profile: &str) -> Result<(), String> {
     let ppd = proxy(
         bus,

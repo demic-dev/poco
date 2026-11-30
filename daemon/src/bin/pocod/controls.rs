@@ -3,6 +3,7 @@
 use crate::{Events, Shared, State, now, post, sound, system};
 use pocod::notifications::Notification;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::time::Duration;
 use tokio::process::{Child, Command};
 use zbus::zvariant::OwnedFd;
@@ -13,6 +14,8 @@ static AUDIO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Battery floor and heat limit for Espresso, from the board.
 const LOW_BATTERY_PERCENT: u32 = 15;
 const HOT_CELSIUS: u32 = 85;
+/// A headset warns once at this charge (board HHeadphones).
+const HEADSET_LOW_PERCENT: u8 = 10;
 
 #[derive(Default)]
 pub struct Controls {
@@ -29,6 +32,8 @@ pub struct Controls {
     plugged: Option<bool>,
     screen: Option<u32>,
     keyboard: Option<u32>,
+    /// Headsets already warned about, until they charge above the floor again.
+    headsets_warned: HashSet<String>,
 }
 
 pub fn event(st: &State) -> Value {
@@ -307,6 +312,48 @@ pub async fn watch(state: Shared, events: Events) {
     }
 }
 
+/// The headsets to warn about now: each one once as it reaches the floor, again only after
+/// it has charged above it.
+fn newly_low(headsets: &[(String, String, u8)], warned: &mut HashSet<String>) -> Vec<(String, u8)> {
+    warned.retain(|path| {
+        !headsets
+            .iter()
+            .any(|(p, _, percent)| p == path && *percent > HEADSET_LOW_PERCENT)
+    });
+    headsets
+        .iter()
+        .filter(|(path, _, percent)| *percent <= HEADSET_LOW_PERCENT && warned.insert(path.clone()))
+        .map(|(_, name, percent)| (name.clone(), *percent))
+        .collect()
+}
+
+/// Every minute: one notification when a headset's battery reaches 10%.
+pub async fn watch_headsets(state: Shared, events: Events) {
+    let mut tick = tokio::time::interval(Duration::from_secs(60));
+    loop {
+        tick.tick().await;
+        let Some(bus) = state.lock().await.system.clone() else {
+            return;
+        };
+        let Ok(headsets) = system::headset_batteries(&bus).await else {
+            continue;
+        };
+        let mut st = state.lock().await;
+        for (name, percent) in newly_low(&headsets, &mut st.controls.headsets_warned) {
+            let n = Notification {
+                app: "poco".into(),
+                icon: "battery".into(),
+                summary: format!("{name} at {percent}%"),
+                urgency: 1,
+                time: now(),
+                unread: true,
+                ..Default::default()
+            };
+            post(&mut st, &events, n);
+        }
+    }
+}
+
 /// One notification asks when the charger comes out on Double espresso.
 fn announce_unplugged(st: &mut State, events: &Events, charge: Option<u32>) {
     let n = Notification {
@@ -327,4 +374,25 @@ fn announce_unplugged(st: &mut State, events: &Events, charge: Option<u32>) {
         ..Default::default()
     };
     post(st, events, n);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_low_headset_warns_once_until_it_charges() {
+        let mut warned = HashSet::new();
+        let at = |p: u8| vec![("/bt/a".to_string(), "Buds".to_string(), p)];
+        assert!(newly_low(&at(40), &mut warned).is_empty());
+        assert_eq!(
+            newly_low(&at(10), &mut warned),
+            vec![("Buds".to_string(), 10)]
+        );
+        assert!(newly_low(&at(8), &mut warned).is_empty());
+        assert!(newly_low(&[], &mut warned).is_empty());
+        assert!(newly_low(&at(7), &mut warned).is_empty());
+        assert!(newly_low(&at(60), &mut warned).is_empty());
+        assert_eq!(newly_low(&at(9), &mut warned).len(), 1);
+    }
 }

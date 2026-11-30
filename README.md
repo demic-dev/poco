@@ -128,6 +128,8 @@ These have their frontends; their pocod backends aren't built, and say so where 
 - The capture bar (`poco ui surface=capture`, `kind=video`; "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. Print stays on your own screenshot tool until capturing works.
 - Settings › Phone: pairing steps and what KDE Connect and Tether can do. "Pair a phone" and "Ring my phone" are in the palette.
 - Settings › Network & Bluetooth › a device: battery from BlueZ, connect, and Forget (`bt.forget`, which removes the pairing). Headsets also list listening mode, ear detection, conversational awareness, the call microphone and sound quality, which need the headphones backend (LibrePods). The control center's output list shows a connected headset's battery.
+- A headset connecting shows a peek under the strip for 4 s, with its name and its battery, and a headphones icon joins the strip's status while one is connected. Without LibrePods the peek has one battery and no listening modes.
+- pocod checks connected headsets' batteries every minute and posts one notification when one reaches 10%; it warns again only after the headset has charged above that. BlueZ reports headset batteries only with `General.Experimental = true` in its settings (`hardware.bluetooth.settings` on NixOS).
 
 ## Themes for other apps
 

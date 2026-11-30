@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Bluetooth
 import Quickshell.Networking
 import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
@@ -249,6 +250,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 12
 
+                // A connected headset (HHeadphones): its peek folds into this icon.
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: (Bluetooth.devices.values ?? []).some(d => d.connected && (d.icon ?? "").startsWith("audio"))
+                    icon: "headphones"
+                    size: 16
+                    color: Theme.tok.fg
+                }
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "wifi"
