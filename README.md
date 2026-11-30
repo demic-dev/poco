@@ -73,7 +73,7 @@ poco ui surface=toast do=dismiss                  # forwarded to the shell
 
 Hidden by default. Touch the top edge, or run `poco ui surface=peek` (mod+b), to peek; it goes when the pointer leaves, or 4 s after the key. With `mode = "always"` it stays and windows make room for it.
 
-From left to right: workspaces (wide is the current one, urgent ones in the urgent colour), the focused window, the clock, the tray, Wi-Fi, volume and battery, and the unread count. Clicking the clock or the count expands the strip into a panel on the calendar or the notifications; so does `poco ui surface=panel column=notifications` (mod+n). The panel takes the keyboard: ←→ and Tab switch column, ↑↓ move, → opens an app's group, ↵ runs the default action, ⌫ dismisses, shift+⌫ clears all, Esc closes. Opening the notifications marks them read.
+From left to right: workspaces (wide is the current one, urgent ones in the urgent colour), the focused window, the clock, the tray, Wi-Fi, volume and battery, and the unread count. Clicking the clock or the count expands the strip into a panel on the calendar or the notifications; so does `poco ui surface=panel column=notifications` (mod+n). The panel takes the keyboard: ←→ and Tab switch column, ↑↓ move, → opens an app's group, ↵ runs the default action, ⌫ dismisses, shift+⌫ clears all, Esc or a click outside the panel closes it. Opening the notifications marks them read.
 
 Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. "+N" lists every item; `h` there moves the selected one in or out of the strip and writes `strip.tray.shown`.
 

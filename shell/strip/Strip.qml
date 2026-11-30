@@ -182,6 +182,13 @@ PanelWindow {
             }
         }
 
+        // A click on the open panel's empty space stays here instead of reaching the veil,
+        // which closes it.
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.panelOpen
+        }
+
         HoverHandler {
             id: barHover
 
