@@ -63,6 +63,7 @@ pub fn set(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> 
     let Some((path, name)) = key.rsplit_once('.') else {
         return Err(vec![format!("{key}: expected section.key")]);
     };
+    let empty = doc.as_table().is_empty();
     let mut table = doc.as_table_mut();
     for part in path.split('.') {
         table = table
@@ -80,6 +81,16 @@ pub fn set(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> 
         *new.decor_mut() = old.decor().clone();
     }
     table.insert(name, Item::Value(new));
+    // In a file of only comments toml_edit keeps them as the document's trailing text, which it
+    // writes after the tables: move them in front of the first table instead.
+    if empty {
+        let comments = doc.trailing().as_str().unwrap_or_default().to_string();
+        doc.set_trailing("");
+        let first = path.split('.').next().unwrap_or(path);
+        if let Some(t) = doc.get_mut(first).and_then(Item::as_table_mut) {
+            t.decor_mut().set_prefix(comments);
+        }
+    }
     let text = doc.to_string();
     load(&text)?;
     Ok(text)
@@ -320,6 +331,12 @@ mod tests {
             after,
             "# mine\n[appearance]\ntheme = \"dark\" # 07:00 / 19:30\nskin = \"calm\"\n"
         );
+    }
+
+    #[test]
+    fn set_keeps_a_comment_only_file_s_comments_on_top() {
+        let after = set("# mine\n# two\n", "appearance.theme", &json!("dark")).unwrap();
+        assert_eq!(after, "# mine\n# two\n[appearance]\ntheme = \"dark\"\n");
     }
 
     #[test]
