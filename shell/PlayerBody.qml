@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Services.Mpris
+import Quickshell.Widgets
 import qs.kit
 
 // The player itself (board HMedia): art and track, seek, transport with keys, the app's
@@ -54,19 +55,24 @@ Column {
             width: parent.width - 32
             spacing: 16
 
-            Rectangle {
+            // A Rectangle's clip is square: this one cuts the art to its rounded corners.
+            ClippingRectangle {
                 width: 96
                 height: 96
-                radius: 16
-                clip: true
-                gradient: Gradient {
-                    GradientStop {
-                        position: 0
-                        color: Qt.alpha(Theme.tok.accent, root.glass ? .95 : .6)
-                    }
-                    GradientStop {
-                        position: 1
-                        color: Qt.alpha(Theme.tok.accent, root.glass ? .45 : .2)
+                radius: 8
+                color: "transparent"
+
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: Qt.alpha(Theme.tok.accent, root.glass ? .95 : .6)
+                        }
+                        GradientStop {
+                            position: 1
+                            color: Qt.alpha(Theme.tok.accent, root.glass ? .45 : .2)
+                        }
                     }
                 }
 

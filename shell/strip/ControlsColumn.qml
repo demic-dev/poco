@@ -4,6 +4,7 @@ import Quickshell.Bluetooth
 import Quickshell.Networking
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
+import Quickshell.Widgets
 import qs
 import qs.kit
 
@@ -309,16 +310,16 @@ Item {
                 onClicked: root.open("media")
             }
 
-            Rectangle {
+            // A Rectangle's clip is square: this one cuts the art to its rounded corners.
+            ClippingRectangle {
                 id: art
 
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
                 width: 40
                 height: 40
-                radius: 11
+                radius: 4
                 color: Theme.tok.bgField
-                clip: true
 
                 Icon {
                     anchors.centerIn: parent
