@@ -10,6 +10,8 @@ Item {
     property string icon: "alert"
     property real size: 24
     property color color: "white"
+    // The filled parts only: the battery's charge.
+    property color fillColor: color
     property int level: 100
 
     implicitWidth: size
@@ -29,7 +31,7 @@ Item {
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {
-                fillColor: modelData.fill ? root.color : "transparent"
+                fillColor: modelData.fill ? root.fillColor : "transparent"
                 strokeColor: modelData.stroke ? root.color : "transparent"
                 strokeWidth: modelData.stroke ? modelData.width : -1
                 capStyle: ShapePath.RoundCap

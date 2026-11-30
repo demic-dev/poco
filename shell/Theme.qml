@@ -83,7 +83,7 @@ Singleton {
                 shadow: { y: 12, blur: 40, color: rgba(0, 0, 0, .28) },
                 bg: rgba(38, 40, 45, .84), bgField: rgba(255, 255, 255, .045), line: rgba(255, 255, 255, .065),
                 fg: "#E9EAEC", fgMuted: "#A9ADB4", fgFaint: "#8E929A", accent: "#AEB9CF",
-                selectBg: rgba(255, 255, 255, .07), urgent: "#F0A59B", ok: "#A8CBB0",
+                selectBg: rgba(255, 255, 255, .07), urgent: "#F0A59B", ok: "#A8CBB0", warn: "#E3CB8A",
                 desk: { base: "#1B1D21", blooms: [
                     { x: .20, y: .22, rx: 520, ry: 380, color: rgba(110, 120, 140, .30) },
                     { x: .82, y: .78, rx: 520, ry: 420, color: rgba(100, 115, 112, .26) }] }
@@ -93,7 +93,7 @@ Singleton {
                 shadow: { y: 10, blur: 36, color: rgba(30, 34, 44, .10) },
                 bg: rgba(250, 250, 251, .84), bgField: rgba(20, 22, 28, .04), line: rgba(20, 22, 28, .07),
                 fg: "#1F2125", fgMuted: "#50545C", fgFaint: "#62666E", accent: "#5A6680",
-                selectBg: rgba(20, 22, 28, .05), urgent: "#B0463C", ok: "#3F7A55",
+                selectBg: rgba(20, 22, 28, .05), urgent: "#B0463C", ok: "#3F7A55", warn: "#8C6A12",
                 desk: { base: "#E3E4E7", blooms: [
                     { x: .20, y: .22, rx: 520, ry: 380, color: rgba(170, 178, 192, .45) },
                     { x: .82, y: .78, rx: 520, ry: 420, color: rgba(180, 186, 182, .40) }] }
@@ -103,7 +103,7 @@ Singleton {
                 shadow: { y: 20, blur: 50, color: rgba(0, 0, 0, .45) },
                 bg: rgba(30, 33, 43, .76), bgField: rgba(255, 255, 255, .06), line: rgba(255, 255, 255, .10),
                 fg: "#F2F3F7", fgMuted: "#B4B8C4", fgFaint: "#9095A3", accent: "#9DB4FF",
-                selectAlpha: .22, urgent: "#FF9C8F", ok: "#8FD6A0",
+                selectAlpha: .22, urgent: "#FF9C8F", ok: "#8FD6A0", warn: "#FFD666",
                 desk: { base: "#141720", blooms: [
                     { x: .18, y: .28, rx: 520, ry: 380, color: rgba(84, 110, 168, .55) },
                     { x: .82, y: .72, rx: 520, ry: 420, color: rgba(60, 132, 136, .42) }] }
@@ -113,7 +113,7 @@ Singleton {
                 shadow: { y: 20, blur: 50, color: rgba(30, 40, 80, .18) },
                 bg: rgba(255, 255, 255, .76), bgField: rgba(20, 24, 40, .05), line: rgba(20, 24, 40, .10),
                 fg: "#14161C", fgMuted: "#4A4F5C", fgFaint: "#5F6472", accent: "#3655D4",
-                selectAlpha: .14, urgent: "#C0352B", ok: "#2E7D4F",
+                selectAlpha: .14, urgent: "#C0352B", ok: "#2E7D4F", warn: "#A57A00",
                 desk: { base: "#DCE1EA", blooms: [
                     { x: .18, y: .28, rx: 520, ry: 380, color: rgba(150, 175, 230, .65) },
                     { x: .82, y: .72, rx: 520, ry: 420, color: rgba(240, 190, 160, .55) }] }

@@ -406,11 +406,9 @@ Scope {
                         size: 16
                         color: root.clockSub
                     }
-                    Icon {
+                    Battery {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: UPower.displayDevice.isLaptopBattery
-                        icon: "battery"
-                        level: Math.round(UPower.displayDevice.percentage * 100)
                         size: 19
                         color: root.clockSub
                     }

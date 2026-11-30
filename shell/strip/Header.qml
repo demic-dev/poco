@@ -281,11 +281,9 @@ Item {
                     visible: root.battery.isLaptopBattery
                     spacing: 4
 
-                    Icon {
+                    Battery {
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "battery"
                         size: 18
-                        level: Math.round(root.battery.percentage * 100)
                         color: Theme.tok.fg
                     }
                     // Kept when the strip expands, so the row doesn't shift under the pointer.
