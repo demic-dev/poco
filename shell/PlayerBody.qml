@@ -144,6 +144,7 @@ Column {
                     color: "#FFFFFF"
                 }
                 MouseArea {
+                    cursorShape: Qt.PointingHandCursor
                     anchors.fill: parent
                     enabled: root.p?.canSeek ?? false
                     onClicked: mouse => root.p.position = mouse.x / width * root.p.length
@@ -288,7 +289,7 @@ Column {
                 size: button.main ? 22 : 17
                 color: button.main ? Theme.tok.onAccent : button.on ? Theme.tok.accent : Theme.tok.fg
             }
-            MouseArea {
+            Hit {
                 anchors.fill: parent
                 enabled: button.enabled
                 onClicked: button.clicked()

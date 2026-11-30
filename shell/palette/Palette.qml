@@ -562,6 +562,7 @@ PanelWindow {
                         }
 
                         MouseArea {
+                            cursorShape: Qt.PointingHandCursor
                             id: hoverArea
 
                             anchors.fill: parent

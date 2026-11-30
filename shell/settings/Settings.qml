@@ -299,6 +299,11 @@ Scope {
                                     height: parent.height
                                     color: parent.parent.count > 0 ? Theme.tok.selectBg : "transparent"
 
+                                    Hit {
+                                        anchors.fill: parent
+                                        enabled: gitRow.parent.count > 0
+                                        onClicked: root.reviewing = true
+                                    }
                                     Row {
                                         id: commitRow
 
@@ -338,10 +343,6 @@ Scope {
                                             }
                                         }
                                     }
-                                    TapHandler {
-                                        enabled: gitRow.parent.count > 0
-                                        onTapped: root.reviewing = true
-                                    }
                                 }
                                 Rectangle {
                                     width: 1
@@ -352,6 +353,11 @@ Scope {
                                     width: pushRow.implicitWidth + 17
                                     height: parent.height
 
+                                    Hit {
+                                        anchors.fill: parent
+                                        enabled: gitRow.parent.ahead > 0
+                                        onClicked: root.push()
+                                    }
                                     Row {
                                         id: pushRow
 
@@ -390,10 +396,6 @@ Scope {
                                                 running: root.pushing
                                             }
                                         }
-                                    }
-                                    TapHandler {
-                                        enabled: gitRow.parent.ahead > 0
-                                        onTapped: root.push()
                                     }
                                 }
                             }
@@ -609,6 +611,10 @@ Scope {
                                 radius: 9
                                 color: Theme.tok.accent
 
+                                Hit {
+                                    anchors.fill: parent
+                                    onClicked: root.commit(root.draft)
+                                }
                                 Row {
                                     anchors.centerIn: parent
                                     spacing: 8
@@ -626,9 +632,6 @@ Scope {
                                         anchors.verticalCenter: parent.verticalCenter
                                         keys: "↵"
                                     }
-                                }
-                                TapHandler {
-                                    onTapped: root.commit(root.draft)
                                 }
                             }
                         }
@@ -775,6 +778,14 @@ Scope {
                                 border.width: entry.on ? 1 : 0
                                 border.color: Theme.tok.selRing
 
+                                Hit {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        root.device = null;
+                                        root.current = entry.modelData.i;
+                                        root.search = "";
+                                    }
+                                }
                                 Icon {
                                     x: 10
                                     anchors.verticalCenter: parent.verticalCenter
@@ -792,13 +803,6 @@ Scope {
                                 }
                                 HoverHandler {
                                     id: hover
-                                }
-                                TapHandler {
-                                    onTapped: {
-                                        root.device = null;
-                                        root.current = entry.modelData.i;
-                                        root.search = "";
-                                    }
                                 }
                             }
                         }
@@ -940,6 +944,14 @@ Scope {
                                     border.width: on ? 1 : 0
                                     border.color: Theme.tok.selRing
 
+                                    Hit {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            root.pendingFocus = hitRow.modelData.row;
+                                            root.current = hitRow.modelData.section;
+                                            root.search = "";
+                                        }
+                                    }
                                     Rectangle {
                                         x: 10
                                         anchors.verticalCenter: parent.verticalCenter
@@ -986,13 +998,6 @@ Scope {
                                         text: root.shown(hitRow.modelData.row)
                                         font.pixelSize: 12
                                         color: Theme.tok.fgMuted
-                                    }
-                                    TapHandler {
-                                        onTapped: {
-                                            root.pendingFocus = hitRow.modelData.row;
-                                            root.current = hitRow.modelData.section;
-                                            root.search = "";
-                                        }
                                     }
                                 }
                             }
@@ -1183,6 +1188,10 @@ Scope {
                             border.width: on ? 1.5 : 1
                             border.color: on ? Theme.tok.accent : Theme.tok.line
 
+                            Hit {
+                                anchors.fill: parent
+                                onClicked: root.set("appearance.skin", skinCard.modelData[0])
+                            }
                             ClippingRectangle {
                                 x: 8
                                 y: 8
@@ -1247,9 +1256,6 @@ Scope {
                                     font.pixelSize: 13
                                     font.weight: skinCard.on ? Font.Bold : Font.Medium
                                 }
-                            }
-                            TapHandler {
-                                onTapped: root.set("appearance.skin", skinCard.modelData[0])
                             }
                         }
                     }
@@ -1801,6 +1807,10 @@ Scope {
         radius: small ? 8 : 10
         color: flat ? "transparent" : Theme.tok.bgField
 
+        Hit {
+            anchors.fill: parent
+            onClicked: button.clicked()
+        }
         Row {
             id: buttonRow
 
@@ -1821,9 +1831,6 @@ Scope {
                 color: button.flat ? Theme.tok.fgMuted : Theme.tok.fg
             }
         }
-        TapHandler {
-            onTapped: button.clicked()
-        }
     }
 
     component RoundButton: Rectangle {
@@ -1838,14 +1845,15 @@ Scope {
         radius: 14
         color: Theme.tok.bgField
 
+        Hit {
+            anchors.fill: parent
+            onClicked: round.clicked()
+        }
         Icon {
             anchors.centerIn: parent
             icon: round.icon
             size: round.size
             color: Theme.tok.fgMuted
-        }
-        TapHandler {
-            onTapped: round.clicked()
         }
     }
 
@@ -1884,6 +1892,11 @@ Scope {
                     radius: 7
                     color: on ? root.segSel : "transparent"
 
+                    Hit {
+                        anchors.fill: parent
+                        enabled: !seg.dim
+                        onClicked: seg.picked(option.modelData[1])
+                    }
                     Label {
                         id: optionLabel
 
@@ -1892,10 +1905,6 @@ Scope {
                         font.pixelSize: 12
                         font.weight: option.on ? Font.Bold : Font.Medium
                         color: option.on ? Theme.tok.fg : Theme.tok.fgMuted
-                    }
-                    TapHandler {
-                        enabled: !seg.dim
-                        onTapped: seg.picked(option.modelData[1])
                     }
                 }
             }
@@ -1985,6 +1994,15 @@ Scope {
             e.accepted = true;
         }
 
+        Hit {
+            anchors.fill: parent
+            enabled: r.acts
+            onClicked: {
+                r.forceActiveFocus();
+                if (r.row.t === "device" || r.row.t === "value")
+                    r.activate();
+            }
+        }
         Rectangle {
             visible: !r.last && !r.activeFocus
             x: 12
@@ -1992,15 +2010,6 @@ Scope {
             width: parent.width - 24
             height: 1
             color: Theme.tok.line
-        }
-
-        TapHandler {
-            enabled: r.acts
-            onTapped: {
-                r.forceActiveFocus();
-                if (r.row.t === "device" || r.row.t === "value")
-                    r.activate();
-            }
         }
 
         RowLayout {
@@ -2099,6 +2108,14 @@ Scope {
                 radius: 10
                 color: r.value ? Theme.tok.accent : Theme.tok.lineStrong
 
+                Hit {
+                    anchors.fill: parent
+                    enabled: !r.off
+                    onClicked: {
+                        r.forceActiveFocus();
+                        r.put(!r.value);
+                    }
+                }
                 Rectangle {
                     x: r.value ? 16 : 2
                     y: 2
@@ -2111,13 +2128,6 @@ Scope {
                         NumberAnimation {
                             duration: Theme.ms("quick")
                         }
-                    }
-                }
-                TapHandler {
-                    enabled: !r.off
-                    onTapped: {
-                        r.forceActiveFocus();
-                        r.put(!r.value);
                     }
                 }
             }
@@ -2331,6 +2341,11 @@ Scope {
                 radius: 8
                 color: r.row.danger ? Qt.alpha(Theme.tok.urgent, Theme.dark ? .14 : .10) : Theme.tok.bgField
 
+                Hit {
+                    anchors.fill: parent
+                    enabled: !r.off
+                    onClicked: r.activate()
+                }
                 Label {
                     id: actionLabel
 
@@ -2339,10 +2354,6 @@ Scope {
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                     color: r.row.danger ? Theme.tok.urgent : Theme.tok.fg
-                }
-                TapHandler {
-                    enabled: !r.off
-                    onTapped: r.activate()
                 }
             }
         }
@@ -2412,9 +2423,9 @@ Scope {
                     color: "transparent"
                     border.width: r.row.radio ? 5 : 1.5
                     border.color: r.row.radio ? Theme.tok.accent : Theme.tok.lineStrong
-
-                    TapHandler {
-                        onTapped: r.activate()
+                    Hit {
+                        anchors.fill: parent
+                        onClicked: r.activate()
                     }
                 }
             }
@@ -2441,6 +2452,13 @@ Scope {
                         border.width: 2
                         border.color: on ? Theme.tok.fg : "transparent"
 
+                        Hit {
+                            anchors.fill: parent
+                            onClicked: {
+                                r.forceActiveFocus();
+                                r.put(swatch.modelData);
+                            }
+                        }
                         Rectangle {
                             visible: swatch.on
                             anchors.centerIn: parent
@@ -2450,12 +2468,6 @@ Scope {
                             color: "transparent"
                             border.width: 2
                             border.color: Qt.alpha(swatch.modelData, .5)
-                        }
-                        TapHandler {
-                            onTapped: {
-                                r.forceActiveFocus();
-                                r.put(swatch.modelData);
-                            }
                         }
                     }
                 }
@@ -2468,6 +2480,15 @@ Scope {
                     border.width: 1.5
                     border.color: custom.activeFocus ? Theme.tok.accent : Theme.tok.lineStrong
 
+                    Hit {
+                        anchors.fill: parent
+                        enabled: !custom.visible
+                        onClicked: {
+                            custom.text = r.value;
+                            custom.visible = true;
+                            custom.forceActiveFocus();
+                        }
+                    }
                     Icon {
                         visible: !custom.visible
                         anchors.centerIn: parent
@@ -2500,14 +2521,6 @@ Scope {
                                 visible = false;
                         }
                         Keys.onEscapePressed: r.forceActiveFocus()
-                    }
-                    TapHandler {
-                        enabled: !custom.visible
-                        onTapped: {
-                            custom.text = r.value;
-                            custom.visible = true;
-                            custom.forceActiveFocus();
-                        }
                     }
                 }
             }

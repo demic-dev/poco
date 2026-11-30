@@ -95,7 +95,7 @@ Item {
                         }
                     }
 
-                    MouseArea {
+                    Hit {
                         anchors.fill: parent
                         anchors.margins: -4
                         onClicked: modelData.activate()
@@ -160,7 +160,8 @@ Item {
                             color: Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fg
                         }
 
-                        MouseArea {
+                        Hit {
+                            radius: 13
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: mouse => {
@@ -199,7 +200,8 @@ Item {
                         }
                     }
 
-                    MouseArea {
+                    Hit {
+                        radius: height / 2
                         anchors.fill: parent
                         onClicked: root.trayList()
                     }
@@ -235,7 +237,7 @@ Item {
                     font.weight: Font.DemiBold
                 }
             }
-            MouseArea {
+            Hit {
                 anchors.fill: parent
                 onClicked: Pocod.call("espresso.set", { mode: 0 })
             }
@@ -400,7 +402,7 @@ Item {
                 color: Theme.tok.fg
             }
         }
-        MouseArea {
+        Hit {
             anchors.fill: parent
             onClicked: Pocod.call("ui", { surface: "player" })
         }
@@ -429,7 +431,7 @@ Item {
             height: parent.height
         }
 
-        MouseArea {
+        Hit {
             anchors.fill: parent
             onClicked: segment.clicked()
         }

@@ -336,6 +336,13 @@ PanelWindow {
                             border.width: root.selected === index ? 1 : 0
                             border.color: Theme.tok.selRing
 
+                            Hit {
+                                anchors.fill: parent
+                                onClicked: {
+                                    root.selected = index;
+                                    root.flip(index);
+                                }
+                            }
                             Rectangle {
                                 visible: index < root.shareRows.length - 1
                                 anchors.bottom: parent.bottom
@@ -373,12 +380,6 @@ PanelWindow {
                                     color: "#FFFFFF"
                                 }
                             }
-                            TapHandler {
-                                onTapped: {
-                                    root.selected = index;
-                                    root.flip(index);
-                                }
-                            }
                         }
                     }
                 }
@@ -407,6 +408,10 @@ PanelWindow {
         radius: height / 2
         color: go ? root.goBg : fill
 
+        Hit {
+            anchors.fill: parent
+            onClicked: pill.clicked()
+        }
         Label {
             id: pillLabel
 
@@ -415,9 +420,6 @@ PanelWindow {
             font.pixelSize: pill.height > 40 ? 14 : 13
             font.weight: pill.go ? Font.Bold : Font.DemiBold
             color: pill.go ? root.goFg : Theme.tok.fg
-        }
-        TapHandler {
-            onTapped: pill.clicked()
         }
     }
 }

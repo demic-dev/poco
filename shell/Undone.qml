@@ -93,6 +93,10 @@ PanelWindow {
                 radius: 13
                 color: Theme.tok.bgField
 
+                Hit {
+                    anchors.fill: parent
+                    onClicked: Pocod.call("redo", {})
+                }
                 Row {
                     id: redoRow
 
@@ -109,9 +113,6 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         keys: "mod+shift+z"
                     }
-                }
-                TapHandler {
-                    onTapped: Pocod.call("redo", {})
                 }
             }
         }

@@ -292,7 +292,7 @@ PanelWindow {
                                 size: 15
                                 color: input.text === "" ? Theme.tok.fgFaint : root.glass ? Theme.tok.onAccent : (Theme.dark ? "#16171A" : "#F2F2F3")
                             }
-                            MouseArea {
+                            Hit {
                                 anchors.fill: parent
                                 onClicked: root.submit()
                             }
@@ -331,7 +331,7 @@ PanelWindow {
                             color: Theme.tok.fgMuted
                         }
                     }
-                    MouseArea {
+                    Hit {
                         width: 90
                         height: parent.height
                         onClicked: root.details = !root.details
@@ -352,7 +352,7 @@ PanelWindow {
                             font.pixelSize: 13
                             font.weight: Font.DemiBold
                         }
-                        MouseArea {
+                        Hit {
                             anchors.fill: parent
                             onClicked: root.cancel()
                         }

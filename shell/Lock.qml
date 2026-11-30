@@ -385,7 +385,7 @@ Scope {
                                 size: 12
                                 color: Theme.tok.fg
                             }
-                            MouseArea {
+                            Hit {
                                 anchors.fill: parent
                                 onClicked: Media.act("toggle")
                             }
@@ -524,7 +524,7 @@ Scope {
                                                 keys: modelData[1]
                                             }
                                         }
-                                        MouseArea {
+                                        Hit {
                                             anchors.fill: parent
                                             onClicked: Pocod.call(modelData[2], {})
                                         }
@@ -595,7 +595,7 @@ Scope {
                                             keys: "alt+p"
                                         }
                                     }
-                                    MouseArea {
+                                    Hit {
                                         anchors.fill: parent
                                         onClicked: root.showPassword = !root.showPassword
                                     }
@@ -613,7 +613,7 @@ Scope {
                                         size: 18
                                         color: Theme.tok.onAccent
                                     }
-                                    MouseArea {
+                                    Hit {
                                         anchors.fill: parent
                                         onClicked: root.submit()
                                     }

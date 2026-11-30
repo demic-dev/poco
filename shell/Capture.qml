@@ -236,6 +236,10 @@ PanelWindow {
                 radius: 16
                 color: root.video ? Theme.tok.urgent : Theme.tok.accent
 
+                Hit {
+                    anchors.fill: parent
+                    onClicked: root.capture()
+                }
                 Row {
                     id: cta
 
@@ -261,9 +265,6 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         keys: "↵"
                     }
-                }
-                TapHandler {
-                    onTapped: root.capture()
                 }
             }
         }
@@ -330,6 +331,10 @@ PanelWindow {
         border.width: root.glass ? (ring && on ? 1.5 : 0) : (option || ring ? 1 : 0)
         border.color: root.glass ? Qt.alpha(Theme.tok.accent, .7) : (ring && on ? Theme.tok.accent : Theme.tok.line)
 
+        Hit {
+            anchors.fill: parent
+            onClicked: cell.tapped()
+        }
         Row {
             id: cellRow
 
@@ -364,9 +369,5 @@ PanelWindow {
                 keys: cell.key
             }
         }
-        TapHandler {
-            onTapped: cell.tapped()
-        }
     }
-
 }

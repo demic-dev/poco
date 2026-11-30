@@ -288,7 +288,7 @@ Item {
             border.color: Theme.tok.selRing
 
             // Under the buttons: the rest of the card opens the player in place.
-            MouseArea {
+            Hit {
                 anchors.fill: parent
                 onClicked: root.open("media")
             }
@@ -366,7 +366,7 @@ Item {
                         size: 13
                         color: Theme.tok.fg
                     }
-                    MouseArea {
+                    Hit {
                         anchors.fill: parent
                         onClicked: root.player.togglePlaying()
                     }
@@ -667,7 +667,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     keys: String(index)
                 }
-                MouseArea {
+                Hit {
                     anchors.fill: parent
                     onClicked: espressoList.choose(index)
                 }
@@ -710,7 +710,7 @@ Item {
                         font.pixelSize: 12
                         font.weight: parent.on ? Font.Bold : Font.Medium
                     }
-                    MouseArea {
+                    Hit {
                         anchors.fill: parent
                         onClicked: espressoList.choose(espressoList.modes.length + index)
                     }
@@ -797,7 +797,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     on: parent.on
                 }
-                MouseArea {
+                Hit {
                     anchors.fill: parent
                     onClicked: espressoList.choose(espressoList.modes.length + espressoList.untils.length + index)
                 }
@@ -961,6 +961,7 @@ Item {
         }
 
         MouseArea {
+            cursorShape: Qt.PointingHandCursor
             anchors.fill: parent
             anchors.rightMargin: toggle.item.list ? 34 : 0
             enabled: !toggle.item.disabled
@@ -985,6 +986,7 @@ Item {
                 color: Theme.tok.fgFaint
             }
             MouseArea {
+                cursorShape: Qt.PointingHandCursor
                 anchors.fill: parent
                 enabled: !toggle.item.disabled
                 onClicked: toggle.opened()
@@ -1142,7 +1144,7 @@ Item {
                     color: Theme.tok.fgFaint
                 }
             }
-            MouseArea {
+            Hit {
                 anchors.fill: parent
                 onClicked: slider.chipClicked()
             }
@@ -1273,7 +1275,7 @@ Item {
                 color: Theme.tok.fgFaint
             }
         }
-        MouseArea {
+        Hit {
             anchors.fill: parent
             onClicked: listRow.clicked()
         }
@@ -1297,7 +1299,8 @@ Item {
             size: iconButton.size
             color: Theme.tok.fgMuted
         }
-        MouseArea {
+        Hit {
+            radius: 12
             anchors.fill: parent
             onClicked: iconButton.clicked()
         }

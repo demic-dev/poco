@@ -165,7 +165,7 @@ Surface {
                         color: Theme.tok.fgFaint
                     }
 
-                    MouseArea {
+                    Hit {
                         anchors.fill: parent
                         enabled: entry.modelData.enabled
                         onClicked: {

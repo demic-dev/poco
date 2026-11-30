@@ -164,7 +164,7 @@ PanelWindow {
                         font.pixelSize: 11
                         color: Theme.tok.fgFaint
                     }
-                    MouseArea {
+                    Hit {
                         anchors.fill: parent
                         onClicked: root.choose(index)
                     }

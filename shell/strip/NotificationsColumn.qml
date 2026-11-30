@@ -170,7 +170,7 @@ Item {
                                 color: parent.on ? Theme.tok.fg : Theme.tok.fgMuted
                             }
 
-                            MouseArea {
+                            Hit {
                                 anchors.fill: parent
                                 onClicked: {
                                     root.filter = modelData.key;
@@ -329,7 +329,7 @@ Item {
                     id: cardHover
                 }
                 // A group opens like →; a single notification runs its default action.
-                MouseArea {
+                Hit {
                     anchors.fill: parent
                     onClicked: {
                         root.selected = row.modelData.ci;
@@ -359,6 +359,7 @@ Item {
                         id: closeHover
                     }
                     MouseArea {
+                        cursorShape: Qt.PointingHandCursor
                         anchors.fill: parent
                         onClicked: root.dismiss(row.modelData.ci)
                     }
@@ -390,6 +391,7 @@ Item {
                 spacing: 6
 
                 TapHandler {
+                    cursorShape: Qt.PointingHandCursor
                     enabled: modelData[0].endsWith("⌫")
                     onTapped: modelData[0] === "⌫" ? root.dismiss() : Pocod.call("notif.clear", {})
                 }

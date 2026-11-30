@@ -173,7 +173,7 @@ Surface {
                 color: Theme.tok.fgFaint
             }
 
-            MouseArea {
+            Hit {
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onClicked: mouse => {

@@ -293,6 +293,7 @@ PanelWindow {
             color: Theme.tok.fgMuted
         }
         TapHandler {
+            cursorShape: Qt.PointingHandCursor
             onTapped: hint.clicked()
         }
     }

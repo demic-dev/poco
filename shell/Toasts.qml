@@ -227,7 +227,7 @@ Scope {
                         border.width: 1
                         border.color: window.critical ? Theme.tok.urgBorder : Theme.tok.line
 
-                        MouseArea {
+                        Hit {
                             anchors.fill: parent
                             onClicked: root.act(window.n, "default")
                         }
@@ -342,7 +342,7 @@ Scope {
                                                 }
                                             }
 
-                                            MouseArea {
+                                            Hit {
                                                 anchors.fill: parent
                                                 onClicked: root.act(window.n, modelData.which)
                                             }

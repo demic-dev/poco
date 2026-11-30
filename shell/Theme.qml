@@ -137,6 +137,8 @@ Singleton {
         t.onBg = glass ? Qt.alpha(t.accent, light ? .16 : .24) : (light ? rgba(20, 22, 28, .09) : rgba(255, 255, 255, .11));
         t.veil = light ? (glass ? rgba(20, 24, 40, .08) : rgba(20, 22, 28, .06)) : rgba(0, 0, 0, .18);
         t.rPanel = glass ? 20 : 24;
+        // HCapture: the tint under the pointer on anything clickable.
+        t.hover = light ? rgba(20, 22, 28, .035) : rgba(255, 255, 255, .04);
         return t;
     }
 }
