@@ -246,7 +246,7 @@ Item {
         }
 
         Segment {
-            pad: 4
+            pad: 12
             onClicked: root.column("controls")
 
             Row {
