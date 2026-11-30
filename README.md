@@ -180,7 +180,7 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 | `.` | apps | the installed apps, by name until you type |
 | `!` | notif | the notification history: ↵ default action, ctrl+↵ the second, del dismisses, shift+del clears all |
 | `cb ` | clip | text copied since pocod started: ↵ copies it again |
-| `=` | calc | `qalc`'s answer: ↵ copies it. An expression typed without `=` gets an answer row too. |
+| `=` | calc | `qalc`'s answer: ↵ copies it. An expression typed without `=` gets an answer row too, and so does an amount with no operator: a number with a currency code or sign (`10usd`, `$10`) or with a unit from outside the metric system (`5ft`, `3 cups`, `70°F`). Money comes out in euros and units in metric (°C, litres, km/h) unless you name one with `to` (`10 USD to GBP`). ` in ` doesn't convert: qalc reads it as inches. |
 | `~` `@` `;` `pw ` | people, agent, chars, pw | not built yet: the palette says so |
 
 ↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.

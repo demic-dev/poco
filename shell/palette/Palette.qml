@@ -21,6 +21,11 @@ PanelWindow {
     readonly property var current: rows[selected] ?? null
     readonly property int shownRows: Math.min(8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
     readonly property real rowStep: 48
+    // An amount to convert, with no operator: a number and a currency code ("10usd"), a
+    // currency sign ("$10") or a unit from outside the metric system ("5 ft"). A list, not
+    // any word: qalc reads words as units too ("1password" is 1 pa·word·s², "2fa" 2 femtoyears).
+    // No "pt": qalc reads it as a typographic point.
+    readonly property var amount: /^(\d[\d.,]*\s*(in|inch(es)?|ft|foot|feet|yd|yards?|mi|miles?|lbs?|pounds?|oz|ounces?|stones?|gal|gallons?|qt|quarts?|pints?|cups?|tbsp|tsp|mph|knots?|acres?|°f|fahrenheit|psi|[a-z]{3})|[$£¥]\s*\d[\d.,]*)$/i
 
     readonly property var prefixes: ({ ">": "cmd", "/": "find", ".": "apps", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
     readonly property var words: ({ cb: "clip", pw: "pw" })
@@ -143,8 +148,15 @@ PanelWindow {
         interval: 120
         onTriggered: {
             const expr = input.text.trim();
-            if (expr !== "")
-                Pocod.call("calc", { expr: expr }, reply => providers.answer = reply.answer ? { expr: expr, text: reply.answer } : null);
+            if (expr === "")
+                return;
+            // An amount whose answer only says it back ("8bit" is "8 bit") or multiplies units isn't one.
+            const plain = t => t.replace(/\s/g, "").toLowerCase();
+            const amount = root.mode === "all" && root.amount.test(expr);
+            Pocod.call("calc", { expr: expr }, reply => {
+                const shown = reply.answer && !(amount && (reply.answer.includes("·") || plain(reply.answer) === plain(expr)));
+                providers.answer = shown ? { expr: expr, text: reply.answer } : null;
+            });
         }
     }
 
@@ -302,7 +314,7 @@ PanelWindow {
                                         root.setMode("all");
                                     // An expression gets an answer; plain words go to the matcher.
                                     const q = text.trim();
-                                    if (root.mode === "calc" || (root.mode === "all" && /^[\d(.\-][\d\s.,+\-*/^()%a-zA-Z]*[\d)a-zA-Z]$/.test(q) && /[+\-*/^%]|\sin\s|\sto\s/.test(q)))
+                                    if (root.mode === "calc" || (root.mode === "all" && /^[\d(.\-][\d\s.,+\-*/^()%a-zA-Z]*[\d)a-zA-Z]$/.test(q) && /[+\-*/^%]|\sin\s|\sto\s/.test(q)) || (root.mode === "all" && root.amount.test(q)))
                                         calcTimer.restart();
                                     if (root.mode === "all" && q.split(/\s+/).length >= 3)
                                         Pocod.call("words.query", { text: q });

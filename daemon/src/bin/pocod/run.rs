@@ -50,10 +50,37 @@ pub async fn launch(argv: &[String]) -> Result<(), String> {
     }
 }
 
-/// `qalc -t`: units, currencies and plain arithmetic, answered in one line.
+/// `qalc -t`: units, currencies and plain arithmetic, answered in one line, in metric units
+/// and euros unless you name a unit with `to`. qalc already turns feet into metres and °F
+/// into °C; for what it leaves odd, a second call converts its answer.
 pub async fn calc(expr: &str) -> Result<String, String> {
+    let answer = qalc(expr).await?;
+    match better_unit(expr, &answer) {
+        Some(unit) => Ok(qalc(&format!("{answer} to {unit}")).await.unwrap_or(answer)),
+        None => Ok(answer),
+    }
+}
+
+/// The unit an answer reads better in than qalc's own: litres rather than mm³, km/h rather
+/// than m/s, one unit rather than "5 ft + 3 in". None when you asked for a unit yourself;
+/// " in " is no such ask, since qalc reads it as inches.
+fn better_unit(expr: &str, answer: &str) -> Option<&'static str> {
+    if [" to ", "->", "→"].iter().any(|ask| expr.contains(ask)) {
+        None
+    } else if answer.ends_with("m³") {
+        Some("L")
+    } else if answer.ends_with("m/s") && !expr.contains("m/s") {
+        Some("km/h")
+    } else if answer.contains(" + ") {
+        Some("optimal")
+    } else {
+        None
+    }
+}
+
+async fn qalc(expr: &str) -> Result<String, String> {
     let run = Command::new("qalc")
-        .arg("-t")
+        .args(["-t", "-set", "default currency EUR"])
         .arg(expr)
         .kill_on_drop(true)
         .output();
@@ -121,4 +148,21 @@ pub async fn copy(text: &str) -> Result<(), String> {
         .await
         .map(drop)
         .map_err(|e| format!("wl-copy: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_moves_to_the_unit_you_would_say_unless_you_named_one() {
+        assert_eq!(better_unit("1 gallon", "3785411.784 mm³"), Some("L"));
+        assert_eq!(better_unit("60 mph", "26.8224 m/s"), Some("km/h"));
+        assert_eq!(better_unit("10 m/s", "10 m/s"), None);
+        assert_eq!(better_unit("5 ft 3 in", "5 ft + 3 in"), Some("optimal"));
+        assert_eq!(better_unit("1 gallon to mL", "3785.411784 mL"), None);
+        assert_eq!(better_unit("1 gallon -> cm³", "3785.411784 cm³"), None);
+        assert_eq!(better_unit("5 ft", "1.524 m"), None);
+        assert_eq!(better_unit("10 USD", "€8.7889"), None);
+    }
 }
