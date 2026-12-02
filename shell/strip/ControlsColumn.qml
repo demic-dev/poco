@@ -5,6 +5,7 @@ import Quickshell.Networking
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import Quickshell.Widgets
+import QtQuick.Layouts
 import qs
 import qs.kit
 
@@ -611,15 +612,20 @@ Item {
             visible: wifiList.saved.length > 0
             text: "Saved networks"
         }
-        Repeater {
-            model: wifiList.saved
+        Group {
+            visible: wifiList.saved.length > 0
 
-            NetworkRow {
-                required property var modelData
-                required property int index
+            Repeater {
+                model: wifiList.saved
 
-                network: modelData
-                at: index
+                NetworkRow {
+                    required property var modelData
+                    required property int index
+
+                    network: modelData
+                    at: index
+                    first: index === 0
+                }
             }
         }
 
@@ -628,15 +634,20 @@ Item {
             text: "Other networks"
             note: wifiList.others.length > 0 ? "" : root.scanning ? "None yet" : "None found"
         }
-        Repeater {
-            model: wifiList.others
+        Group {
+            visible: wifiList.others.length > 0
 
-            NetworkRow {
-                required property var modelData
-                required property int index
+            Repeater {
+                model: wifiList.others
 
-                network: modelData
-                at: wifiList.saved.length + index
+                NetworkRow {
+                    required property var modelData
+                    required property int index
+
+                    network: modelData
+                    at: wifiList.saved.length + index
+                    first: index === 0
+                }
             }
         }
 
@@ -821,15 +832,20 @@ Item {
             visible: btList.paired.length > 0
             text: "My devices"
         }
-        Repeater {
-            model: btList.paired
+        Group {
+            visible: btList.paired.length > 0
 
-            BtRow {
-                required property var modelData
-                required property int index
+            Repeater {
+                model: btList.paired
 
-                device: modelData
-                at: index
+                BtRow {
+                    required property var modelData
+                    required property int index
+
+                    device: modelData
+                    at: index
+                    first: index === 0
+                }
             }
         }
 
@@ -838,15 +854,20 @@ Item {
             text: "Nearby"
             note: btList.nearby.length > 0 ? "" : root.adapter?.discovering ? "No devices yet" : "None found"
         }
-        Repeater {
-            model: btList.nearby
+        Group {
+            visible: btList.nearby.length > 0
 
-            BtRow {
-                required property var modelData
-                required property int index
+            Repeater {
+                model: btList.nearby
 
-                device: modelData
-                at: btList.paired.length + index
+                BtRow {
+                    required property var modelData
+                    required property int index
+
+                    device: modelData
+                    at: btList.paired.length + index
+                    first: index === 0
+                }
             }
         }
 
@@ -905,85 +926,79 @@ Item {
         title: "Espresso"
         keys: [["0 1 2", "mode"], ["↵", "choose"]]
 
-        Repeater {
-            model: espressoList.modes
+        Group {
+            Repeater {
+                model: espressoList.modes
 
-            Rectangle {
-                required property var modelData
-                required property int index
-                readonly property bool on: root.espresso.mode === index
-                readonly property bool sel: root.at === index
+                GroupRow {
+                    id: modeRow
 
-                onSelChanged: if (sel)
-                    root.reveal(this)
+                    required property var modelData
+                    required property int index
+                    readonly property bool on: root.espresso.mode === index
 
-                width: parent.width
-                height: Math.max(58, modeText.implicitHeight + 16)
-                radius: 14
-                color: on ? Theme.tok.selFill : "transparent"
-                border.width: on || sel ? 1.5 : 0
-                border.color: Theme.tok.selRing
-
-                Icon {
-                    x: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: modelData.icon
-                    size: 17
-                    color: parent.on ? Theme.tok.fg : Theme.tok.fgFaint
-                }
-                Column {
-                    id: modeText
-
-                    x: 41
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 41 - 64
-
-                    Label {
-                        text: modelData.l
-                        font.weight: Font.DemiBold
-                    }
-                    Label {
-                        width: parent.width
-                        text: modelData.d
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
-                        font.pixelSize: 12
-                        lineHeight: 17
-                        lineHeightMode: Text.FixedHeight
-                        color: Theme.tok.fgFaint
-                    }
-                }
-                Rectangle {
-                    anchors.right: modeKey.left
-                    anchors.rightMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 18
-                    height: 18
-                    radius: 9
-                    color: "transparent"
-                    border.width: 1.5
-                    border.color: parent.on ? (root.glass ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.lineStrong
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        visible: parent.parent.on
-                        width: 8
-                        height: 8
-                        radius: 4
-                        color: root.glass ? Theme.tok.accent : Theme.tok.fg
-                    }
-                }
-                Key {
-                    id: modeKey
-
-                    anchors.right: parent.right
-                    anchors.rightMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    keys: String(index)
-                }
-                Hit {
-                    anchors.fill: parent
+                    isSelected: root.at === index
+                    first: index === 0
+                    height: Math.max(58, modeText.implicitHeight + 16)
                     onClicked: espressoList.choose(index)
+
+                    Icon {
+                        x: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: modeRow.modelData.icon
+                        size: 17
+                        color: modeRow.on ? Theme.tok.fg : Theme.tok.fgFaint
+                    }
+                    Column {
+                        id: modeText
+
+                        x: 39
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 39 - 64
+
+                        Label {
+                            text: modeRow.modelData.l
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            width: parent.width
+                            text: modeRow.modelData.d
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                            font.pixelSize: 12
+                            lineHeight: 17
+                            lineHeightMode: Text.FixedHeight
+                            color: Theme.tok.fgFaint
+                        }
+                    }
+                    Rectangle {
+                        anchors.right: modeKey.left
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18
+                        height: 18
+                        radius: 9
+                        color: "transparent"
+                        border.width: 1.5
+                        border.color: modeRow.on ? (root.glass ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.lineStrong
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            visible: modeRow.on
+                            width: 8
+                            height: 8
+                            radius: 4
+                            color: root.glass ? Theme.tok.accent : Theme.tok.fg
+                        }
+                    }
+                    Key {
+                        id: modeKey
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        keys: String(modeRow.index)
+                    }
                 }
             }
         }
@@ -992,40 +1007,53 @@ Item {
             text: "For how long"
         }
 
-        Flow {
+        // One segmented control, as Settings draws a choice of a few.
+        Rectangle {
             width: parent.width
-            spacing: 6
+            height: 36
+            radius: 12
+            color: Theme.tok.bgField
 
-            Repeater {
-                model: espressoList.untils
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 3
+                spacing: 2
 
-                Rectangle {
-                    required property var modelData
-                    required property int index
-                    readonly property bool on: root.espresso.until === modelData[0]
-                    readonly property bool sel: root.at === espressoList.modes.length + index
+                Repeater {
+                    model: espressoList.untils
 
-                    onSelChanged: if (sel)
-                        root.reveal(this)
+                    Rectangle {
+                        id: untilOption
 
-                    width: untilLabel.implicitWidth + 24
-                    height: 32
-                    radius: 16
-                    color: on ? Theme.tok.selFill : Theme.tok.bgField
-                    border.width: on || sel ? 1.5 : 0
-                    border.color: Theme.tok.selRing
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: root.espresso.until === modelData[0]
+                        readonly property bool sel: root.at === espressoList.modes.length + index
 
-                    Label {
-                        id: untilLabel
+                        onSelChanged: if (sel)
+                            root.reveal(this)
 
-                        anchors.centerIn: parent
-                        text: modelData[1]
-                        font.pixelSize: 12
-                        font.weight: parent.on ? Font.Bold : Font.Medium
-                    }
-                    Hit {
-                        anchors.fill: parent
-                        onClicked: espressoList.choose(espressoList.modes.length + index)
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: untilLabel.implicitWidth + 16
+                        radius: 9
+                        color: on ? Theme.tok.segSel : "transparent"
+                        border.width: sel ? 1 : 0
+                        border.color: Theme.tok.selRing
+
+                        Hit {
+                            anchors.fill: parent
+                            onClicked: espressoList.choose(espressoList.modes.length + untilOption.index)
+                        }
+                        Label {
+                            id: untilLabel
+
+                            anchors.centerIn: parent
+                            text: untilOption.modelData[1]
+                            font.pixelSize: 12
+                            font.weight: untilOption.on ? Font.Bold : Font.Medium
+                            color: untilOption.on ? Theme.tok.fg : Theme.tok.fgMuted
+                        }
                     }
                 }
             }
@@ -1075,48 +1103,41 @@ Item {
             }
         }
 
-        Repeater {
-            model: espressoList.safety
+        Group {
+            Repeater {
+                model: espressoList.safety
 
-            Rectangle {
-                required property var modelData
-                required property int index
-                readonly property bool on: Pocod.config.espresso?.[modelData.key.split(".")[1]] ?? true
-                readonly property bool sel: root.at === espressoList.modes.length + espressoList.untils.length + index
+                GroupRow {
+                    id: safetyRow
 
-                onSelChanged: if (sel)
-                    root.reveal(this)
+                    required property var modelData
+                    required property int index
 
-                width: parent.width
-                height: 46
-                radius: 12
-                color: "transparent"
-                border.width: sel ? 1.5 : 0
-                border.color: Theme.tok.selRing
-
-                Column {
-                    x: 8
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Label {
-                        text: modelData.l
-                        font.pixelSize: 13
-                    }
-                    Label {
-                        text: modelData.d
-                        font.pixelSize: 12
-                        color: Theme.tok.fgFaint
-                    }
-                }
-                Switch {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    on: parent.on
-                }
-                Hit {
-                    anchors.fill: parent
+                    isSelected: root.at === espressoList.modes.length + espressoList.untils.length + index
+                    first: index === 0
+                    height: 52
                     onClicked: espressoList.choose(espressoList.modes.length + espressoList.untils.length + index)
+
+                    Column {
+                        x: 10
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Label {
+                            text: safetyRow.modelData.l
+                            font.pixelSize: 13
+                        }
+                        Label {
+                            text: safetyRow.modelData.d
+                            font.pixelSize: 12
+                            color: Theme.tok.fgFaint
+                        }
+                    }
+                    Switch {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        on: Pocod.config.espresso?.[safetyRow.modelData.key.split(".")[1]] ?? true
+                    }
                 }
             }
         }
@@ -1153,23 +1174,26 @@ Item {
             onIconClicked: root.toggle("volume")
         }
 
-        Repeater {
-            model: outputList.sinks
+        Group {
+            Repeater {
+                model: outputList.sinks
 
-            ListRow {
-                required property var modelData
-                required property int index
+                ListRow {
+                    required property var modelData
+                    required property int index
 
-                isSelected: root.at === index
-                icon: (modelData.description ?? "").match(/head|buds|XM/i) ? "headphones" : "speaker"
-                iconColor: modelData === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
-                label: modelData.nickname || modelData.description || modelData.name
-                // A Bluetooth headset's battery, from BlueZ (board HHeadphones).
-                readonly property var headset: (root.adapter?.devices.values ?? []).find(d => d.connected && d.batteryAvailable && (modelData.description ?? "").includes(d.name)) ?? null
-                value: [headset ? Math.round(headset.battery * 100) + "%" : "", modelData === root.sink ? "Current" : ""].filter(v => v !== "").join("  ")
-                onClicked: {
-                    root.selected = index;
-                    Pocod.call("audio.default", { node: modelData.id });
+                    isSelected: root.at === index
+                    first: index === 0
+                    icon: (modelData.description ?? "").match(/head|buds|XM/i) ? "headphones" : "speaker"
+                    iconColor: modelData === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+                    label: modelData.nickname || modelData.description || modelData.name
+                    // A Bluetooth headset's battery, from BlueZ (board HHeadphones).
+                    readonly property var headset: (root.adapter?.devices.values ?? []).find(d => d.connected && d.batteryAvailable && (modelData.description ?? "").includes(d.name)) ?? null
+                    value: [headset ? Math.round(headset.battery * 100) + "%" : "", modelData === root.sink ? "Current" : ""].filter(v => v !== "").join("  ")
+                    onClicked: {
+                        root.selected = index;
+                        Pocod.call("audio.default", { node: modelData.id });
+                    }
                 }
             }
         }
@@ -1197,21 +1221,24 @@ Item {
         title: "Input"
         keys: [["↵", "use it"]]
 
-        Repeater {
-            model: inputList.sources
+        Group {
+            Repeater {
+                model: inputList.sources
 
-            ListRow {
-                required property var modelData
-                required property int index
+                ListRow {
+                    required property var modelData
+                    required property int index
 
-                isSelected: root.at === index
-                icon: "mic"
-                iconColor: modelData === root.source || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
-                label: modelData.nickname || modelData.description || modelData.name
-                value: modelData === root.source ? "Current" : ""
-                onClicked: {
-                    root.selected = index;
-                    Pocod.call("audio.default", { node: modelData.id });
+                    isSelected: root.at === index
+                    first: index === 0
+                    icon: "mic"
+                    iconColor: modelData === root.source || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+                    label: modelData.nickname || modelData.description || modelData.name
+                    value: modelData === root.source ? "Current" : ""
+                    onClicked: {
+                        root.selected = index;
+                        Pocod.call("audio.default", { node: modelData.id });
+                    }
                 }
             }
         }
@@ -1281,21 +1308,24 @@ Item {
         SectionLabel {
             text: "Power mode"
         }
-        Repeater {
-            model: root.profiles
+        Group {
+            Repeater {
+                model: root.profiles
 
-            ListRow {
-                required property string modelData
-                required property int index
+                ListRow {
+                    required property string modelData
+                    required property int index
 
-                isSelected: root.at === index
-                icon: "bolt"
-                iconColor: modelData === root.profile || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
-                label: powerList.names[modelData]
-                value: modelData === root.profile ? "Current" : ""
-                onClicked: {
-                    root.selected = index;
-                    Pocod.call("power.set", { profile: modelData });
+                    isSelected: root.at === index
+                    first: index === 0
+                    icon: "bolt"
+                    iconColor: modelData === root.profile || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+                    label: powerList.names[modelData]
+                    value: modelData === root.profile ? "Current" : ""
+                    onClicked: {
+                        root.selected = index;
+                        Pocod.call("power.set", { profile: modelData });
+                    }
                 }
             }
         }
@@ -1671,7 +1701,7 @@ Item {
                 id: list
 
                 width: parent.width
-                spacing: 2
+                spacing: 8
             }
         }
 
@@ -1703,10 +1733,59 @@ Item {
         }
     }
 
-    component ListRow: Rectangle {
-        id: listRow
+    // Rows that belong together, on one card as Settings draws them. Its rows are GroupRows.
+    component Group: Rectangle {
+        default property alias rows: groupRows.data
+
+        width: parent.width
+        height: groupRows.implicitHeight + 8
+        radius: 14
+        color: Theme.tok.bgField
+
+        Column {
+            id: groupRows
+
+            x: 4
+            y: 4
+            width: parent.width - 8
+        }
+    }
+
+    // A row on a Group's card: a hairline above it unless `first`, the hover tint and the keys'
+    // selection, both inset with radii that follow the card's.
+    component GroupRow: Rectangle {
+        id: groupRow
 
         property bool isSelected
+        property bool first
+
+        signal clicked
+
+        onIsSelectedChanged: if (isSelected)
+            root.reveal(groupRow)
+
+        width: parent?.width ?? 0
+        radius: 10
+        color: isSelected ? Theme.tok.selectBg : "transparent"
+        border.width: isSelected ? 1 : 0
+        border.color: Theme.tok.selRing
+
+        Rectangle {
+            visible: !groupRow.first && !groupRow.isSelected
+            x: 8
+            width: parent.width - 16
+            height: 1
+            color: Theme.tok.line
+        }
+        Hit {
+            anchors.fill: parent
+            onClicked: groupRow.clicked()
+        }
+    }
+
+    component ListRow: GroupRow {
+        id: listRow
+
         property string icon
         property int level: 100
         property color iconColor
@@ -1717,17 +1796,7 @@ Item {
         property bool busy
         property bool bad
 
-        signal clicked
-
-        onIsSelectedChanged: if (isSelected)
-            root.reveal(listRow)
-
-        width: parent?.width ?? 0
         height: 44
-        radius: 12
-        color: isSelected ? Theme.tok.selFill : "transparent"
-        border.width: isSelected ? 1 : 0
-        border.color: Theme.tok.selRing
 
         Icon {
             x: 10
@@ -1781,10 +1850,6 @@ Item {
                 color: Theme.tok.fgFaint
             }
         }
-        Hit {
-            anchors.fill: parent
-            onClicked: listRow.clicked()
-        }
     }
 
     // A Bluetooth device in the list: its state, what an action waits on, or why it failed.
@@ -1808,7 +1873,6 @@ Item {
         }
     }
 
-    // A small heading over part of a list.
     // A small heading over part of a list; `note` beside it in a lighter weight, as "None yet".
     component SectionLabel: Row {
         id: sectionLabel

@@ -135,6 +135,8 @@ Singleton {
         t.rPanel = glass ? 20 : 24;
         // HCapture: the tint under the pointer on anything clickable.
         t.hover = light ? rgba(20, 22, 28, .035) : rgba(255, 255, 255, .04);
+        // The chosen option of a segmented control, in Settings and Controls.
+        t.segSel = light ? "#FFFFFF" : rgba(255, 255, 255, .14);
         // The panels' fill: thinner than `surface`, so more of the blur behind shows through.
         t.frost = Qt.alpha(t.surface, glass ? .68 : .74);
         return t;

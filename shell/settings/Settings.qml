@@ -46,7 +46,6 @@ Scope {
     // Tokens only this window uses (HSettingsGlass renderVals).
     readonly property bool calm: Theme.skin === "calm"
     readonly property color track: Theme.dark ? Qt.rgba(1, 1, 1, calm ? .10 : .12) : Theme.rgba(20, 22, 28, calm ? .10 : .12)
-    readonly property color segSel: Theme.dark ? Qt.rgba(1, 1, 1, .14) : "#FFFFFF"
     readonly property color tint: calm ? (Theme.dark ? Qt.rgba(1, 1, 1, .07) : Theme.rgba(20, 22, 28, .05)) : Qt.alpha(Theme.tok.accent, Theme.dark ? .2 : .12)
     readonly property color card: calm ? (Theme.dark ? Qt.rgba(1, 1, 1, .03) : Qt.rgba(1, 1, 1, .6)) : (Theme.dark ? Qt.rgba(1, 1, 1, .05) : Qt.rgba(1, 1, 1, .72))
     readonly property color warn: Theme.dark ? (calm ? "#E3C38E" : "#F2C27B") : (calm ? "#8A5A12" : "#9A5B00")
@@ -1893,7 +1892,7 @@ Scope {
                     width: optionLabel.implicitWidth + 18
                     height: 26
                     radius: 7
-                    color: on ? root.segSel : "transparent"
+                    color: on ? Theme.tok.segSel : "transparent"
 
                     Hit {
                         anchors.fill: parent
