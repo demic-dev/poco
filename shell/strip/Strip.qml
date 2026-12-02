@@ -13,7 +13,8 @@ PanelWindow {
 
     readonly property string mode: Pocod.config.strip?.mode ?? "hidden"
     property bool peeking: false
-    // "", a panel column ("notifications", "calendar"), "tray", "menu" or "privacy".
+    // "", a panel column ("notifications", "calendar"), "tray", "menu", "privacy" or "section",
+    // the popup a status icon opens.
     property string open: ""
     property real menuX: 0
 
@@ -43,6 +44,20 @@ PanelWindow {
             keys.forceActiveFocus();
         if (what !== "controls")
             controls.reset();
+        if (what !== "section")
+            section.reset();
+    }
+
+    // The status icon's part of Controls under it; the same icon again closes it.
+    function openSection(id, x) {
+        const same = open === "section" && section.opened === id;
+        setOpen("");
+        if (same)
+            return;
+        menuX = x;
+        section.opened = id;
+        section.open(id);
+        setOpen("section");
     }
 
     function toggleColumn(name) {
@@ -85,8 +100,8 @@ PanelWindow {
         radius: bar.radius
 
         Region {
-            item: root.open === "tray" ? trayList : root.open === "menu" ? menu : root.open === "privacy" ? privacyList : null
-            radius: 20
+            item: root.open === "tray" ? trayList : root.open === "menu" ? menu : root.open === "privacy" ? privacyList : root.open === "section" ? sectionPopup : null
+            radius: Theme.tok.rBox
         }
     }
 
@@ -225,6 +240,7 @@ PanelWindow {
                 root.menuX = x;
                 root.setOpen(root.open === "privacy" ? "" : "privacy");
             }
+            onSection: (id, x) => root.openSection(id, x)
         }
 
         Item {
@@ -379,6 +395,32 @@ PanelWindow {
         visible: root.open === "privacy"
     }
 
+    Surface {
+        id: sectionPopup
+
+        x: Math.max(12, Math.min(root.menuX - width / 2, parent.width - 12 - width))
+        y: 12 + 40 + 8
+        width: Theme.tok.ccWidth
+        // As tall as its list, up to 500 px (Espresso's list fits whole); past that it scrolls.
+        height: Math.min(section.implicitHeight + 32, 500, parent.height - y - 24)
+        visible: root.open === "section"
+
+        ControlsColumn {
+            id: section
+
+            // The icon's id ("wifi", "volume", …), so a second click closes the popup.
+            property string opened
+
+            single: true
+            x: 16
+            y: 16
+            width: parent.width - 32
+            height: parent.height - 32
+            onRefocus: keys.forceActiveFocus()
+            onClose: root.setOpen("")
+        }
+    }
+
     Item {
         id: keys
 
@@ -386,12 +428,13 @@ PanelWindow {
 
         Keys.onPressed: event => {
             const shift = event.modifiers & Qt.ShiftModifier;
-            if (root.open === "controls" && controls.key(event)) {
+            const column = root.open === "controls" ? controls : root.open === "section" ? section : null;
+            if (column && column.key(event)) {
                 event.accepted = true;
                 return;
             }
             if (event.key === Qt.Key_Escape) {
-                if (!(root.open === "menu" && menu.back()) && !(root.open === "controls" && controls.back()))
+                if (!(root.open === "menu" && menu.back()) && !(column && column.back()))
                     root.setOpen("");
             } else if (root.open === "menu") {
                 if (event.key === Qt.Key_Up)

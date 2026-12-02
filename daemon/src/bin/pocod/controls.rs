@@ -1,6 +1,6 @@
 //! The control center's ops, Espresso and night light (board HControl).
 
-use crate::{Events, Shared, State, now, post, sound, system};
+use crate::{Events, Shared, State, agent, now, post, sound, system};
 use pocod::notifications::Notification;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -36,6 +36,8 @@ pub struct Controls {
     headsets_warned: HashSet<String>,
     /// The programs holding a camera open.
     camera: Vec<String>,
+    /// Where `bt.answer` sends the reply to the pairing agent's open question.
+    pub bt_answer: Option<tokio::sync::oneshot::Sender<bool>>,
 }
 
 pub fn event(st: &State) -> Value {
@@ -191,8 +193,14 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 .map(|()| json!({ "ok": true })),
             Err(e) => Err(e),
         },
+        "bt.answer" => {
+            if let Some(answer) = st.controls.bt_answer.take() {
+                let _ = answer.send(req["accept"] == true);
+            }
+            Ok(json!({ "ok": true }))
+        }
         "wifi.scan" | "wifi.connect" | "wifi.forget" | "bt.power" | "bt.connect" | "bt.forget"
-        | "power.set" => {
+        | "bt.discover" | "bt.pair" | "power.set" => {
             let bus = match system_bus(&st) {
                 Ok(bus) => bus,
                 Err(e) => return Some(json!({ "error": e })),
@@ -208,6 +216,12 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 "bt.power" => system::bt_power(&bus, &str_arg("adapter"), on).await,
                 "bt.connect" => system::bt_connect(&bus, &str_arg("device"), on).await,
                 "bt.forget" => system::bt_forget(&bus, &str_arg("device")).await,
+                "bt.discover" => system::bt_discover(&bus, &str_arg("adapter")).await,
+                "bt.pair" => {
+                    let done = system::bt_pair(&bus, &str_arg("device")).await;
+                    agent::done(events);
+                    done
+                }
                 _ => system::power_profile(&bus, &str_arg("profile")).await,
             };
             return Some(match done {

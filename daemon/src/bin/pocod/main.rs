@@ -1,6 +1,7 @@
 //! pocod: serves JSON lines on $XDG_RUNTIME_DIR/poco.sock, owns poco's config
 //! and is the notification server.
 
+mod agent;
 mod apply;
 mod bus;
 mod controls;
@@ -144,7 +145,12 @@ async fn run() -> Result<(), String> {
     tokio::spawn(run::watch_clipboard(state.clone()));
     tokio::spawn(apply::watch(state.clone()));
     match zbus::Connection::system().await {
-        Ok(bus) => state.lock().await.system = Some(bus),
+        Ok(bus) => {
+            if let Err(e) = agent::register(&bus, state.clone(), events.clone()).await {
+                eprintln!("pocod: Bluetooth pairing with a code is off: {e}");
+            }
+            state.lock().await.system = Some(bus);
+        }
         Err(e) => eprintln!("pocod: the control center can't change anything: system bus: {e}"),
     }
     controls::restore_espresso(&mut *state.lock().await).await;

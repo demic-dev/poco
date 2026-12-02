@@ -392,25 +392,25 @@ Scope {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     anchors.margins: 24
-                    spacing: 12
+                    spacing: 14
 
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "wifi"
-                        size: 16
+                        size: 20
                         color: root.clockSub
                     }
                     Battery {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: UPower.displayDevice.isLaptopBattery
-                        size: 19
+                        size: 23
                         color: root.clockSub
                     }
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: UPower.displayDevice.isLaptopBattery
                         text: Math.round(UPower.displayDevice.percentage * 100) + "%"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.weight: Font.DemiBold
                         color: root.clockSub
                     }

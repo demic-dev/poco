@@ -11,17 +11,34 @@ import qs.kit
 // The expanded strip's Controls column (boards HBarExpand, HControl): paired toggles, the
 // sliders and the player. ↵ or › on Wi-Fi, Bluetooth, Espresso or the volume's device opens
 // its list in place, one level deeper; Esc comes back. Every change goes through pocod.
+// With `single`, it is one of those lists on its own, in the popup a strip icon opens.
 Item {
     id: root
 
-    // "", or the open list: "wifi", "bt", "espresso", "output", "input", "media".
+    // "", or the open list: "wifi", "bt", "espresso", "output", "input", "media", "power".
     property string view: ""
+    // One list on its own: Esc closes the popup instead of coming back to the toggles.
+    property bool single: false
     property int selected: 0
     // The panel's keys are on this column; the selection only shows while they are.
     property bool focused: true
     readonly property int at: focused ? selected : -1
     // The network waiting for its password.
     property string asking: ""
+    // Wi-Fi: the network being joined, the last one that failed and why, and a scan in flight.
+    property string joining: ""
+    property var wifiFailed: ({ ssid: "", why: "" })
+    property bool scanning: false
+    // Quickshell's Wi-Fi scanner runs: from Scan, or 5 s after the list opens.
+    property bool wifiScan: false
+    // A Bluetooth search ran since the list opened.
+    property bool btSearched: false
+    property string scanError: ""
+    // Bluetooth: the device an action waits on and what it says meanwhile, the last failure,
+    // and the pairing agent's question ({kind: "confirm" or "show", device, code}).
+    property var btBusy: ({ device: "", text: "" })
+    property var btFailed: ({ device: "", why: "" })
+    property var agent: null
 
     // ← past the left toggles: the panel moves to the previous column.
     signal leave
@@ -106,20 +123,39 @@ Item {
     }
 
     function open(id) {
-        const lists = { wifi: "wifi", bt: "bt", espresso: "espresso", volume: "output", mic: "input", media: "media" };
+        const lists = { wifi: "wifi", bt: "bt", espresso: "espresso", volume: "output", mic: "input", media: "media", power: "power" };
         if (!lists[id])
             return toggle(id);
         view = lists[id];
         selected = 0;
-        if (id === "wifi")
-            Pocod.call("wifi.scan", {});
+        if (id === "wifi" || id === "bt")
+            autoScan.restart();
+    }
+
+    // Wi-Fi and Bluetooth scan when asked (Scan, Search, ctrl+r), or by themselves this long
+    // after their list opens.
+    Timer {
+        id: autoScan
+
+        interval: 5000
+        onTriggered: root.view === "wifi" ? wifiList.start() : root.view === "bt" ? btList.discover() : undefined
+    }
+
+    function stopScans() {
+        autoScan.stop();
+        wifiScan = false;
+        btSearched = false;
     }
 
     // Back to the main view, as the panel closes or moves on.
     function reset() {
+        stopScans();
         asking = "";
         view = "";
         selected = 0;
+        wifiFailed = { ssid: "", why: "" };
+        scanError = "";
+        btFailed = { device: "", why: "" };
     }
 
     function back() {
@@ -127,9 +163,14 @@ Item {
             asking = "";
             return true;
         }
-        if (view === "")
+        if (agent?.kind === "confirm") {
+            answer(false);
+            return true;
+        }
+        if (view === "" || single)
             return false;
         selected = rows.indexOf({ wifi: "wifi", bt: "bt", espresso: "espresso", output: "volume", input: "mic", media: "media" }[view]);
+        stopScans();
         view = "";
         return true;
     }
@@ -140,7 +181,9 @@ Item {
         if (view === "wifi")
             return wifiList.key(k, ctrl);
         if (view === "bt")
-            return btList.key(k);
+            return btList.key(k, ctrl);
+        if (view === "power")
+            return powerList.key(k);
         if (view === "espresso")
             return espressoList.key(k, event.text);
         if (view === "output")
@@ -180,15 +223,87 @@ Item {
         return true;
     }
 
+    // Joins `ssid`, with `psk` for a network not saved yet or whose password was wrong.
+    function join(ssid, psk) {
+        joining = ssid;
+        wifiFailed = { ssid: "", why: "" };
+        Pocod.call("wifi.connect", psk === undefined ? { ssid: ssid } : { ssid: ssid, psk: psk }, r => {
+            joining = "";
+            if (r.error)
+                wifiFailed = { ssid: ssid, why: "Couldn't join" };
+        });
+    }
+
+    // Connects a paired device or disconnects it, or pairs one found nearby.
+    function btAct(d) {
+        if (btBusy.device !== "")
+            return;
+        btBusy = { device: d.dbusPath, text: !d.paired ? "Pairing…" : d.connected ? "Disconnecting…" : "Connecting…" };
+        btFailed = { device: "", why: "" };
+        Pocod.call(d.paired ? "bt.connect" : "bt.pair", { device: d.dbusPath, on: !d.connected }, r => {
+            btBusy = { device: "", text: "" };
+            if (r.error)
+                btFailed = { device: d.dbusPath, why: btWhy(r.error) };
+        });
+    }
+
+    // BlueZ's errors in words, from replies such as "org.bluez.Error.Failed: br-connection-page-timeout".
+    function btWhy(error) {
+        if (/page-timeout|host-down|NotAvailable|does not exist/i.test(error))
+            return "Not in range";
+        if (/AuthenticationFailed|AuthenticationRejected|Rejected|Canceled/i.test(error))
+            return "Pairing refused";
+        if (/Timeout/i.test(error))
+            return "No answer";
+        return "Couldn't connect";
+    }
+
+    // Scrolls the open list so that `item` shows, as the keys move onto it.
+    function reveal(item) {
+        let flick = item.parent;
+        while (flick && !flick.revealer)
+            flick = flick.parent;
+        // Still being laid out, as a popup grows to its list: scrolling now would overshoot.
+        if (!flick || flick.height < item.height)
+            return;
+        const y = item.mapToItem(flick.contentItem, 0, 0).y;
+        if (y < flick.contentY)
+            flick.contentY = y;
+        else if (y + item.height > flick.contentY + flick.height)
+            flick.contentY = y + item.height - flick.height;
+    }
+
+    function answer(accept) {
+        Pocod.call("bt.answer", { accept: accept });
+        agent = null;
+    }
+
     PwObjectTracker {
         objects: [root.sink, root.source]
+    }
+
+    Connections {
+        target: Pocod
+
+        function onEvent(msg) {
+            if (msg.event === "bt.agent")
+                root.agent = msg.kind === "done" ? null : msg;
+        }
     }
 
     // The board's slider colours: a thin track, filled grey in Calm and in the accent in Glass.
     readonly property color track: glass ? (Theme.dark ? Qt.rgba(1, 1, 1, .12) : Theme.rgba(20, 24, 40, .12)) : (Theme.dark ? Qt.rgba(1, 1, 1, .10) : Theme.rgba(20, 22, 28, .10))
     readonly property color fill: glass ? Theme.tok.accent : (Theme.dark ? Theme.rgba(233, 234, 236, .7) : Theme.rgba(20, 22, 28, .55))
 
-    implicitHeight: [main, wifiList, btList, espressoList, outputList, inputList, mediaList].find(v => v.visible)?.implicitHeight ?? 0
+    // In the panel, the main view's height, kept while a list is open: lists fill it and
+    // scroll. On its own, the open list's whole height, which the popup caps.
+    property real mainHeight: 0
+    Binding on mainHeight {
+        when: main.visible
+        value: main.implicitHeight
+        restoreMode: Binding.RestoreNone
+    }
+    implicitHeight: single ? ([wifiList, btList, espressoList, outputList, inputList, mediaList, powerList].find(v => v.visible)?.naturalHeight ?? 0) : mainHeight
 
     // The main view.
     Column {
@@ -401,10 +516,15 @@ Item {
     SubList {
         id: wifiList
 
-        readonly property var networks: {
+        readonly property var all: {
             const seen = new Set();
             return (root.wifiDevice?.networks.values ?? []).filter(n => n.name !== "" && !seen.has(n.name) && seen.add(n.name)).sort((a, b) => b.connected - a.connected || b.signalStrength - a.signalStrength);
         }
+        readonly property var saved: all.filter(n => n.known || n.connected)
+        // The others show once scanning has started: before that Quickshell hides them anyway.
+        readonly property var others: root.wifiScan ? all.filter(n => !n.known && !n.connected) : []
+        // In the order ↑↓ walks them.
+        readonly property var networks: saved.concat(others)
 
         function key(k, ctrl) {
             const n = networks[root.selected];
@@ -419,50 +539,103 @@ Item {
             else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && n)
                 connect(n);
             else if (k === Qt.Key_R && ctrl)
-                Pocod.call("wifi.scan", {});
+                start();
             else
                 return false;
             return true;
         }
 
         function connect(n) {
-            if (n.connected)
+            if (n.connected || root.joining !== "")
                 return;
             if (n.known || n.security === WifiSecurityType.Open)
-                Pocod.call("wifi.connect", { ssid: n.name });
-            else {
-                root.asking = n.name;
-                passwordInput.text = "";
-                passwordInput.forceActiveFocus();
-            }
+                root.join(n.name);
+            else
+                ask(n.name);
+        }
+
+        function ask(ssid) {
+            root.asking = ssid;
+            passwordInput.text = "";
+            passwordInput.forceActiveFocus();
+            Qt.callLater(root.reveal, passwordBox);
+        }
+
+        // Turns the scanner on and scans at once.
+        function start() {
+            autoScan.stop();
+            root.wifiScan = true;
+            rescan();
+        }
+
+        // Waits for pocod's reply, which comes once NetworkManager has the new list.
+        function rescan() {
+            if (root.scanning)
+                return;
+            root.scanning = true;
+            root.scanError = "";
+            Pocod.call("wifi.scan", {}, r => {
+                root.scanning = false;
+                if (r.error)
+                    root.scanError = r.error.replace(/^[\w.]+: /, "");
+            });
+        }
+
+        // Quickshell lists a network that is neither saved nor connected only while its scanner
+        // runs (src/network/nm/wireless.cpp), which also rescans now and then.
+        Binding {
+            when: wifiList.visible && root.wifiScan && root.wifiDevice !== null
+            target: root.wifiDevice
+            property: "scannerEnabled"
+            value: true
         }
 
         visible: root.view === "wifi"
         title: "Wi-Fi"
+        power: Networking.wifiEnabled
+        powerDisabled: !Networking.wifiHardwareEnabled
+        onPowerToggled: root.toggle("wifi")
+        action: root.scanning ? "Scanning…" : root.wifiScan ? "Rescan" : "Scan"
+        acting: root.scanning
+        onActed: start()
         keys: root.asking !== "" ? [["↵", "join"], ["esc", "cancel"]] : [["↵", "join"], ["ctrl+↵", "forget"], ["ctrl+r", "rescan"]]
 
+        SectionLabel {
+            visible: wifiList.saved.length > 0
+            text: "Saved networks"
+        }
         Repeater {
-            model: wifiList.networks
+            model: wifiList.saved
 
-            ListRow {
+            NetworkRow {
                 required property var modelData
                 required property int index
 
-                isSelected: root.at === index
-                icon: "wifi"
-                level: Math.round(modelData.signalStrength * 100)
-                iconColor: modelData.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
-                label: modelData.name
-                value: modelData.connected ? "Connected" : modelData.state === ConnectionState.Connecting ? "Joining…" : modelData.known ? "Saved" : modelData.security === WifiSecurityType.Open ? "Open" : ""
-                secure: modelData.security !== WifiSecurityType.Open
-                onClicked: {
-                    root.selected = index;
-                    wifiList.connect(modelData);
-                }
+                network: modelData
+                at: index
+            }
+        }
+
+        SectionLabel {
+            visible: root.wifiScan && Networking.wifiEnabled
+            text: "Other networks"
+            note: wifiList.others.length > 0 ? "" : root.scanning ? "None yet" : "None found"
+        }
+        Repeater {
+            model: wifiList.others
+
+            NetworkRow {
+                required property var modelData
+                required property int index
+
+                network: modelData
+                at: wifiList.saved.length + index
             }
         }
 
         Rectangle {
+            id: passwordBox
+
             visible: root.asking !== ""
             width: parent.width
             height: 44
@@ -490,7 +663,7 @@ Item {
                 color: Theme.tok.fg
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                        Pocod.call("wifi.connect", { ssid: root.asking, psk: text });
+                        root.join(root.asking, text);
                         root.asking = "";
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Escape) {
@@ -508,25 +681,60 @@ Item {
                 color: Theme.tok.fgFaint
             }
         }
+
+        Label {
+            visible: root.scanError !== ""
+            width: parent.width
+            leftPadding: 10
+            text: "Couldn't scan: " + root.scanError
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            font.pixelSize: 12
+            color: Theme.tok.urgent
+        }
+        Label {
+            visible: !Networking.wifiEnabled
+            leftPadding: 10
+            text: "Wi-Fi is off"
+            font.pixelSize: 13
+            color: Theme.tok.fgFaint
+        }
     }
 
     SubList {
         id: btList
 
-        // ponytail: paired devices only; pairing a new one needs a BlueZ agent, later.
-        readonly property var devices: (root.adapter?.devices.values ?? []).filter(d => d.paired || d.connected).sort((a, b) => b.connected - a.connected)
+        readonly property var all: root.adapter?.devices.values ?? []
+        readonly property var paired: all.filter(d => d.paired || d.connected).sort((a, b) => b.connected - a.connected)
+        // Not paired yet, once BlueZ knows a name (it also lists nameless beacons), and only once
+        // a search started here: BlueZ keeps what an earlier search found for a while.
+        readonly property var nearby: root.btSearched ? all.filter(d => !d.paired && !d.connected && d.deviceName !== "") : []
+        readonly property var devices: paired.concat(nearby)
+        readonly property string agentName: all.find(d => d.dbusPath === root.agent?.device)?.name ?? "the device"
 
-        function key(k) {
+        function key(k, ctrl) {
             const d = devices[root.selected];
-            if (k === Qt.Key_Up)
+            if (root.agent?.kind === "confirm" && (k === Qt.Key_Return || k === Qt.Key_Enter))
+                root.answer(true);
+            else if (k === Qt.Key_Up)
                 root.selected = Math.max(0, root.selected - 1);
             else if (k === Qt.Key_Down)
                 root.selected = Math.min(devices.length - 1, root.selected + 1);
             else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && d)
-                Pocod.call("bt.connect", { device: d.dbusPath, on: !d.connected });
+                root.btAct(d);
+            else if (k === Qt.Key_R && ctrl)
+                discover();
             else
                 return false;
             return true;
+        }
+
+        // pocod searches for 30 s; the adapter's `discovering` says while it does.
+        function discover() {
+            autoScan.stop();
+            root.btSearched = true;
+            if (root.adapter?.enabled && !root.adapter.discovering)
+                Pocod.call("bt.discover", { adapter: root.adapter.dbusPath });
         }
 
         function iconFor(d) {
@@ -536,31 +744,109 @@ Item {
 
         visible: root.view === "bt"
         title: "Bluetooth"
-        keys: [["↵", "connect or disconnect"]]
+        power: root.adapter?.enabled ?? false
+        powerDisabled: !root.adapter || root.adapter.state === BluetoothAdapterState.Blocked
+        onPowerToggled: root.toggle("bt")
+        action: root.adapter?.discovering ? "Searching…" : "Search"
+        acting: root.adapter?.discovering ?? false
+        onActed: discover()
+        keys: root.agent?.kind === "confirm" ? [["↵", "pair"], ["esc", "cancel"]] : [["↵", "connect or pair"], ["ctrl+r", "search"]]
 
-        Repeater {
-            model: btList.devices
+        // The pairing agent: a code to compare, or to type on the device.
+        Rectangle {
+            visible: root.agent !== null
+            onVisibleChanged: if (visible)
+                root.reveal(this)
+            width: parent.width
+            height: agentColumn.implicitHeight + 24
+            radius: 14
+            color: Theme.tok.selFill
+            border.width: 1.5
+            border.color: Theme.tok.selRing
 
-            ListRow {
-                required property var modelData
-                required property int index
+            Column {
+                id: agentColumn
 
-                isSelected: root.at === index
-                icon: btList.iconFor(modelData)
-                iconColor: modelData.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
-                label: modelData.name
-                value: [modelData.state === BluetoothDeviceState.Connecting ? "Connecting…" : modelData.connected ? "Connected" : "Paired", modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : ""].filter(s => s).join(" · ")
-                onClicked: {
-                    root.selected = index;
-                    Pocod.call("bt.connect", { device: modelData.dbusPath, on: !modelData.connected });
+                x: 14
+                y: 12
+                width: parent.width - 28
+                spacing: 8
+
+                Label {
+                    width: parent.width
+                    text: root.agent?.kind === "show" ? "Type this code on " + btList.agentName + ", then press its Enter key" : "Pair with " + btList.agentName + "?"
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    visible: (root.agent?.code ?? null) !== null
+                    text: root.agent?.code ?? ""
+                    font.family: Theme.tok.fontMono
+                    font.pixelSize: 24
+                    font.letterSpacing: 4
+                }
+                Label {
+                    visible: root.agent?.kind === "confirm" && (root.agent?.code ?? null) !== null
+                    text: "Pair only if the device shows the same code."
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+                Row {
+                    visible: root.agent?.kind === "confirm"
+                    spacing: 8
+
+                    PillButton {
+                        text: "Pair"
+                        primary: true
+                        onClicked: root.answer(true)
+                    }
+                    PillButton {
+                        text: "Cancel"
+                        onClicked: root.answer(false)
+                    }
                 }
             }
         }
 
+        SectionLabel {
+            visible: btList.paired.length > 0
+            text: "My devices"
+        }
+        Repeater {
+            model: btList.paired
+
+            BtRow {
+                required property var modelData
+                required property int index
+
+                device: modelData
+                at: index
+            }
+        }
+
+        SectionLabel {
+            visible: root.btSearched && (root.adapter?.enabled ?? false)
+            text: "Nearby"
+            note: btList.nearby.length > 0 ? "" : root.adapter?.discovering ? "No devices yet" : "None found"
+        }
+        Repeater {
+            model: btList.nearby
+
+            BtRow {
+                required property var modelData
+                required property int index
+
+                device: modelData
+                at: btList.paired.length + index
+            }
+        }
+
         Label {
-            visible: btList.devices.length === 0
+            visible: !(root.adapter?.enabled ?? false)
             leftPadding: 10
-            text: root.adapter?.enabled ? "No paired devices" : "Bluetooth is off"
+            text: "Bluetooth is off"
             font.pixelSize: 13
             color: Theme.tok.fgFaint
         }
@@ -619,12 +905,16 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property bool on: root.espresso.mode === index
+                readonly property bool sel: root.at === index
+
+                onSelChanged: if (sel)
+                    root.reveal(this)
 
                 width: parent.width
                 height: Math.max(58, modeText.implicitHeight + 16)
                 radius: 14
                 color: on ? Theme.tok.selFill : "transparent"
-                border.width: on || root.at === index ? 1.5 : 0
+                border.width: on || sel ? 1.5 : 0
                 border.color: Theme.tok.selRing
 
                 Icon {
@@ -691,13 +981,8 @@ Item {
             }
         }
 
-        Label {
-            topPadding: 6
-            leftPadding: 4
+        SectionLabel {
             text: "For how long"
-            font.pixelSize: 12
-            font.weight: Font.Bold
-            color: Theme.tok.fgFaint
         }
 
         Flow {
@@ -711,12 +996,16 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool on: root.espresso.until === modelData[0]
+                    readonly property bool sel: root.at === espressoList.modes.length + index
+
+                    onSelChanged: if (sel)
+                        root.reveal(this)
 
                     width: untilLabel.implicitWidth + 24
                     height: 32
                     radius: 16
                     color: on ? Theme.tok.selFill : Theme.tok.bgField
-                    border.width: on || root.at === espressoList.modes.length + index ? 1.5 : 0
+                    border.width: on || sel ? 1.5 : 0
                     border.color: Theme.tok.selRing
 
                     Label {
@@ -786,12 +1075,16 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property bool on: Pocod.config.espresso?.[modelData.key.split(".")[1]] ?? true
+                readonly property bool sel: root.at === espressoList.modes.length + espressoList.untils.length + index
+
+                onSelChanged: if (sel)
+                    root.reveal(this)
 
                 width: parent.width
                 height: 46
                 radius: 12
                 color: "transparent"
-                border.width: root.at === espressoList.modes.length + espressoList.untils.length + index ? 1.5 : 0
+                border.width: sel ? 1.5 : 0
                 border.color: Theme.tok.selRing
 
                 Column {
@@ -843,6 +1136,15 @@ Item {
         visible: root.view === "output"
         title: "Output"
         keys: [["↵", "use it"]]
+
+        // On its own the list has no volume slider above it: it brings its own.
+        Slider {
+            visible: root.single
+            icon: root.sink?.audio?.muted ? "mute" : "volume"
+            value: Math.round((root.sink?.audio?.volume ?? 0) * 100)
+            onMoved: v => Pocod.call("volume.set", { value: v / 100 })
+            onIconClicked: root.toggle("volume")
+        }
 
         Repeater {
             model: outputList.sinks
@@ -903,6 +1205,90 @@ Item {
                 onClicked: {
                     root.selected = index;
                     Pocod.call("audio.default", { node: modelData.id });
+                }
+            }
+        }
+    }
+
+    // The battery and the power profiles, from the strip's battery.
+    SubList {
+        id: powerList
+
+        readonly property var battery: UPower.displayDevice
+        readonly property var names: ({ "power-saver": "Power saver", balanced: "Balanced", performance: "Performance" })
+
+        function key(k) {
+            const p = root.profiles[root.selected];
+            if (k === Qt.Key_Up)
+                root.selected = Math.max(0, root.selected - 1);
+            else if (k === Qt.Key_Down)
+                root.selected = Math.min(root.profiles.length - 1, root.selected + 1);
+            else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && p)
+                Pocod.call("power.set", { profile: p });
+            else
+                return false;
+            return true;
+        }
+
+        function duration(seconds) {
+            const h = Math.floor(seconds / 3600), m = Math.round(seconds % 3600 / 60);
+            return (h > 0 ? h + " h " : "") + m + " min";
+        }
+
+        visible: root.view === "power"
+        title: "Power"
+        keys: [["↵", "use it"]]
+
+        Item {
+            visible: powerList.battery.isLaptopBattery
+            width: parent.width
+            height: 56
+
+            Battery {
+                id: powerBattery
+
+                x: 8
+                anchors.verticalCenter: parent.verticalCenter
+                size: 30
+                color: Theme.tok.fg
+            }
+            Column {
+                anchors.left: powerBattery.right
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+
+                Label {
+                    text: Math.round(powerList.battery.percentage * 100) + "%"
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    readonly property var b: powerList.battery
+                    text: b.state === UPowerDeviceState.Charging ? (b.timeToFull > 0 ? "Charging, full in " + powerList.duration(b.timeToFull) : "Charging") : b.state === UPowerDeviceState.FullyCharged ? "Full" : b.state === UPowerDeviceState.PendingCharge ? "Plugged in, not charging" : b.timeToEmpty > 0 ? powerList.duration(b.timeToEmpty) + " left" : "On battery"
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+            }
+        }
+
+        SectionLabel {
+            text: "Power mode"
+        }
+        Repeater {
+            model: root.profiles
+
+            ListRow {
+                required property string modelData
+                required property int index
+
+                isSelected: root.at === index
+                icon: "bolt"
+                iconColor: modelData === root.profile || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+                label: powerList.names[modelData]
+                value: modelData === root.profile ? "Current" : ""
+                onClicked: {
+                    root.selected = index;
+                    Pocod.call("power.set", { profile: modelData });
                 }
             }
         }
@@ -1176,49 +1562,113 @@ Item {
         }
     }
 
-    // A list one level deeper: "Controls › title", its rows, and its keys.
-    component SubList: Column {
+    // A list one level deeper: "Controls › title", its rows, and its keys. A list with `power`
+    // has its on/off switch in the header; one with `action` a button such as Rescan. It takes
+    // the column's height and its rows scroll, so a growing list never resizes the panel.
+    component SubList: Item {
         id: sub
 
         property string title
         property var keys: []
+        property var power: undefined
+        property bool powerDisabled: false
+        property string action
+        property bool acting
         default property alias rows: list.data
+        // The height that shows every row without scrolling.
+        readonly property real naturalHeight: subHeader.height + 10 + list.implicitHeight + 10 + subKeys.height
+
+        signal powerToggled
+        signal acted
 
         width: root.width
-        spacing: 10
+        height: root.height
+
+        // Each time a list opens it starts at the top.
+        onVisibleChanged: if (visible)
+            subFlick.contentY = 0
 
         Item {
+            id: subHeader
+
             width: parent.width
-            height: 20
+            height: 28
 
             Row {
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
 
                 Label {
+                    visible: !root.single
                     text: "Controls ›"
                     font.pixelSize: 13
                     color: Theme.tok.fgFaint
                 }
                 Label {
                     text: sub.title
-                    font.pixelSize: 13
-                    font.weight: Font.Bold
+                    font.pixelSize: root.single ? 15 : 13
+                    font.weight: root.single ? Font.DemiBold : Font.Bold
                 }
             }
-            Key {
+            Row {
                 anchors.right: parent.right
-                keys: "esc"
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 10
+
+                PillButton {
+                    visible: sub.action !== "" && sub.power !== false
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 26
+                    text: sub.action
+                    faint: sub.acting
+                    onClicked: sub.acted()
+                }
+                Switch {
+                    visible: sub.power !== undefined
+                    anchors.verticalCenter: parent.verticalCenter
+                    on: sub.power === true
+                    opacity: sub.powerDisabled ? 0.5 : 1
+
+                    Hit {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        radius: 14
+                        enabled: !sub.powerDisabled
+                        onClicked: sub.powerToggled()
+                    }
+                }
+                Key {
+                    anchors.verticalCenter: parent.verticalCenter
+                    keys: "esc"
+                }
             }
         }
 
-        Column {
-            id: list
+        Flickable {
+            id: subFlick
 
+            // What root.reveal looks for.
+            readonly property bool revealer: true
+
+            y: subHeader.height + 10
             width: parent.width
-            spacing: 2
+            height: subKeys.y - y - 10
+            contentHeight: list.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: list
+
+                width: parent.width
+                spacing: 2
+            }
         }
 
         Row {
+            id: subKeys
+
+            y: parent.height - height
             spacing: 12
 
             Repeater {
@@ -1253,8 +1703,14 @@ Item {
         property string label
         property string value
         property bool secure
+        // Waiting on an action: the value pulses. A failure shows its value in the urgent colour.
+        property bool busy
+        property bool bad
 
         signal clicked
+
+        onIsSelectedChanged: if (isSelected)
+            root.reveal(listRow)
 
         width: parent?.width ?? 0
         height: 44
@@ -1290,7 +1746,22 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: listRow.value
                 font.pixelSize: 12
-                color: Theme.tok.fgFaint
+                color: listRow.bad ? Theme.tok.urgent : listRow.busy ? Theme.tok.accent : Theme.tok.fgFaint
+
+                SequentialAnimation on opacity {
+                    running: listRow.busy && Theme.motion !== "off"
+                    loops: Animation.Infinite
+                    onRunningChanged: if (!running)
+                        rowValue.opacity = 1
+                    NumberAnimation {
+                        to: 0.4
+                        duration: 600
+                    }
+                    NumberAnimation {
+                        to: 1
+                        duration: 600
+                    }
+                }
             }
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
@@ -1303,6 +1774,118 @@ Item {
         Hit {
             anchors.fill: parent
             onClicked: listRow.clicked()
+        }
+    }
+
+    // A Bluetooth device in the list: its state, what an action waits on, or why it failed.
+    component BtRow: ListRow {
+        property var device
+        property int at
+        readonly property bool waiting: root.btBusy.device === device.dbusPath
+        readonly property bool failed: root.btFailed.device === device.dbusPath
+        readonly property string status: device.state === BluetoothDeviceState.Connecting ? "Connecting…" : device.state === BluetoothDeviceState.Disconnecting ? "Disconnecting…" : device.pairing ? "Pairing…" : device.connected ? "Connected" : device.paired ? "Paired" : ""
+
+        isSelected: root.at === at
+        icon: btList.iconFor(device)
+        iconColor: device.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+        label: device.name
+        busy: waiting || status.endsWith("…")
+        bad: failed && !busy
+        value: waiting ? root.btBusy.text : busy ? status : [failed ? root.btFailed.why : status, device.batteryAvailable ? Math.round(device.battery * 100) + "%" : ""].filter(s => s).join(" · ")
+        onClicked: {
+            root.selected = at;
+            root.btAct(device);
+        }
+    }
+
+    // A small heading over part of a list.
+    // A small heading over part of a list; `note` beside it in a lighter weight, as "None yet".
+    component SectionLabel: Row {
+        id: sectionLabel
+
+        property string text
+        property string note
+
+        topPadding: 6
+        leftPadding: 4
+        spacing: 8
+
+        Label {
+            text: sectionLabel.text
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            color: Theme.tok.fgFaint
+        }
+        Label {
+            visible: sectionLabel.note !== ""
+            text: sectionLabel.note
+            font.pixelSize: 12
+            color: Theme.tok.fgFaint
+        }
+    }
+
+    // A Wi-Fi network in the list: joining, why it failed, or whether it is open.
+    component NetworkRow: ListRow {
+        id: networkRow
+
+        property var network
+        property int at
+        readonly property bool failed: root.wifiFailed.ssid === network.name
+
+        isSelected: root.at === at
+        icon: "wifi"
+        level: Math.round(network.signalStrength * 100)
+        iconColor: network.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+        label: network.name
+        busy: root.joining === network.name || network.state === ConnectionState.Connecting
+        bad: failed && !busy
+        value: busy ? "Joining…" : network.connected ? "Connected" : failed ? root.wifiFailed.why : !network.known && network.security === WifiSecurityType.Open ? "Open" : ""
+        secure: network.security !== WifiSecurityType.Open
+        onClicked: {
+            root.selected = at;
+            wifiList.connect(network);
+        }
+
+        // NetworkManager gave up after joining began: a wrong password asks again.
+        Connections {
+            target: networkRow.network
+
+            function onConnectionFailed(reason) {
+                const why = { [ConnectionFailReason.NoSecrets]: "Wrong password", [ConnectionFailReason.WifiAuthTimeout]: "No answer", [ConnectionFailReason.WifiNetworkLost]: "Out of range" };
+                root.wifiFailed = { ssid: networkRow.network.name, why: why[reason] ?? "Couldn't join" };
+                if (reason === ConnectionFailReason.NoSecrets && networkRow.network.security !== WifiSecurityType.Open)
+                    wifiList.ask(networkRow.network.name);
+            }
+        }
+    }
+
+    // A rounded text button; `primary` fills it as Glass fills with the accent, Calm with the text colour.
+    component PillButton: Rectangle {
+        id: pill
+
+        property string text
+        property bool primary
+        property bool faint
+
+        signal clicked
+
+        width: pillLabel.implicitWidth + 28
+        height: 32
+        radius: height / 2
+        color: primary ? (root.glass ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.bgField
+
+        Label {
+            id: pillLabel
+
+            anchors.centerIn: parent
+            text: pill.text
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            color: pill.primary ? Theme.tok.onAccent : pill.faint ? Theme.tok.fgFaint : Theme.tok.fg
+        }
+        Hit {
+            anchors.fill: parent
+            onClicked: pill.clicked()
         }
     }
 

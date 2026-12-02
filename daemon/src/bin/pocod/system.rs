@@ -12,6 +12,10 @@ use zbus::{
 const NM: &str = "org.freedesktop.NetworkManager";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager";
 const NM_WIFI_DEVICE: u32 = 2;
+/// How often `wifi.scan` looks for the results, and when it stops waiting: after 15 s.
+const SCAN_POLL: std::time::Duration = std::time::Duration::from_millis(500);
+const SCAN_POLLS: u32 = 30;
+const DISCOVERY: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -63,6 +67,7 @@ async fn wifi_devices(bus: &Connection) -> Result<Vec<OwnedObjectPath>, String> 
     Ok(wifi)
 }
 
+/// Scans and returns once NetworkManager has the results: its `LastScan` changes.
 pub async fn wifi_scan(bus: &Connection) -> Result<(), String> {
     for path in wifi_devices(bus).await? {
         let wireless = proxy(
@@ -72,10 +77,18 @@ pub async fn wifi_scan(bus: &Connection) -> Result<(), String> {
             "org.freedesktop.NetworkManager.Device.Wireless",
         )
         .await?;
+        let last = |w: Proxy<'static>| async move { w.get_property::<i64>("LastScan").await };
+        let before = last(wireless.clone()).await.map_err(err)?;
         wireless
             .call::<_, _, ()>("RequestScan", &(HashMap::<&str, Value>::new(),))
             .await
             .map_err(err)?;
+        for _ in 0..SCAN_POLLS {
+            tokio::time::sleep(SCAN_POLL).await;
+            if last(wireless.clone()).await.map_err(err)? != before {
+                break;
+            }
+        }
     }
     Ok(())
 }
@@ -208,6 +221,33 @@ pub async fn bt_connect(bus: &Connection, device: &str, on: bool) -> Result<(), 
         .call::<_, _, ()>(if on { "Connect" } else { "Disconnect" }, &())
         .await
         .map_err(err)
+}
+
+/// Looks for devices nearby for `DISCOVERY`, then stops: BlueZ lists what it finds as it goes.
+pub async fn bt_discover(bus: &Connection, adapter: &str) -> Result<(), String> {
+    let adapter = proxy(bus, "org.bluez", adapter, "org.bluez.Adapter1").await?;
+    match adapter.call::<_, _, ()>("StartDiscovery", &()).await {
+        Ok(()) => {}
+        // A search already running from pocod ends on its own.
+        Err(e) if e.to_string().contains("InProgress") => return Ok(()),
+        Err(e) => return Err(err(e)),
+    }
+    tokio::time::sleep(DISCOVERY).await;
+    let _ = adapter.call::<_, _, ()>("StopDiscovery", &()).await;
+    Ok(())
+}
+
+/// Pairs (the agent shows or confirms a code meanwhile), trusts so the device may reconnect
+/// by itself, then connects.
+pub async fn bt_pair(bus: &Connection, device: &str) -> Result<(), String> {
+    let device = proxy(bus, "org.bluez", device, "org.bluez.Device1").await?;
+    match device.call::<_, _, ()>("Pair", &()).await {
+        Ok(()) => {}
+        Err(e) if e.to_string().contains("AlreadyExists") => {}
+        Err(e) => return Err(err(e)),
+    }
+    device.set_property("Trusted", true).await.map_err(err)?;
+    device.call::<_, _, ()>("Connect", &()).await.map_err(err)
 }
 
 /// Removes the pairing from BlueZ, through the adapter the device hangs under.

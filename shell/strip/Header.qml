@@ -12,7 +12,8 @@ import qs
 import qs.kit
 
 // The strip's segments (board HBarExpand): workspaces, the focused window, the clock, the
-// tray, status and the unread count. The same row heads the expanded panel.
+// tray, status and the unread count. The same row heads the expanded panel. Each status icon
+// and the Espresso chip open their own part of Controls, as the media chip opens the player.
 Item {
     id: root
 
@@ -23,6 +24,8 @@ Item {
     signal trayList
     signal trayMenu(var item, real x)
     signal privacy(real x)
+    // One of Controls' lists on its own, under the icon that was clicked: "wifi", "bt", "volume", "power", "espresso".
+    signal section(string view, real x)
 
     // Tray items in the strip: strip.tray.shown, or the first four.
     readonly property var trayItems: SystemTray.items.values
@@ -142,7 +145,7 @@ Item {
                             anchors.centerIn: parent
                             source: trayItem.modelData.icon
                             fallback: "cube"
-                            size: 15
+                            size: 17
                             color: Theme.tok.fgMuted
                         }
 
@@ -206,8 +209,10 @@ Item {
             }
         }
 
-        // A chip while Espresso is on, so you never forget the laptop won't sleep. Clicking turns it off.
+        // A chip while Espresso is on, so you never forget the laptop won't sleep.
         Rectangle {
+            id: espressoChip
+
             visible: Pocod.controls.espresso.mode > 0
             implicitWidth: espressoRow.implicitWidth + 18
             implicitHeight: 26
@@ -224,7 +229,7 @@ Item {
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
                     icon: Pocod.controls.espresso.mode === 2 ? "doppio" : "espresso"
-                    size: 13
+                    size: 15
                     color: Theme.tok.fg
                 }
                 Label {
@@ -236,7 +241,7 @@ Item {
             }
             Hit {
                 anchors.fill: parent
-                onClicked: Pocod.call("espresso.set", { mode: 0 })
+                onClicked: root.section("espresso", espressoChip.mapToItem(null, espressoChip.width / 2, 0).x)
             }
         }
 
@@ -265,7 +270,7 @@ Item {
 
                         anchors.verticalCenter: parent.verticalCenter
                         icon: Privacy.icon(modelData)
-                        size: 14
+                        size: 16
                         filled: true
                         color: Privacy.tint(modelData)
                     }
@@ -277,52 +282,63 @@ Item {
             }
         }
 
-        Segment {
-            pad: 12
-            onClicked: root.column("controls")
+        Row {
+            // A connected headset (HHeadphones): its peek folds into this icon.
+            StatusIcon {
+                visible: (Bluetooth.devices.values ?? []).some(d => d.connected && (d.icon ?? "").startsWith("audio"))
+                view: "bt"
 
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 12
-
-                // A connected headset (HHeadphones): its peek folds into this icon.
                 Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: (Bluetooth.devices.values ?? []).some(d => d.connected && (d.icon ?? "").startsWith("audio"))
+                    anchors.centerIn: parent
                     icon: "headphones"
-                    size: 16
+                    size: 19
                     color: Theme.tok.fg
                 }
+            }
+            StatusIcon {
+                view: "wifi"
+
                 Icon {
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.centerIn: parent
                     icon: "wifi"
-                    size: 16
+                    size: 19
                     level: root.wifi ? Math.round(root.wifi.signalStrength * 100) : 0
                     color: Theme.tok.fg
                 }
+            }
+            StatusIcon {
+                visible: root.sink !== null
+                view: "volume"
+
                 Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.sink !== null
+                    anchors.centerIn: parent
                     icon: root.sink?.audio?.muted ? "mute" : "volume"
-                    size: 16
+                    size: 19
                     level: Math.round((root.sink?.audio?.volume ?? 0) * 100)
                     color: Theme.tok.fg
                 }
+            }
+            StatusIcon {
+                visible: root.battery.isLaptopBattery
+                view: "power"
+                width: batteryRow.implicitWidth + 16
+
                 Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.battery.isLaptopBattery
-                    spacing: 4
+                    id: batteryRow
+
+                    anchors.centerIn: parent
+                    spacing: 5
 
                     Battery {
                         anchors.verticalCenter: parent.verticalCenter
-                        size: 18
+                        size: 21
                         color: Theme.tok.fg
                     }
                     // Kept when the strip expands, so the row doesn't shift under the pointer.
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: Math.round(root.battery.percentage * 100) + "%"
-                        font.pixelSize: 12
+                        font.pixelSize: 13
                         font.weight: Font.DemiBold
                     }
                 }
@@ -341,13 +357,13 @@ Item {
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "bell"
-                    size: 14
+                    size: 16
                     color: Theme.tok.fg
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Pocod.unread
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     font.weight: Font.Bold
                 }
             }
@@ -437,6 +453,22 @@ Item {
         Hit {
             anchors.fill: parent
             onClicked: Pocod.call("ui", { surface: "player" })
+        }
+    }
+
+    // A status icon in its own round hit area, which opens `view` under it.
+    component StatusIcon: Item {
+        id: statusIcon
+
+        property string view
+
+        width: 31
+        height: 30
+
+        Hit {
+            anchors.fill: parent
+            radius: 15
+            onClicked: root.section(statusIcon.view, statusIcon.mapToItem(null, statusIcon.width / 2, 0).x)
         }
     }
 

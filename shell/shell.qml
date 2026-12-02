@@ -11,7 +11,7 @@ ShellRoot {
         hidden: strip.panelOpen
     }
     Osd {
-        quiet: strip.open === "controls"
+        quiet: strip.open === "controls" || strip.open === "section"
     }
     Strip {
         id: strip
