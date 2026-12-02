@@ -39,6 +39,7 @@ theme = "auto"     # "dark", "light" or "auto": light from 07:00 to 19:30
 accent = ""        # "#RRGGBB", or "" for the skin's own
 motion = "full"    # "full", "reduced" or "off"
 wallpaper = ""     # a path, or "" for blooms
+keys = "pc"        # keycaps: "pc" (Super, Alt, Ctrl) or "mac" (⌘ ⌥ ⌃)
 
 [strip]
 mode = "hidden"    # "hidden", "events" or "always"
@@ -185,7 +186,7 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 | `=` | calc | `qalc`'s answer: ↵ copies it. An expression typed without `=` gets an answer row too, and so does an amount with no operator: a number with a currency code or sign (`10usd`, `$10`) or with a unit from outside the metric system (`5ft`, `3 cups`, `70°F`). Money comes out in euros and units in metric (°C, litres, km/h) unless you name one with `to` (`10 USD to GBP`). ` in ` doesn't convert: qalc reads it as inches. |
 | `~` `@` `;` `pw ` | people, agent, chars, pw | not built yet: the palette says so |
 
-↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.
+↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `keycaps`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.
 
 Apps start as niri's children through its socket. Apps that run in a terminal start with `xdg-terminal-exec`. The empty palette shows what you ran recently, kept in `~/.local/state/poco/recent.json`.
 

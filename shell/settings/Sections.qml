@@ -186,6 +186,7 @@ QtObject {
         { group: "INPUT", icon: "keyboard", title: "Keyboard", cols: [[root.niriNote]] },
         { group: "INPUT", icon: "key", title: "Shortcuts", cols: [[
                 note("key", "poco's keys are in niri/poco.kdl, which pocod writes. Recording new keys here isn't built yet.", ""),
+                grp("", [seg("Keycaps", "appearance.keys", [["Super Alt Ctrl", "pc"], ["⌘ ⌥ ⌃", "mac"]], "Symbols as on a Mac keyboard")]),
                 grp("", [
                     { t: "key", l: "Open palette", k: "mod+space" },
                     { t: "key", l: "Push to talk", k: "mod+v" },

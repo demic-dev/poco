@@ -11,6 +11,8 @@ Singleton {
     readonly property string themeSetting: Pocod.config.appearance?.theme ?? "auto"
     readonly property string accentSetting: Pocod.config.appearance?.accent ?? ""
     readonly property string motion: Pocod.config.appearance?.motion ?? "full"
+    // Keycaps: "pc" names the keys (Super, Alt, Ctrl), "mac" draws their symbols (⌘ ⌥ ⌃).
+    readonly property bool macKeys: Pocod.config.appearance?.keys === "mac"
 
     // "auto" is light from 07:00 to 19:30, as Settings › Appearance says.
     readonly property int minuteOfDay: Clock.hours * 60 + Clock.minutes
@@ -34,7 +36,6 @@ Singleton {
 
     function resolve(skin, theme, accent) {
         const shared = {
-            mod: "Super",
             fontUi: "Manrope",
             fontMono: "JetBrains Mono",
             sizeBar: 38,

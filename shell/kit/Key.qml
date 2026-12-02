@@ -1,13 +1,13 @@
 import QtQuick
 import qs
 
-// Keycaps as the canvas's Key component draws them: "mod+shift+↵" is Super, Shift, ↵.
+// Keycaps as the canvas's Key component draws them: "mod+shift+↵" is Super, Shift, ↵, or ⌘ ⇧ ↵.
 Row {
     id: root
 
     property string keys
 
-    readonly property var names: ({ mod: Theme.tok.mod, ctrl: "Ctrl", shift: "Shift", alt: "Alt", esc: "Esc", tab: "Tab", space: "Space" })
+    readonly property var names: Theme.macKeys ? ({ mod: "⌘", ctrl: "⌃", shift: "⇧", alt: "⌥", esc: "Esc", tab: "Tab", space: "Space" }) : ({ mod: "Super", ctrl: "Ctrl", shift: "Shift", alt: "Alt", esc: "Esc", tab: "Tab", space: "Space" })
 
     spacing: 3
 

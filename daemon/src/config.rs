@@ -9,6 +9,7 @@ theme = "auto"
 accent = ""
 motion = "full"
 wallpaper = ""
+keys = "pc"
 
 [strip]
 mode = "hidden"
@@ -37,6 +38,7 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.skin", &["calm", "glass"]),
     ("appearance.theme", &["dark", "light", "auto"]),
     ("appearance.motion", &["full", "reduced", "off"]),
+    ("appearance.keys", &["pc", "mac"]),
     ("strip.mode", &["hidden", "events", "always"]),
 ];
 

@@ -31,6 +31,7 @@ Item {
         { id: "skin", title: "Skin", key: "appearance.skin", icon: "sliders", choices: ["calm", "glass"] },
         { id: "theme", title: "Theme", key: "appearance.theme", icon: "moon", choices: ["dark", "light", "auto"] },
         { id: "motion", title: "Motion", key: "appearance.motion", icon: "sparkle", choices: ["full", "reduced", "off"] },
+        { id: "keycaps", title: "Keycaps", key: "appearance.keys", icon: "key", choices: ["pc", "mac"] },
         { id: "strip", title: "Peek strip", key: "strip.mode", icon: "window", choices: ["hidden", "events", "always"] },
         { id: "accent", title: "Accent", key: "appearance.accent", icon: "sliders", choices: [], own: "the skin's own" }
     ]
