@@ -36,6 +36,12 @@ Turn it on in NixOS with the flake's `nixosModules.default` and `programs.poco.p
 
 What doesn't work: a dialog can't attach to the app's window (layer shell has no such thing), so it sits in the middle of the screen; Print has no preview, since the app sends the document only after the dialog; “Only this time” takes the grant back from the permission store a few seconds later, for the camera, microphone and location; the camera has no live preview. niri offers no remote input and no global shortcuts, so RemoteDesktop and GlobalShortcuts aren't offered, and “Part of the screen” and a window's own sound aren't possible.
 
+## Online accounts
+
+Settings › Online accounts is a face for GNOME Online Accounts (board HAccounts): goa-daemon keeps the accounts and their secrets, so Evolution, Calendar, Contacts and the file chooser use them unchanged. It lists the accounts with a switch per service, removes them, and adds the ones that sign in with a password: Nextcloud (an app password), WebDAV, and IMAP and SMTP. Google, Microsoft, Exchange and Kerberos sign in through GNOME Online Accounts' own dialog, which poco can't open; add them there and they show up here.
+
+Today's events (under the month in the panel) and the palette's contacts (`people mar`) come from Evolution Data Server. Both need the services: `services.gnome.gnome-online-accounts.enable` and `services.gnome.evolution-data-server.enable` in NixOS.
+
 ## Providers
 
 A provider is one TOML file in `~/.config/poco/providers` (board HProviders). The palette asks it when you type its prefix (a word and a space, or a symbol), and in results without a prefix unless `mixed = "prefix"`. Settings › Providers lists them with the built-in ones, shows how each answered, and edits the files. Files in `providers/drafts/` wait there until you review them and turn them on.

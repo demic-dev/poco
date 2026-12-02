@@ -2,7 +2,8 @@ import QtQuick
 import qs
 import qs.kit
 
-// The month, under the clock (board HBarExpand). Weeks start on Monday.
+// The month, under the clock (board HBarExpand), and today's events from every calendar
+// account (board HAccounts), which pocod reads from Evolution Data Server. Weeks start on Monday.
 Column {
     id: root
 
@@ -17,6 +18,12 @@ Column {
         for (let d = 1; d <= count; d++)
             days.push(d);
         return days;
+    }
+
+    property var events: ({ connected: false, items: [] })
+
+    function refresh() {
+        Pocod.call("calendar.today", {}, r => root.events = r);
     }
 
     function isoWeek(d) {
@@ -92,6 +99,77 @@ Column {
                     font.weight: parent.isToday ? Font.Bold : Font.Medium
                     color: parent.isToday ? (Theme.skin === "glass" ? Theme.tok.onAccent : Theme.dark ? "#16171A" : "#FFFFFF") : parent.modelData < root.today.getDate() ? Theme.tok.fgFaint : Theme.tok.fg
                 }
+            }
+        }
+    }
+
+    onVisibleChanged: if (visible)
+        refresh()
+
+    Timer {
+        interval: 60000
+        repeat: true
+        running: root.visible
+        onTriggered: root.refresh()
+    }
+
+    Column {
+        width: parent.width
+        spacing: 6
+
+        Label {
+            text: "Today"
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            color: Theme.tok.fgFaint
+        }
+        Repeater {
+            model: root.events.items.slice(0, 4)
+
+            Row {
+                required property var modelData
+                required property int index
+
+                width: parent.width
+                height: 38
+                spacing: 10
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 3
+                    height: 26
+                    radius: 1.5
+                    color: index % 2 === 1 ? Theme.tok.ok : Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fgMuted
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 13
+
+                    Label {
+                        width: parent.width
+                        text: modelData.title
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        width: parent.width
+                        text: modelData.when + "  " + modelData.source
+                        font.pixelSize: 11
+                        color: Theme.tok.fgFaint
+                    }
+                }
+            }
+        }
+        Label {
+            visible: root.events.items.length === 0
+            text: root.events.connected ? "Nothing today" : "No calendar connected"
+            font.pixelSize: 12
+            color: Theme.tok.fgFaint
+
+            Hit {
+                anchors.fill: parent
+                enabled: !root.events.connected
+                onClicked: Pocod.call("ui", { surface: "settings", section: "Online accounts" })
             }
         }
     }

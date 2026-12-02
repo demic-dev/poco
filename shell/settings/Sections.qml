@@ -13,6 +13,68 @@ QtObject {
     id: root
 
     required property var win
+    // GNOME Online Accounts (board HAccounts): {running, items: [{path, provider, name, who, services, attention}]}.
+    property var goa: ({ running: false, items: [] })
+    // The add form's fields, changed in place while you type, so the page isn't rebuilt (and
+    // the field doesn't lose the keyboard) on every key; only an error rebuilds it.
+    readonly property var form: ({ server: "", user: "", password: "" })
+    property string formError: ""
+    // Providers goa-daemon syncs for, with what each can do; the browser sign-ins it drives
+    // itself through its own dialog, which poco can't open.
+    readonly property var goaProviders: [
+        { id: "owncloud", letter: "N", name: "Nextcloud", what: "Calendar, Contacts, Files", password: "App password" },
+        { id: "google", letter: "G", name: "Google", what: "Mail, Calendar, Contacts, Files" },
+        { id: "ms_graph", letter: "M", name: "Microsoft 365", what: "Mail, Calendar, Contacts, Files" },
+        { id: "exchange", letter: "E", name: "Microsoft Exchange", what: "Mail, Calendar, Contacts" },
+        { id: "imap_smtp", letter: "@", name: "IMAP and SMTP", what: "Mail", password: "Password" },
+        { id: "webdav", icon: "server", name: "WebDAV", what: "Calendar, Contacts, Files", password: "Password" },
+        { id: "kerberos", icon: "key", name: "Enterprise login (Kerberos)", what: "Tickets" }
+    ]
+
+    // Settings › Online accounts › an account, or adding one.
+    function account(a) {
+        if (a.add) {
+            const p = goaProviders.find(x => x.id === a.add);
+            const set = (k, v) => form[k] = v;
+            const signIn = () => {
+                Pocod.call("accounts.add", { provider: p.id, server: form.server, user: form.user, password: form.password }, r => {
+                    root.formError = r.error ?? "";
+                    if (!r.error) {
+                        form.password = "";
+                        root.win.device = null;
+                        root.win.refresh();
+                    }
+                });
+            };
+            if (!p.password)
+                return { icon: "globe", title: "Add " + p.name, sub: "Signs in in your browser", cols: [[note("globe", `${p.name} signs in in your browser, through GNOME Online Accounts' own dialog. poco can't open that dialog yet, so add it there; it shows up here once added.`, "")]] };
+            const server = () => form.server.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+            return { icon: "globe", title: "Add " + p.name, sub: p.id === "owncloud" ? "Self-hosted" : p.name, cols: [[
+                        grp("", [
+                            { t: "field", l: "Server", v: form.server, hint: p.id === "imap_smtp" ? "imap.example.org" : "cloud.example.org", set: v => set("server", v) },
+                            { t: "field", l: "Username", v: form.user, set: v => set("user", v) },
+                            { t: "field", l: p.password, v: form.password, secret: true, set: v => set("password", v), done: signIn }
+                        ]),
+                        root.formError !== "" ? note("alert", root.formError, "urgent") : null,
+                        grp("", [
+                            p.id === "owncloud" ? { t: "btn", l: "Never your main password", btn: "Create an app password", act: () => server() !== "" && root.open("https://" + server() + "/settings/user/security") } : null,
+                            { t: "btn", l: "Sign in", btn: "Sign in", act: signIn }
+                        ].filter(x => x))
+                    ].filter(x => x)], cap: p.id === "owncloud" ? "Never your main password. The link opens your server's security page in the browser, where you can create one and revoke it later." : "" };
+        }
+        const live = goa.items.find(x => x.path === a.path) ?? a;
+        const names = { mail: ["note", "Mail"], calendar: ["calendar", "Calendar"], contacts: ["note", "Contacts"], files: ["folder", "Files"] };
+        return { icon: "globe", title: live.name, sub: live.who, cols: [[
+                    live.attention ? note("alert", "The sign-in expired. Sign in again in GNOME Online Accounts.", "urgent") : null,
+                    grp("", Object.keys(live.services ?? {}).map(k => ({ t: "toggle", l: names[k][1], sub: k === "files" ? "In Files and the file chooser" : "", get: () => live.services[k], set: on => Pocod.call("accounts.set", { path: live.path, service: k, on: on }, () => root.win.refresh()) }))),
+                    grp("", [{ t: "value", l: "Signed in as", v: live.identity }]),
+                    grp("", [{ t: "btn", l: "Remove account", btn: "Remove account", sub: "Drops the local copies of its calendars and contacts; nothing on the server is touched.", danger: true, act: () => Pocod.call("accounts.remove", { path: live.path }, () => {
+                                    root.win.device = null;
+                                    root.win.refresh();
+                                }) }])
+                ].filter(x => x)], cap: "Turn off what you don't want synced." };
+    }
+
     // Apps the permission store allows for good (board HPortals): {app, what, table, id}.
     property var allowed: []
 
@@ -292,6 +354,17 @@ QtObject {
                     off(sw("Visible to others", "", "Only while this page is open"), false),
                     { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: root.iconOf(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
                 ])
+            ]] },
+        // Board HAccounts: a face for GNOME Online Accounts.
+        { group: "HARDWARE", icon: "globe", title: "Online accounts", cap: "Each account says what it's used for. Mail, calendars, contacts and files show up in every app that uses GNOME Online Accounts: Evolution, Calendar, Contacts and the file chooser.", cols: [[
+                root.goa.running ? null : note("alert", "GNOME Online Accounts isn't running. In NixOS: services.gnome.gnome-online-accounts.enable, and services.gnome.evolution-data-server.enable for calendars and contacts.", "warn"),
+                grp("Your accounts", root.goa.items.length === 0 ? [{ t: "ro", l: "No accounts yet", v: "" }] : root.goa.items.map(a => ({ t: "value", l: a.name, sub: a.who + (a.attention ? "  ·  sign in again" : ""), v: Object.keys(a.services).filter(k => a.services[k]).map(k => k[0].toUpperCase() + k.slice(1)).join(", "), chev: true, act: () => root.win.device = { goa: a } })))
+            ].filter(x => x), [
+                grp("Add an account", root.goaProviders.map(p => ({ t: "value", l: p.name, sub: p.what, v: "", chev: true, act: () => {
+                            Object.assign(root.form, { server: "", user: "", password: "" });
+                            root.formError = "";
+                            root.win.device = { goa: { add: p.id } };
+                        } })))
             ]] },
         { group: "HARDWARE", icon: "phone", title: "Phone", feature: "phone", cols: [[
                 note("phone", "Open KDE Connect on Android or Tether on iPhone, on the same Wi-Fi.", ""),

@@ -1,6 +1,7 @@
 //! pocod: serves JSON lines on $XDG_RUNTIME_DIR/poco.sock, owns poco's config
 //! and is the notification server.
 
+mod accounts;
 mod activity;
 mod agent;
 mod apply;
@@ -639,6 +640,8 @@ async fn handle(
             } else if let Some(reply) = rules::handle(op).await {
                 reply
             } else if let Some(reply) = overrides::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = accounts::handle(op, &req).await {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))

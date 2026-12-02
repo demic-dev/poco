@@ -21,6 +21,8 @@ Item {
     property var undo: []
     // logind's sleep and idle inhibitors, for `> awake`.
     property var awake: []
+    // What the address books answered: {query, items: [{name, email, phone, source}]}.
+    property var contacts: ({ query: "", items: [] })
     // What each provider file answered: file → {query, rows}.
     property var answers: ({})
 
@@ -350,6 +352,18 @@ Item {
             return ranked(awakeRows(), q, []);
         if (mode === "calc")
             return answer && answer.expr === q ? [answerRow(answer)] : [];
+        if (mode === "contacts")
+            return contacts.items.map(c => ({
+                        key: "",
+                        kind: "contact",
+                        title: c.name || c.email,
+                        note: [c.email || c.phone, c.source].filter(x => x).join("  "),
+                        icon: "note",
+                        m: { score: 0, at: -1, len: 0 },
+                        run: c.email ? () => Pocod.call("launch", { argv: ["xdg-open", "mailto:" + c.email] }) : null,
+                        second: c.email ? { label: "Copy the address", run: () => Pocod.call("clip.copy", { text: c.email }) } : null,
+                        actions: (c.email ? [{ label: "Write an email", key: "↵" }, { label: "Copy the address", key: "ctrl+↵" }] : [])
+                    }));
         if (mode.startsWith("prov:")) {
             const p = files.find(f => f.file === mode.slice(5));
             return p ? answered(p.file, q).map(r => fileRow(p, r, 0)) : [];

@@ -32,7 +32,7 @@ PanelWindow {
     readonly property var amount: /^(\d[\d.,]*\s*(in|inch(es)?|ft|foot|feet|yd|yards?|mi|miles?|lbs?|pounds?|oz|ounces?|stones?|gal|gallons?|qt|quarts?|pints?|cups?|tbsp|tsp|mph|knots?|acres?|°f|fahrenheit|psi|[a-z]{3})|[$£¥]\s*\d[\d.,]*)$/i
 
     readonly property var prefixes: ({ ">": "cmd", "/": "find", ".": "apps", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
-    readonly property var words: ({ cb: "clip", pw: "pw", menu: "menubar" })
+    readonly property var words: ({ cb: "clip", pw: "pw", menu: "menubar", people: "contacts" })
     // The disabled provider behind each mode that has none yet.
     readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", pw: "pw.list", voice: "voice.listen", menubar: "menubar.list" })
 
@@ -65,6 +65,8 @@ PanelWindow {
         message = null;
         if (m === "clip")
             Pocod.call("clip.list", {}, reply => providers.clipboard = reply.items ?? []);
+        if (m === "contacts")
+            contactsTimer.restart();
         if (m === "chars")
             chars.reset();
         if (m === "activity")
@@ -216,6 +218,17 @@ PanelWindow {
         }
     }
 
+    // Contacts from every address book (board HAccounts), through pocod and EDS.
+    Timer {
+        id: contactsTimer
+
+        interval: 150
+        onTriggered: {
+            const q = input.text.trim();
+            Pocod.call("contacts.search", { query: q }, reply => providers.contacts = { query: q, items: reply.items ?? [] });
+        }
+    }
+
     MouseArea {
         id: catcher
 
@@ -319,7 +332,7 @@ PanelWindow {
                                 id: chip
 
                                 anchors.centerIn: parent
-                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode.startsWith("prov:") ? (providers.files.find(p => "prov:" + p.file === root.mode)?.prefix ?? "") : root.mode
+                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode.startsWith("prov:") ? (providers.files.find(p => "prov:" + p.file === root.mode)?.prefix ?? "") : root.mode === "contacts" ? "people" : root.mode
                                 font.family: root.mode === "chars" ? Theme.tok.fontMono : Theme.tok.fontUi
                                 font.pixelSize: root.mode === "chars" ? 13 : 12
                                 font.weight: Font.Bold
@@ -388,6 +401,8 @@ PanelWindow {
                                         calcTimer.restart();
                                     if (root.mode.startsWith("prov:") || (root.mode === "all" && q !== ""))
                                         askTimer.restart();
+                                    if (root.mode === "contacts")
+                                        contactsTimer.restart();
                                     if (root.mode === "all" && q.split(/\s+/).length >= 3)
                                         Pocod.call("words.query", { text: q });
                                 }

@@ -40,7 +40,7 @@ Scope {
 
     // A Bluetooth device whose page is open, over its section.
     property var device: null
-    readonly property var section: device ? sections.device(device) : sections.all[current]
+    readonly property var section: device ? (device.goa ? sections.account(device.goa) : sections.device(device)) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
     // Tokens only this window uses (HSettingsGlass renderVals).
@@ -80,6 +80,7 @@ Scope {
 
     function refresh() {
         Pocod.call("portal.allowed", {}, r => sections.allowed = r.items ?? []);
+        Pocod.call("accounts.list", {}, r => sections.goa = r);
         Pocod.call("permanent.status", {}, r => {
             root.git = r;
             if (!root.reworded)
@@ -886,7 +887,7 @@ Scope {
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
                                 visible: root.device !== null && root.search === ""
-                                text: "Back to Bluetooth"
+                                text: root.device?.goa ? "Back to accounts" : "Back to Bluetooth"
                                 flat: true
                                 onClicked: root.device = null
                             }
@@ -2099,7 +2100,7 @@ Scope {
 
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    sourceComponent: ({ toggle: toggle, seg: segment, slider: slider, select: select, value: valueText, chips: chips, key: keycaps, ro: readOnly, btn: action, meter: meter, device: device, accent: accent, wallpaper: choose })[r.row.t] ?? null
+                    sourceComponent: ({ toggle: toggle, seg: segment, slider: slider, select: select, value: valueText, chips: chips, key: keycaps, ro: readOnly, btn: action, meter: meter, device: device, accent: accent, wallpaper: choose, field: field })[r.row.t] ?? null
                 }
             }
         }
@@ -2255,6 +2256,44 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "chevron"
                         size: 12
+                        color: Theme.tok.fgFaint
+                    }
+                }
+            }
+        }
+        // A line of text the row keeps itself, such as a server or a password.
+        Component {
+            id: field
+
+            Rectangle {
+                implicitWidth: 240
+                implicitHeight: 30
+                radius: 8
+                color: Theme.dark ? Qt.rgba(0, 0, 0, .16) : Qt.rgba(1, 1, 1, .72)
+                border.width: 1
+                border.color: fieldInput.activeFocus ? Theme.tok.accent : Theme.tok.line
+
+                TextInput {
+                    id: fieldInput
+
+                    x: 10
+                    width: parent.width - 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: r.row.v ?? ""
+                    echoMode: r.row.secret ? TextInput.Password : TextInput.Normal
+                    clip: true
+                    font.family: r.row.mono || r.row.secret ? Theme.tok.fontMono : Theme.tok.fontUi
+                    font.pixelSize: 12
+                    color: Theme.tok.fg
+                    selectByMouse: true
+                    onTextEdited: r.row.set(text)
+                    onAccepted: r.row.done?.()
+
+                    Label {
+                        visible: fieldInput.text === ""
+                        text: r.row.hint ?? ""
+                        font.family: parent.font.family
+                        font.pixelSize: 12
                         color: Theme.tok.fgFaint
                     }
                 }
