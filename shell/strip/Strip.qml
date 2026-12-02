@@ -13,7 +13,7 @@ PanelWindow {
 
     readonly property string mode: Pocod.config.strip?.mode ?? "hidden"
     property bool peeking: false
-    // "", a panel column ("notifications", "calendar"), "tray", "menu", "privacy" or "section",
+    // "", a panel column ("notifications", "calendar"), "tray", "privacy" or "section",
     // the popup a status icon opens.
     property string open: ""
     property real menuX: 0
@@ -73,10 +73,9 @@ PanelWindow {
         setOpen(columns[(columns.indexOf(open) + by + columns.length) % columns.length]);
     }
 
+    // An app's own tray menu, drawn as poco's (board HMenus).
     function openMenu(item, x) {
-        menu.reset(item);
-        menuX = x;
-        setOpen("menu");
+        Menus.open({ handle: item.menu, head: item.title || item.id, x: x, y: 12 + 40 + 4, from: "strip" });
     }
 
     // ponytail: the first screen only; follow niri's focused output once a second display matters.
@@ -105,7 +104,7 @@ PanelWindow {
         radius: bar.radius
 
         Region {
-            item: root.open === "tray" ? trayList : root.open === "menu" ? menu : root.open === "privacy" ? privacyList : root.open === "section" ? sectionPopup : null
+            item: root.open === "tray" ? trayList : root.open === "privacy" ? privacyList : root.open === "section" ? sectionPopup : null
             radius: Theme.tok.rBox
         }
     }
@@ -246,6 +245,11 @@ PanelWindow {
                 root.setOpen(root.open === "privacy" ? "" : "privacy");
             }
             onSection: (id, x) => root.openSection(id, x)
+            onChipMenu: (view, x) => Menus.open({ entries: chipMenu.entries(view, id => root.openSection(id, x)), x: x, y: 12 + 40 + 4, from: "strip" })
+        }
+
+        ChipMenu {
+            id: chipMenu
         }
 
         Item {
@@ -379,16 +383,7 @@ PanelWindow {
         y: 12 + 40 + 8
         visible: root.open === "tray"
         shownIds: header.shownIds
-        onMenu: item => root.openMenu(item, x + width - 26)
-        onDone: root.setOpen("")
-    }
-
-    TrayMenu {
-        id: menu
-
-        x: Math.max(12, Math.min(root.menuX + 26 - width, parent.width - 12 - width))
-        y: 12 + 40 + 8
-        visible: root.open === "menu"
+        onMenu: item => root.openMenu(item, x - 8)
         onDone: root.setOpen("")
     }
 
@@ -439,26 +434,15 @@ PanelWindow {
                 return;
             }
             if (event.key === Qt.Key_Escape) {
-                if (!(root.open === "menu" && menu.back()) && !(column && column.back()))
+                if (!(column && column.back()))
                     root.setOpen("");
-            } else if (root.open === "menu") {
-                if (event.key === Qt.Key_Up)
-                    menu.move(-1);
-                else if (event.key === Qt.Key_Down)
-                    menu.move(1);
-                else if (event.key === Qt.Key_Right)
-                    menu.enter();
-                else if (event.key === Qt.Key_Left)
-                    menu.back();
-                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                    menu.activate();
             } else if (root.open === "tray") {
                 if (event.key === Qt.Key_Up)
                     trayList.move(-1);
                 else if (event.key === Qt.Key_Down)
                     trayList.move(1);
-                else if (event.key === Qt.Key_Right && trayList.current)
-                    root.openMenu(trayList.current, trayList.x + trayList.width - 26);
+                else if ((event.key === Qt.Key_Right || event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && shift)) && trayList.current)
+                    root.openMenu(trayList.current, trayList.x - 8);
                 else if (event.key === Qt.Key_H)
                     trayList.toggle();
                 else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -476,6 +460,8 @@ PanelWindow {
                     notifications.move(1);
                 else if (event.key === Qt.Key_Backspace && shift)
                     Pocod.call("notif.clear", {});
+                else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && shift))
+                    notifications.menu(bar.x + 48, bar.y + 40 + 72);
                 else if (event.key === Qt.Key_Backspace)
                     notifications.dismiss();
                 else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

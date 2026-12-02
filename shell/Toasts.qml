@@ -227,9 +227,18 @@ Scope {
                         border.width: 1
                         border.color: window.critical ? Theme.tok.urgBorder : Theme.tok.line
 
+                        // A right click opens its menu beside the pointer, in screen coordinates.
                         Hit {
                             anchors.fill: parent
-                            onClicked: root.act(window.n, "default")
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button !== Qt.RightButton) {
+                                    root.act(window.n, "default");
+                                    return;
+                                }
+                                const p = mapToItem(null, mouse.x, mouse.y);
+                                Menus.open({ entries: Menus.notification(window.n), x: window.screen.width - window.width + p.x, y: window.margins.top + p.y, from: "toast" });
+                            }
                         }
 
                         // Single: tile, app and time, title, body, then the actions with their keys.

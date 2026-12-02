@@ -30,6 +30,25 @@ pub struct Notification {
     pub transient: bool,
 }
 
+/// An app, or one conversation in it (`who`, the sender a chat app puts in the summary),
+/// whose notifications go to the history without a toast or a sound until `until`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mute {
+    pub app: String,
+    /// Empty for the whole app.
+    pub who: String,
+    /// Seconds since the epoch; 0 until it's unmuted.
+    pub until: u64,
+}
+
+/// Whether `n` is muted at `now`. Expired mutes don't count.
+pub fn is_muted(mutes: &[Mute], app: &str, summary: &str, now: u64) -> bool {
+    mutes.iter().any(|m| {
+        m.app == app && (m.who.is_empty() || m.who == summary) && (m.until == 0 || m.until > now)
+    })
+}
+
 #[derive(Default)]
 pub struct Store {
     pub items: Vec<Notification>,
@@ -97,6 +116,27 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_muted_conversation_leaves_the_rest_of_the_app_alone() {
+        let mutes = [Mute {
+            app: "Signal".into(),
+            who: "Ana Ruiz".into(),
+            until: 100,
+        }];
+        assert!(is_muted(&mutes, "Signal", "Ana Ruiz", 50));
+        assert!(!is_muted(&mutes, "Signal", "Bo", 50));
+        assert!(!is_muted(&mutes, "Signal", "Ana Ruiz", 100));
+    }
+
+    #[test]
+    fn a_mute_without_an_end_lasts() {
+        let mutes = [Mute {
+            app: "Mail".into(),
+            ..Default::default()
+        }];
+        assert!(is_muted(&mutes, "Mail", "anything", u64::MAX));
+    }
 
     fn n(summary: &str) -> Notification {
         Notification {

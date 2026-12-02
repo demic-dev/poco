@@ -89,11 +89,10 @@ async fn apply(want: &Want, dark_changed: bool) {
             switcher: &want.switcher,
         },
     );
-    let gtk = themes::gtk(&p);
     let qt = themes::qtct(&p);
     for (path, text) in [
-        ("gtk-3.0/poco.css", gtk.clone()),
-        ("gtk-4.0/poco.css", gtk),
+        ("gtk-3.0/poco.css", themes::gtk(&p, skin, 3)),
+        ("gtk-4.0/poco.css", themes::gtk(&p, skin, 4)),
         ("zathura/pocorc", themes::zathura(&p)),
         ("qt5ct/colors/poco.conf", qt.clone()),
         ("qt6ct/colors/poco.conf", qt),

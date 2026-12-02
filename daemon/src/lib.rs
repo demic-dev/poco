@@ -17,6 +17,7 @@ const DISABLED: &[(&str, &str)] = &[
     ("headphones", "Headphones"),
     ("phone", "Phone"),
     ("agent", "Agents"),
+    ("menubar", "Searching an app's menu bar"),
 ];
 
 /// The reply for an op of a disabled feature, which the shell shows in place.

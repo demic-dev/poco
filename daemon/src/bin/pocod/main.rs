@@ -17,7 +17,7 @@ mod undo;
 use notify::{RecursiveMode, Watcher};
 use pocod::{
     config, disabled,
-    notifications::{Notification, Store},
+    notifications::{Mute, Notification, Store},
     remember, socket_path,
 };
 use serde_json::{Value, json};
@@ -39,6 +39,8 @@ pub struct State {
     history_path: PathBuf,
     notifications: Store,
     dnd: bool,
+    mutes: Vec<Mute>,
+    mutes_path: PathBuf,
     bus: Option<zbus::Connection>,
     clipboard: Vec<String>,
     recent_path: PathBuf,
@@ -97,6 +99,11 @@ async fn run() -> Result<(), String> {
         history_path,
         notifications: Store::from_items(history),
         dnd: false,
+        mutes: read(&state_dir.join("mutes.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default(),
+        mutes_path: state_dir.join("mutes.json"),
         bus: None,
         clipboard: Vec::new(),
         recent: read(&state_dir.join("recent.json"))
@@ -222,7 +229,7 @@ fn config_event(st: &State) -> Value {
 }
 
 fn notifications_event(st: &State) -> Value {
-    json!({ "event": "notifications", "items": st.notifications.items, "dnd": st.dnd })
+    json!({ "event": "notifications", "items": st.notifications.items, "dnd": st.dnd, "mutes": st.mutes })
 }
 
 /// Adds a notification of pocod's own and shows it as a toast.
@@ -468,6 +475,31 @@ async fn handle(
                 Ok(()) => json!({ "ok": true }),
                 Err(e) => json!({ "error": format!("{}: {e}", st.recent_path.display()) }),
             }
+        }
+        "notif.mute" | "notif.unmute" => {
+            let Some(app) = req["app"].as_str().filter(|a| !a.is_empty()) else {
+                return with_id(json!({ "error": format!("{op} needs app") }), &req);
+            };
+            let who = req["who"].as_str().unwrap_or_default();
+            let mut st = state.lock().await;
+            let t = now();
+            st.mutes
+                .retain(|m| !(m.app == app && m.who == who) && (m.until == 0 || m.until > t));
+            if op == "notif.mute" {
+                st.mutes.push(Mute {
+                    app: app.into(),
+                    who: who.into(),
+                    until: req["until"].as_u64().unwrap_or(0),
+                });
+            }
+            let saved = serde_json::to_string(&st.mutes)
+                .map_err(|e| e.to_string())
+                .and_then(|text| std::fs::write(&st.mutes_path, text).map_err(|e| e.to_string()));
+            if let Err(e) = saved {
+                eprintln!("pocod: {}: {e}", st.mutes_path.display());
+            }
+            publish(&st, events);
+            json!({ "ok": true })
         }
         "dnd.set" | "dnd.toggle" => {
             let mut st = state.lock().await;

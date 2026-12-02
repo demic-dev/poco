@@ -14,6 +14,8 @@ Singleton {
     // The notification history, oldest first, and do not disturb.
     property var notifications: []
     property bool dnd: false
+    // Muted apps and conversations: {app, who, until}.
+    property var mutes: []
     // Espresso, night light and backlight levels: {espresso: {mode, until, last}, nightlight, screen, keyboard}.
     property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null, camera: [] })
     // niri's windows and workspaces (its IPC's own fields) and whether the overview is open.
@@ -42,6 +44,7 @@ Singleton {
         } else if (msg.event === "notifications") {
             notifications = msg.items;
             dnd = msg.dnd;
+            mutes = msg.mutes ?? [];
         } else if (msg.event === "controls") {
             controls = msg;
         } else if (msg.event === "niri") {

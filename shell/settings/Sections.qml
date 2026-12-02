@@ -206,7 +206,8 @@ QtObject {
                     { t: "key", l: "Notifications", k: "mod+n" },
                     { t: "key", l: "Do not disturb", k: "mod+d" },
                     { t: "key", l: "Lock", k: "mod+l" },
-                    { t: "key", l: "Session menu", k: "mod+esc" }
+                    { t: "key", l: "Session menu", k: "mod+esc" },
+                    { t: "key", l: "Window menu", k: "mod+m" }
                 ])
             ]] },
         { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", cols: [[root.niriNote]] },

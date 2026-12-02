@@ -95,6 +95,13 @@ Item {
             Pocod.call("notif.action", { n: c.n.id, key: "default" });
     }
 
+    // The selected card's menu (board HMenus), at (x, y) or beside the card.
+    function menu(x, y) {
+        const c = cards[selected];
+        if (c)
+            Menus.open({ entries: Menus.notification(c.n), x: x, y: y, from: "strip" });
+    }
+
     function dismiss(ci) {
         const c = cards[ci ?? selected];
         if (!c)
@@ -321,13 +328,19 @@ Item {
                 HoverHandler {
                     id: cardHover
                 }
-                // A group opens like →; a single notification runs its default action.
+                // A group opens like →; a single notification runs its default action. A right click
+                // opens the card's menu.
                 Hit {
                     anchors.fill: parent
-                    onClicked: {
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: mouse => {
                         root.selected = row.modelData.ci;
-                        if (!root.openGroup())
+                        if (mouse.button === Qt.RightButton) {
+                            const p = mapToItem(null, mouse.x, mouse.y);
+                            root.menu(p.x, p.y);
+                        } else if (!root.openGroup()) {
                             root.activate();
+                        }
                     }
                 }
 

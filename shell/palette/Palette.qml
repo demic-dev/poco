@@ -30,9 +30,9 @@ PanelWindow {
     readonly property var amount: /^(\d[\d.,]*\s*(in|inch(es)?|ft|foot|feet|yd|yards?|mi|miles?|lbs?|pounds?|oz|ounces?|stones?|gal|gallons?|qt|quarts?|pints?|cups?|tbsp|tsp|mph|knots?|acres?|°f|fahrenheit|psi|[a-z]{3})|[$£¥]\s*\d[\d.,]*)$/i
 
     readonly property var prefixes: ({ ">": "cmd", "/": "find", ".": "apps", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
-    readonly property var words: ({ cb: "clip", pw: "pw" })
+    readonly property var words: ({ cb: "clip", pw: "pw", menu: "menubar" })
     // The disabled provider behind each mode that has none yet.
-    readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", pw: "pw.list", voice: "voice.listen" })
+    readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", pw: "pw.list", voice: "voice.listen", menubar: "menubar.list" })
 
     // The board's palette colours that only the palette uses.
     readonly property color hover: glass ? (Theme.dark ? Qt.rgba(1, 1, 1, .06) : Theme.rgba(20, 24, 40, .05)) : (Theme.dark ? Qt.rgba(1, 1, 1, .04) : Theme.rgba(20, 22, 28, .035))
@@ -84,6 +84,22 @@ PanelWindow {
         action();
         if (!row.keep)
             open = false;
+    }
+
+    // A row's menu (board HMenus): its actions, and a notification's mutes. The Menu key and
+    // shift+F10 open it under the selected row, a right click beside the pointer.
+    function rowMenu(index, x, y) {
+        const r = rows[index];
+        if (!r)
+            return;
+        selected = index;
+        const n = r.kind === "notif" ? Pocod.notifications.find(x => x.id === r.id) : null;
+        const entries = r.run ? [{ icon: r.icon ?? "check", label: r.actions?.[0]?.label ?? "Run", key: "↵", run: () => root.run(r, false) }] : [];
+        if (r.second)
+            entries.push({ icon: "chevron", label: r.second.label, key: "ctrl+↵", run: () => root.run(r, true) });
+        if (n)
+            entries.push({ icon: "x", label: "Dismiss", key: "del", run: () => Pocod.call("notif.remove", { n: n.id }) }, { sep: true });
+        Menus.open({ entries: n ? entries.concat(Menus.notification(n)) : entries, x: x, y: y, from: "palette" });
     }
 
     // Esc undoes the latest step: the argument, the query, the mode, then the palette.
@@ -364,6 +380,10 @@ PanelWindow {
                                         root.back();
                                     } else if (event.key === Qt.Key_Delete && root.mode === "notif" && root.current) {
                                         Pocod.call(shift ? "notif.clear" : "notif.remove", { n: root.current.id });
+                                    } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && shift)) {
+                                        const item = list.itemAtIndex(root.selected);
+                                        const p = item ? item.mapToItem(null, 52, item.height) : Qt.point(card.x + 60, card.y + 120);
+                                        root.rowMenu(root.selected, p.x, p.y);
                                     } else if (ctrl && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
                                         root.run(root.rows[event.key - Qt.Key_1], false);
                                     } else {
@@ -625,7 +645,13 @@ PanelWindow {
 
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: {
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    const p = mapToItem(null, mouse.x, mouse.y);
+                                    root.rowMenu(row.index, p.x, p.y);
+                                    return;
+                                }
                                 root.selected = row.index;
                                 root.run(row.r, false);
                             }

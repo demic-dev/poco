@@ -16,7 +16,7 @@ ShellRoot {
     Strip {
         id: strip
 
-        held: player.anchored
+        held: player.anchored || Menus.from === "strip"
     }
     Landed {
         quiet: strip.pointed
@@ -29,6 +29,7 @@ ShellRoot {
         id: player
     }
     SessionMenu {}
+    ContextMenu {}
     Lock {}
     Auth {}
     Settings {}

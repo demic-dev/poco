@@ -26,6 +26,8 @@ Item {
     signal privacy(real x)
     // One of Controls' lists on its own, under the icon that was clicked: "wifi", "bt", "volume", "power", "espresso".
     signal section(string view, real x)
+    // A right click on a chip: its quick choices (board HMenus).
+    signal chipMenu(string view, real x)
 
     // Tray items in the strip: strip.tray.shown, or the first four.
     readonly property var trayItems: SystemTray.items.values
@@ -323,8 +325,11 @@ Item {
 
         // A count instead of a bell badge: unread notifications.
         Segment {
+            id: unreadSegment
+
             filled: true
             onClicked: root.column("notifications")
+            onRightClicked: root.chipMenu("notifications", unreadSegment.mapToItem(null, 0, 0).x)
 
             Row {
                 anchors.verticalCenter: parent.verticalCenter
@@ -428,7 +433,13 @@ Item {
         }
         Hit {
             anchors.fill: parent
-            onClicked: Pocod.call("ui", { surface: "player", x: parent.mapToItem(null, parent.width / 2, 0).x })
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton)
+                    root.chipMenu("media", parent.mapToItem(null, 0, 0).x);
+                else
+                    Pocod.call("ui", { surface: "player", x: parent.mapToItem(null, parent.width / 2, 0).x });
+            }
         }
     }
 
@@ -444,7 +455,13 @@ Item {
         Hit {
             anchors.fill: parent
             radius: 15
-            onClicked: root.section(statusIcon.view, statusIcon.mapToItem(null, statusIcon.width / 2, 0).x)
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton)
+                    root.chipMenu(statusIcon.view, statusIcon.mapToItem(null, 0, 0).x);
+                else
+                    root.section(statusIcon.view, statusIcon.mapToItem(null, statusIcon.width / 2, 0).x);
+            }
         }
     }
 
@@ -457,6 +474,7 @@ Item {
         property int pad: 10
 
         signal clicked
+        signal rightClicked
 
         implicitWidth: inner.childrenRect.width + 2 * pad
         implicitHeight: 30
@@ -473,7 +491,8 @@ Item {
 
         Hit {
             anchors.fill: parent
-            onClicked: segment.clicked()
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => mouse.button === Qt.RightButton ? segment.rightClicked() : segment.clicked()
         }
     }
 }

@@ -1,7 +1,7 @@
 //! org.freedesktop.Notifications, spec 1.2.
 
 use crate::{Events, Shared, now, publish, sound};
-use pocod::notifications::Notification;
+use pocod::notifications::{Notification, is_muted};
 use serde_json::json;
 use std::collections::HashMap;
 use zbus::{interface, object_server::SignalEmitter, zvariant::OwnedValue};
@@ -104,13 +104,19 @@ impl Server {
         };
         let mut st = self.state.lock().await;
         let id = st.notifications.add(n.clone(), replaces_id);
-        // Do not disturb holds everything but critical ones in the history.
-        let toast = !st.dnd || n.urgency == 2;
+        // Do not disturb holds everything but critical ones in the history; a mute, everything.
+        let muted = is_muted(&st.mutes, &n.app, &n.summary, now());
+        let toast = !muted && (!st.dnd || n.urgency == 2);
         // A person writing, or a problem: the only notifications with a sound.
-        if n.urgency == 2 {
-            sound::play(&st, "dialog-warning");
+        let alert = if n.urgency == 2 {
+            Some("dialog-warning")
         } else if n.category.starts_with("im") {
-            sound::play(&st, "message-new-instant");
+            Some("message-new-instant")
+        } else {
+            None
+        };
+        if let Some(name) = alert.filter(|_| !muted) {
+            sound::play(&st, name);
         }
         let _ = self.events.send(
             json!({ "event": "notification", "n": Notification { id, ..n }, "toast": toast })

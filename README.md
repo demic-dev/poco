@@ -94,11 +94,21 @@ From left to right: workspaces (wide is the current one, urgent ones in the urge
 
 While an app captures the screen, a camera or the microphone, the strip shows their icons in a chip: the screen in the urgent colour, a camera in green, the microphone in orange. Clicking it lists which app uses what. While the strip is hidden, a dot sits in the top right corner, over fullscreen windows too, in the colour of the most telling one (the screen, then a camera, then the microphone). The shell reads screen sharing, the microphone and cameras used through PipeWire from PipeWire's active links. pocod adds the programs that hold a camera open themselves (most browsers open it over V4L2), checking `/proc` every 2 s; a camera is a `/dev/video*` that udev marks `:capture:`, which leaves out decoders such as Apple's `avd`.
 
-Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. "+N" lists every item; `h` there moves the selected one in or out of the strip and writes `strip.tray.shown`.
+Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. Right-click a status icon, the media chip or the unread count for its quick choices: Espresso's modes and how long, the headset's disconnect, Wi-Fi on or off, mute and the output, the power profile, Do not disturb and clear all, play and skip. "+N" lists every item; `h` there moves the selected one in or out of the strip and writes `strip.tray.shown`.
 
 Switching workspace shows its number, name and place among the screen's workspaces in the middle of the screen for 600 ms, unless the pointer is on the strip. niri doesn't say what made the switch, so a touchpad swipe shows it too.
 
 The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one. A headset connecting shows there for 3 s, with its name, whether the sound moved to it, and its battery; a headphones icon joins the strip's status while one is connected.
+
+## Menus
+
+Every menu poco draws is the same one: tray menus, the strip's chips, notifications (a right click on a toast, a card in the panel or a row of `!`), palette rows and the window menu. It opens beside the pointer and flips near the screen's edges; the Menu key or shift+F10 opens it at the selected row instead. Tiles on top hold the common actions, Close and Trash in the warm colour. Any letter filters the menu, submenus included, and ↵ runs the first match; a row's own one-character key (Espresso's 0 1 2) runs it. A submenu slides in place with a back row on top: → or ↵ opens it, ← or ⌫ comes back. Esc backs out, then closes; so does a click outside. A filter on a tray menu searches only the level you are on, since an app sends its submenus only when they open.
+
+`poco ui surface=menu of=window` (mod+m) opens the focused window's menu: float or tile, full screen, close, move to another workspace on its screen (its number runs it), swap with the next window, move to the other screen, and its app id and PID. It talks to niri over its socket. niri can't bind mod+right-click, so there is no pointer way in. pocod's `poco.kdl` binds mod+m, which takes it from a bind of your own in `config.kdl`.
+
+A notification's menu mutes who sent it (the summary of a chat app's message, `im.*`) or the whole app, for an hour, until 07:00 tomorrow, or until you unmute it from the same menu. Muted notifications go to the history without a toast or a sound. pocod keeps the mutes in `~/.local/state/poco/mutes.json`.
+
+GTK apps draw their own menus. pocod's `gtk-3.0/poco.css` and `gtk-4.0/poco.css` give them poco's surface, radius, row height and hover. Qt apps get the colours of `qt6ct/colors/poco.conf` only: the board's Kvantum style isn't there. Searching an app's menu bar from the palette (`menu `) isn't built: niri has no app-menu protocol.
 
 ## Controls
 
@@ -166,7 +176,7 @@ pocod writes these from the skin, the theme and the accent, and rewrites a file 
 
 | File under `~/.config` | For | How the app picks it up |
 |---|---|---|
-| `gtk-3.0/poco.css`, `gtk-4.0/poco.css` | GTK and libadwaita colours | `@import url("poco.css");` in `gtk.css` |
+| `gtk-3.0/poco.css`, `gtk-4.0/poco.css` | GTK and libadwaita colours, and menus shaped as poco's | `@import url("poco.css");` in `gtk.css` |
 | `ghostty/themes/poco` | Ghostty, and the terminal tools inside it | `theme = poco`; pocod sends SIGUSR2 to reload |
 | `zathura/pocorc` | zathura | `include pocorc` in `zathurarc` |
 | `qt5ct/colors/poco.conf`, `qt6ct/colors/poco.conf` | Qt apps | qt5ct/qt6ct with `color_scheme_path` set to it |

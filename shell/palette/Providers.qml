@@ -195,7 +195,7 @@ Item {
                 app: n.icon || n.app,
                 body: n.body,
                 unread: n.unread,
-                run: def ? () => Pocod.call("notif.action", { n: n.id, key: "default" }) : () => {},
+                run: def ? () => Pocod.call("notif.action", { n: n.id, key: "default" }) : null,
                 second: other ? { label: other[1], run: () => Pocod.call("notif.action", { n: n.id, key: other[0] }) } : null,
                 actions: (def ? [{ label: def[1] && def[1] !== "default" ? def[1] : "Open", key: "↵" }] : []).concat(other ? [{ label: other[1], key: "ctrl+↵" }] : [], [{ label: "Dismiss", key: "del" }, { label: "Clear all", key: "shift+del" }])
             };

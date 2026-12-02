@@ -148,8 +148,53 @@ fn rgba(hex: &str, a: f64) -> String {
     format!("rgba({r}, {g}, {b}, {a})")
 }
 
-pub fn gtk(p: &Palette) -> String {
-    format!(
+/// GTK's colours, plus its menus dressed as poco's (board HMenus): GTK 4's popover menus,
+/// or GTK 3's menus, which cascade.
+pub fn gtk(p: &Palette, skin: &str, version: u8) -> String {
+    let glass = skin == "glass";
+    let shadow = match (glass, p.dark) {
+        (false, true) => "0 12px 40px rgba(0,0,0,.28)",
+        (false, false) => "0 10px 36px rgba(30,34,44,.10)",
+        (true, true) => "0 20px 50px rgba(0,0,0,.45)",
+        (true, false) => "0 20px 50px rgba(30,40,80,.18)",
+    };
+    let hover = match (glass, p.dark) {
+        (false, true) => "rgba(255,255,255,.09)".to_string(),
+        (false, false) => "rgba(20,22,28,.07)".to_string(),
+        (true, dark) => format!("alpha({}, {})", p.accent, if dark { 0.22 } else { 0.14 }),
+    };
+    let menus = if version == 4 {
+        format!(
+            "\n@define-color poco_surface alpha({s}, {sa});\n@define-color poco_hover {hover};\n@define-color poco_ring alpha({a}, {ra});\n\n\
+popover.menu > contents {{\n  padding: 6px;\n  border-radius: 16px;\n  background: @poco_surface;\n  box-shadow: {shadow};\n}}\n\
+popover.menu modelbutton {{\n  min-height: 32px;\n  padding: 0 10px;\n  border-radius: 9px;\n}}\n\
+popover.menu modelbutton:hover {{ background: @poco_hover; }}\n\
+popover.menu modelbutton:focus-visible {{\n  box-shadow: inset 0 0 0 1.5px @poco_ring;\n}}\n\
+popover.menu .circular-buttons button,\npopover.menu .inline-buttons button {{\n  border-radius: 9px;\n  min-height: 34px;\n}}\n\
+popover.menu accelerator {{ color: {faint}; font-size: 11px; }}\n\
+popover.menu separator {{ margin: 4px 8px; }}\n",
+            s = p.surface,
+            sa = if glass { 0.95 } else { 0.97 },
+            a = p.accent,
+            ra = if glass { 0.7 } else { 0.6 },
+            faint = p.faint,
+        )
+    } else {
+        format!(
+            "\nmenu, .menu, .context-menu {{\n  padding: 5px;\n  border-radius: 12px;\n  background: alpha({s}, {sa});\n  border: 1px solid {line};\n}}\n\
+menu menuitem {{\n  min-height: 28px;\n  padding: 0 10px;\n  border-radius: 7px;\n}}\n\
+menu menuitem:hover {{\n  background: {hover};\n  color: inherit;\n}}\n\
+menu menuitem accelerator {{ color: {faint}; }}\n\
+menu menuitem arrow {{ -gtk-icon-source: -gtk-icontheme(\"go-next-symbolic\"); }}\n\
+menu separator {{ margin: 4px 8px; }}\n\
+.csd.popup decoration {{ border-radius: 12px; }}\n",
+            s = p.surface,
+            sa = if glass { 0.95 } else { 0.97 },
+            line = p.line,
+            faint = p.faint,
+        )
+    };
+    let colours = format!(
         "/* Written by pocod from the poco skin; changes here are replaced. */\n\
 @define-color accent_color {a};\n@define-color accent_bg_color {a};\n@define-color accent_fg_color {oa};\n\
 @define-color destructive_bg_color {u};\n@define-color destructive_fg_color {sheet};\n\
@@ -172,7 +217,8 @@ pub fn gtk(p: &Palette) -> String {
         s = p.surface,
         fg = p.fg,
         line = p.line,
-    )
+    );
+    colours + &menus
 }
 
 pub fn ghostty(p: &Palette) -> String {
@@ -335,7 +381,7 @@ overview {{\n    zoom 0.5\n    backdrop-color \"{backdrop}\"\n    workspace-shad
 layer-rule {{\n    match namespace=\"^poco-(strip|toast|osd|palette|player|session|auth|capture|pair|recording)$\"\n    background-effect {{\n        xray false\n        noise 0.04\n        saturation {saturation}\n    }}\n}}\n\n\
 layer-rule {{\n    match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true\n}}\n\n\
 window-rule {{\n    match app-id=\"^org\\\\.quickshell$\" title=\"^Settings$\"\n    open-floating true\n    geometry-corner-radius 16\n    clip-to-geometry true\n    draw-border-with-background false\n}}\n\n\
-binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mod+V {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=voice\"; }}\n    Mod+Semicolon {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=chars\"; }}\n    Mod+B {{ spawn \"poco\" \"ui\" \"surface=peek\"; }}\n    Mod+N {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=notifications\"; }}\n    Mod+C {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=controls\"; }}\n    Mod+Period {{ spawn \"poco\" \"ui\" \"surface=player\"; }}\n    Mod+Escape {{ spawn \"poco\" \"ui\" \"surface=session\"; }}\n    Mod+L allow-when-locked=true {{ spawn \"poco\" \"session.lock\"; }}\n    Mod+D {{ spawn \"poco\" \"dnd.toggle\"; }}\n    Mod+Z {{ spawn \"poco\" \"undo\"; }}\n    Mod+Shift+Z {{ spawn \"poco\" \"redo\"; }}\n    Mod+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=open\"; }}\n    Mod+Shift+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=second\"; }}\n    Mod+BackSpace {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=dismiss\"; }}\n{chats}\n    XF86AudioRaiseVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=5\"; }}\n    XF86AudioLowerVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=-5\"; }}\n    XF86AudioMute allow-when-locked=true {{ spawn \"poco\" \"volume.mute\"; }}\n    XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=5\"; }}\n    XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=-5\"; }}\n    Mod+XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=10\"; }}\n    Mod+XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=-10\"; }}\n    XF86AudioNext allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=next\"; }}\n    XF86AudioPrev allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=prev\"; }}\n    XF86AudioPlay allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n    XF86AudioPause allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n}}\n",
+binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mod+V {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=voice\"; }}\n    Mod+Semicolon {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=chars\"; }}\n    Mod+B {{ spawn \"poco\" \"ui\" \"surface=peek\"; }}\n    Mod+N {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=notifications\"; }}\n    Mod+C {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=controls\"; }}\n    Mod+Period {{ spawn \"poco\" \"ui\" \"surface=player\"; }}\n    Mod+Escape {{ spawn \"poco\" \"ui\" \"surface=session\"; }}\n    Mod+M {{ spawn \"poco\" \"ui\" \"surface=menu\" \"of=window\"; }}\n    Mod+L allow-when-locked=true {{ spawn \"poco\" \"session.lock\"; }}\n    Mod+D {{ spawn \"poco\" \"dnd.toggle\"; }}\n    Mod+Z {{ spawn \"poco\" \"undo\"; }}\n    Mod+Shift+Z {{ spawn \"poco\" \"redo\"; }}\n    Mod+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=open\"; }}\n    Mod+Shift+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=second\"; }}\n    Mod+BackSpace {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=dismiss\"; }}\n{chats}\n    XF86AudioRaiseVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=5\"; }}\n    XF86AudioLowerVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=-5\"; }}\n    XF86AudioMute allow-when-locked=true {{ spawn \"poco\" \"volume.mute\"; }}\n    XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=5\"; }}\n    XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=-5\"; }}\n    Mod+XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=10\"; }}\n    Mod+XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=-10\"; }}\n    XF86AudioNext allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=next\"; }}\n    XF86AudioPrev allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=prev\"; }}\n    XF86AudioPlay allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n    XF86AudioPause allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n}}\n",
         a = p.accent,
         line = p.line,
         u = p.urgent,
@@ -454,6 +500,16 @@ mod tests {
         assert!(calm.contains("urgent-color \"#F0A59B73\""));
         let glass = niri(&palette("glass", true, "#7FD1C7"), &opts("glass", "full"));
         assert!(glass.contains("active-color \"#7FD1C799\""));
+    }
+
+    #[test]
+    fn gtk_menus_follow_the_version() {
+        let p = palette("calm", true, "");
+        assert!(gtk(&p, "calm", 4).contains("popover.menu modelbutton {\n  min-height: 32px;"));
+        assert!(!gtk(&p, "calm", 4).contains("menu menuitem"));
+        assert!(gtk(&p, "calm", 3).contains("menu menuitem {\n  min-height: 28px;"));
+        let glass = palette("glass", true, "");
+        assert!(gtk(&glass, "glass", 4).contains("@define-color poco_hover alpha(#9DB4FF, 0.22);"));
     }
 
     #[test]
