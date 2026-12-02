@@ -315,9 +315,11 @@ fn battery() -> Option<(f64, f64, Option<f64>, bool)> {
         {
             continue;
         }
+        // Apple's SMC reports the current as negative while discharging.
         let watts = get("power_now")
             .or_else(|| Some(get("current_now")? * get("voltage_now")? / 1e6))
             .unwrap_or(0.0)
+            .abs()
             / 1e6;
         let energy =
             get("energy_now").or_else(|| Some(get("charge_now")? * get("voltage_now")? / 1e6));

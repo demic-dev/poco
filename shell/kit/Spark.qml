@@ -14,7 +14,7 @@ Shape {
     property real lineWidth: 1.5
 
     readonly property real ceiling: max > 0 ? max : Math.max(1, ...values)
-    readonly property var points: values.length < 2 ? [] : values.map((v, i) => Qt.point(i * width / (values.length - 1), height - 1 - Math.min(1, v / ceiling) * (height - 3)))
+    readonly property var points: values.length < 2 ? [] : values.map((v, i) => Qt.point(i * width / (values.length - 1), height - 1 - Math.max(0, Math.min(1, v / ceiling)) * (height - 3)))
 
     preferredRendererType: Shape.CurveRenderer
 
