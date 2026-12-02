@@ -87,7 +87,9 @@ PanelWindow {
 
         Behavior on opacity {
             NumberAnimation {
-                duration: root.open ? Theme.ms("quick") : Theme.ms("quick")
+                duration: root.open ? Theme.ms("base") : Theme.ms("quick")
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: root.open ? Theme.tok.curveEnter : Theme.tok.curveExit
             }
         }
 

@@ -229,28 +229,28 @@ Scope {
 
                     Behavior on x {
                         NumberAnimation {
-                            duration: Theme.motion === "full" ? 220 : 0
+                            duration: Theme.motion === "full" ? Theme.ms("slow") : 0
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: Theme.tok.curveStandard
                         }
                     }
                     Behavior on y {
                         NumberAnimation {
-                            duration: Theme.motion === "full" ? 220 : 0
+                            duration: Theme.motion === "full" ? Theme.ms("slow") : 0
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: Theme.tok.curveStandard
                         }
                     }
                     Behavior on scale {
                         NumberAnimation {
-                            duration: Theme.motion === "full" ? 220 : 0
+                            duration: Theme.motion === "full" ? Theme.ms("slow") : 0
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: Theme.tok.curveStandard
                         }
                     }
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: 220
+                            duration: Theme.ms("slow")
                         }
                     }
 
@@ -432,7 +432,7 @@ Scope {
 
                     Behavior on y {
                         NumberAnimation {
-                            duration: Theme.motion === "full" ? 220 : 0
+                            duration: Theme.motion === "full" ? Theme.ms("slow") : 0
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: root.sheet ? Theme.tok.curveEnter : Theme.tok.curveExit
                         }

@@ -78,6 +78,8 @@ volume = 0.4       # of the system volume
 off = ["audio-volume-change", "device-added"]
 ```
 
+`motion` follows HMotion's steps (100, 160, 240 and 400 ms, with its enter, exit and standard curves): `reduced` keeps the fades and drops every slide and scale, and turns niri's window animations off; `off` drops the fades too. The steps live in `shell/Theme.qml`: the board's `motion.toml` and its `reduced_motion = "system"` aren't read. Two things still move on their own besides the board's two: the spinner on a button that waits, and a Wi-Fi or Bluetooth row's "Connecting…".
+
 `events` behaves as `hidden` until poco has events that peek (low battery comes later).
 
 pocod watches the file and applies a change at once. A file with any bad value is not applied: pocod keeps the last good config and logs each problem on stderr.
@@ -176,6 +178,8 @@ All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espress
 ## Lock and session
 
 `poco session.lock` (mod+l), `loginctl lock-session`, idle (`idle.lock`) and every suspend lock the screen. At rest it shows only the clock on the wallpaper; the first key slides the sheet up and is typed into the field. ↵ unlocks through PAM, alt+p shows the password for 5 s, Esc clears the field, then hides the sheet, then turns the displays off. A wrong password turns the ring red for 2 s; after five, the field rests for 30 s. Play and pause, suspend (mod+s) and power off (mod+p) work without unlocking.
+
+The lock screen appears and goes at once: under ext-session-lock niri draws nothing of the desktop, so HMotion's blur and fade over it can't be drawn. Inside, the clock moves to the corner in the `slow` step (240 ms).
 
 Before the laptop sleeps, pocod holds a logind delay inhibitor, shows the lock screen and lets the suspend go on once the lock is up, or after 2 s.
 
