@@ -4,6 +4,7 @@
 mod agent;
 mod apply;
 mod bus;
+mod chars;
 mod controls;
 mod permanent;
 mod run;
@@ -51,6 +52,7 @@ pub struct State {
     /// The lock screen is up: a shell that (re)connects locks again.
     is_locked: bool,
     undo: undo::History,
+    chars: chars::Chars,
 }
 
 /// What the empty palette offers first.
@@ -107,9 +109,11 @@ async fn run() -> Result<(), String> {
         themes: Arc::new(tokio::sync::Notify::new()),
         is_locked: false,
         undo: undo::History::default(),
+        chars: chars::Chars::new(state_dir.join("characters.json")),
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
+    tokio::spawn(chars::refresh(state.clone()));
 
     let (changed, mut on_change) = mpsc::unbounded_channel();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
@@ -131,6 +135,7 @@ async fn run() -> Result<(), String> {
         async move {
             while on_change.recv().await.is_some() {
                 reload(&state, &events).await;
+                tokio::spawn(chars::refresh(state.clone()));
             }
         }
     });
@@ -377,6 +382,8 @@ async fn handle(
             let key = req["key"].as_str().unwrap_or("default");
             if key.starts_with("espresso.") {
                 controls::action(key, &mut *state.lock().await, events).await;
+            } else if key.starts_with("chars.") {
+                chars::action(key, state, events).await;
             } else if key.starts_with("permanent.") {
                 let (key, state, events) = (key.to_string(), state.clone(), events.clone());
                 tokio::spawn(async move { permanent::action(&key, &state, &events).await });
@@ -473,6 +480,8 @@ async fn handle(
             } else if let Some(reply) = controls::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = permanent::handle(op, &req, state, events).await {
+                reply
+            } else if let Some(reply) = chars::handle(op, &req, state, events).await {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))

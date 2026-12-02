@@ -26,7 +26,7 @@ shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=d
 
 A shell run from a checkout instead of the Nix store marks itself: a red dot and `dev <folder>` (the worktree's name) in the strip, the Controls column, the palette's footer and the Settings title bar.
 
-The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config) and `.#manrope`, the interface font, which nixpkgs no longer ships.
+The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`) and `.#manrope`, the interface font, which nixpkgs no longer ships.
 
 ## Config
 
@@ -55,6 +55,12 @@ lock = true        # the screen still locks when idle while Espresso is on
 [idle]
 lock = 300         # seconds idle before the lock screen; 0 for never
 suspend = 600      # before suspending, unless Espresso is on; 0 for never
+
+[characters]
+skin_tone = "none" # emoji skin tone: "none", "light", "medium-light", "medium", "medium-dark" or "dark"
+languages = ["en"] # whose CLDR names search finds: ["en", "it"] finds → as "freccia" too
+tips = true        # one tip with the Compose keys after the third insert of a character in a day
+favourites = ["—", "→", "é", "°", "✓"]  # first in `;` before you type
 
 [sound]
 enabled = true
@@ -178,7 +184,7 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 
 ## The palette
 
-`poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 880 px wide; `mode=voice` (mod+v) opens it listening. Empty, it lists what you ran last, then every app by name. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:
+`poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 880 px wide; `mode=voice` (mod+v) opens it listening, `mode=chars` (mod+;) on emoji and characters. Empty, it lists what you ran last, then every app by name. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:
 
 | Prefix | Mode | What it lists |
 |---|---|---|
@@ -188,7 +194,8 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 | `!` | notif | the notification history: ↵ default action, ctrl+↵ the second, del dismisses, shift+del clears all |
 | `cb ` | clip | text copied since pocod started: ↵ copies it again |
 | `=` | calc | `qalc`'s answer: ↵ copies it. An expression typed without `=` gets an answer row too, and so does an amount with no operator: a number with a currency code or sign (`10usd`, `$10`) or with a unit from outside the metric system (`5ft`, `3 cups`, `70°F`). Money comes out in euros and units in metric (°C, litres, km/h) unless you name one with `to` (`10 USD to GBP`). ` in ` doesn't convert: qalc reads it as inches. |
-| `~` `@` `;` `pw ` | people, agent, chars, pw | not built yet: the palette says so |
+| `;` | chars | emoji and special characters, below |
+| `~` `@` `pw ` | people, agent, pw | not built yet: the palette says so |
 
 ↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `keycaps`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.
 
@@ -196,7 +203,17 @@ Apps start as niri's children through its socket. Apps that run in a terminal st
 
 The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept.
 
-Voice, plain words, chats, agents, characters and Bitwarden have their frontend and their ops, which answer that the backend isn't built yet.
+Voice, plain words, chats, agents and Bitwarden have their frontend and their ops, which answer that the backend isn't built yet.
+
+### Emoji and characters
+
+`;` (mod+;) searches emoji and characters by name, in English and in each language of `characters.languages`, or by code (`U+2192`). A word shows the four best characters, then every emoji that matches; a category (Tab, shift+Tab) lists all of its own. Empty, All starts with `characters.favourites`, then what you inserted last (`~/.local/state/poco/characters.json`).
+
+↵ closes the palette and pocod types the character into the window you were in ("into Mail" names it) with `wtype`, which needs the compositor's virtual-keyboard protocol. shift+↵ collects one and keeps the palette open; the next ↵ types them all. ctrl+c copies instead. Without `wtype` the character lands on the clipboard. Esc clears the query, then what you collected, then leaves `;`.
+
+Each character shows its Compose sequence (◆ is the Compose key) from `~/.XCompose`, or `$XCOMPOSEFILE`, else the system table, and its `ctrl+shift+u` code. Which key is Compose is niri's `xkb` option (`compose:ralt` and the like) in your `config.kdl`; poco doesn't set it.
+
+The data is Unicode 17's emoji list and character names, CLDR's annotations, libX11's `en_US.UTF-8/Compose` and HTML's entity names, all from nixpkgs (`.#chars`). Activities, travel, objects and flags have no tab on the board: they show in All and in search. Emoji newer than your emoji font show as boxes.
 
 ## Notifications
 

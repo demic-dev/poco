@@ -190,6 +190,7 @@ QtObject {
                 grp("", [
                     { t: "key", l: "Open palette", k: "mod+space" },
                     { t: "key", l: "Push to talk", k: "mod+v" },
+                    { t: "key", l: "Emoji and characters", k: "mod+;" },
                     { t: "key", l: "Control center", k: "mod+c" },
                     { t: "key", l: "Notifications", k: "mod+n" },
                     { t: "key", l: "Do not disturb", k: "mod+d" },

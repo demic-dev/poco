@@ -6,6 +6,7 @@ Row {
     id: root
 
     property string keys
+    property color color: Theme.dark ? "#D9DCE6" : "#2A2E3A"
 
     readonly property var names: Theme.macKeys ? ({ mod: "⌘", ctrl: "⌃", shift: "⇧", alt: "⌥", esc: "Esc", tab: "Tab", space: "Space" }) : ({ mod: "Super", ctrl: "Ctrl", shift: "Shift", alt: "Alt", esc: "Esc", tab: "Tab", space: "Space" })
 
@@ -33,7 +34,7 @@ Row {
                 font.family: Theme.tok.fontUi
                 font.pixelSize: /^[⌘⌃⌥⇧]$/.test(cap.label) ? 12 : 11
                 font.weight: Font.DemiBold
-                color: Theme.dark ? "#D9DCE6" : "#2A2E3A"
+                color: root.color
             }
         }
     }

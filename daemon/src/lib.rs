@@ -1,3 +1,4 @@
+pub mod chars;
 pub mod config;
 pub mod notifications;
 pub mod themes;
@@ -16,7 +17,6 @@ const DISABLED: &[(&str, &str)] = &[
     ("headphones", "Headphones"),
     ("phone", "Phone"),
     ("agent", "Agents"),
-    ("chars", "Emoji and characters"),
 ];
 
 /// The reply for an op of a disabled feature, which the shell shows in place.

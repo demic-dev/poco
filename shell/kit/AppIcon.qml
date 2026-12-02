@@ -2,10 +2,11 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import qs
+import "icons.js" as Icons
 
 // An app's icon (a theme name, a desktop entry id, a path or a URL), as HBarExpand says:
 // a symbolic icon is recoloured to `color`, a full-colour one is shown desaturated.
-// Falls back to one of the canvas's icons.
+// Falls back to the canvas's icon of that name (pocod's own notifications use those), else `fallback`.
 Item {
     id: root
 
@@ -65,7 +66,7 @@ Item {
     Icon {
         anchors.fill: parent
         visible: image.status !== Image.Ready
-        icon: root.fallback
+        icon: Icons.set[root.source] ? root.source : root.fallback
         size: root.size
         color: root.color
     }

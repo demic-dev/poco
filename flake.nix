@@ -8,16 +8,28 @@
     in
     {
       packages = forAll (pkgs: {
+        # What the `;` palette searches (board HEmoji): emoji, character names, CLDR's names in
+        # every language, the Compose table and HTML's entity names.
+        chars = pkgs.runCommand "poco-chars" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+          mkdir -p $out
+          ln -s ${pkgs.unicode-emoji}/share/unicode/emoji/emoji-test.txt $out/
+          ln -s ${pkgs.unicode-character-database}/share/unicode/UnicodeData.txt $out/
+          ln -s ${pkgs.cldr-annotations}/share/unicode/cldr/common/annotations $out/
+          ln -s ${pkgs.libx11}/share/X11/locale/en_US.UTF-8/Compose $out/
+          python3 -c 'import html.entities as e; print("\n".join(f"{c}\t{n}" for c, n in e.codepoint2name.items()))' > $out/entities.tsv
+        '';
+
         pocod = pkgs.rustPlatform.buildRustPackage {
           pname = "pocod";
           version = (builtins.fromTOML (builtins.readFile ./daemon/Cargo.toml)).package.version;
           src = ./daemon;
           cargoLock.lockFile = ./daemon/Cargo.lock;
           nativeBuildInputs = [ pkgs.makeWrapper ];
-          # The calculator, clipboard history, night light, volume, shell sounds and themes.
+          # The calculator, clipboard history, night light, volume, shell sounds, themes and typing characters.
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec ]} \
-              --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype ]} \
+              --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo \
+              --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars}
           '';
           meta.mainProgram = "pocod";
         };
@@ -65,6 +77,7 @@
             pkgs.libqalculate
             pkgs.wl-clipboard
             pkgs.wlsunset
+            pkgs.wtype
 
             (pkgs.writeShellApplication {
               name = "dev";
@@ -123,7 +136,7 @@
                   cp "$POCO_CONFIG" "$run/config/poco/config.toml"
                 fi
                 export XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$run/config XDG_STATE_HOME=$run/state
-                export PATH=$bin:$PATH FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ self.packages.${pkgs.stdenv.hostPlatform.system}.manrope pkgs.jetbrains-mono ]; }}
+                export PATH=$bin:$PATH FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ self.packages.${pkgs.stdenv.hostPlatform.system}.manrope pkgs.jetbrains-mono pkgs.noto-fonts-color-emoji ]; }}
                 # A bus with no activatable services, so nothing of the real session (portals, gvfs) starts.
                 cat > "$run/bus.conf" <<EOF
                 <busconfig>
@@ -188,6 +201,8 @@
               '';
             })
           ];
+
+          POCO_CHARS = self.packages.${pkgs.stdenv.hostPlatform.system}.chars;
 
           MOTD = ''
             dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones

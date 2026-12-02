@@ -29,6 +29,12 @@ toast = 6
 lock = 300
 suspend = 600
 
+[characters]
+skin_tone = "none"
+languages = ["en"]
+tips = true
+favourites = ["—", "→", "é", "°", "✓"]
+
 [sound]
 enabled = true
 volume = 0.4
@@ -41,6 +47,17 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.motion", &["full", "reduced", "off"]),
     ("appearance.keys", &["pc", "mac"]),
     ("strip.mode", &["hidden", "events", "always"]),
+    (
+        "characters.skin_tone",
+        &[
+            "none",
+            "light",
+            "medium-light",
+            "medium",
+            "medium-dark",
+            "dark",
+        ],
+    ),
 ];
 
 /// Reads `user` over the defaults. A config with any problem is rejected whole,
@@ -258,6 +275,20 @@ fn validate(config: &Value) -> Vec<String> {
         .is_some_and(|names| names.iter().all(Value::is_string))
     {
         problems.push(r#"sound.off: expected a list of sound names, like ["device-added"]"#.into());
+    }
+    if !get(config, "characters.tips").is_boolean() {
+        problems.push("characters.tips: expected true or false".into());
+    }
+    for (key, example) in [
+        ("characters.languages", r#"["en", "it"]"#),
+        ("characters.favourites", r#"["—", "→"]"#),
+    ] {
+        if !get(config, key)
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_string))
+        {
+            problems.push(format!("{key}: expected a list like {example}"));
+        }
     }
     let shown = get(config, "strip.tray.shown").as_array();
     if !shown.is_some_and(|items| items.iter().all(Value::is_string)) {

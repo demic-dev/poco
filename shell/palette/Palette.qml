@@ -15,6 +15,8 @@ PanelWindow {
     property int selected: 0
     // A line under the input: {text, icon, urgent}.
     property var message: null
+    // The app that had the keyboard before the palette, which `;` types into.
+    property string target
 
     readonly property bool glass: Theme.skin === "glass"
     readonly property var rows: providers.rows
@@ -30,7 +32,7 @@ PanelWindow {
     readonly property var prefixes: ({ ">": "cmd", "/": "find", ".": "apps", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
     readonly property var words: ({ cb: "clip", pw: "pw" })
     // The disabled provider behind each mode that has none yet.
-    readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", chars: "chars.list", pw: "pw.list", voice: "voice.listen" })
+    readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", pw: "pw.list", voice: "voice.listen" })
 
     // The board's palette colours that only the palette uses.
     readonly property color hover: glass ? (Theme.dark ? Qt.rgba(1, 1, 1, .06) : Theme.rgba(20, 24, 40, .05)) : (Theme.dark ? Qt.rgba(1, 1, 1, .04) : Theme.rgba(20, 22, 28, .035))
@@ -45,6 +47,8 @@ PanelWindow {
         }
         input.text = "";
         providers.step = null;
+        const app = ToplevelManager.activeToplevel?.appId ?? "";
+        target = app === "" ? "" : DesktopEntries.heuristicLookup(app)?.name ?? app;
         setMode(mode || "all");
         Pocod.call("recent.list", {}, reply => providers.recent = reply.items ?? []);
         Pocod.call("undo.list", {}, reply => providers.undo = reply.items ?? []);
@@ -58,6 +62,8 @@ PanelWindow {
         message = null;
         if (m === "clip")
             Pocod.call("clip.list", {}, reply => providers.clipboard = reply.items ?? []);
+        if (m === "chars")
+            chars.reset();
         const op = disabledOps[m];
         if (op)
             Pocod.call(op, {}, reply => {
@@ -86,6 +92,8 @@ PanelWindow {
             input.text = "";
         } else if (input.text !== "") {
             input.text = "";
+        } else if (mode === "chars" && chars.picked.length > 0) {
+            chars.picked = [];
         } else if (mode !== "all") {
             setMode("all");
         } else {
@@ -248,7 +256,7 @@ PanelWindow {
                         }
                         Icon {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: root.mode !== "voice"
+                            visible: root.mode !== "voice" && root.mode !== "chars"
                             icon: "search"
                             size: 18
                             color: Theme.tok.fgFaint
@@ -258,21 +266,22 @@ PanelWindow {
                             width: chip.implicitWidth + 18
                             height: chip.implicitHeight + 6
                             radius: 8
-                            color: root.mode === "voice" ? Qt.alpha(Theme.tok.urgent, root.glass ? .2 : .14) : root.tint
+                            color: root.mode === "voice" ? Qt.alpha(Theme.tok.urgent, root.glass ? .2 : .14) : root.mode === "chars" ? Theme.tok.bgField : root.tint
                             Label {
                                 id: chip
 
                                 anchors.centerIn: parent
-                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode
-                                font.pixelSize: 12
+                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode
+                                font.family: root.mode === "chars" ? Theme.tok.fontMono : Theme.tok.fontUi
+                                font.pixelSize: root.mode === "chars" ? 13 : 12
                                 font.weight: Font.Bold
-                                color: root.mode === "voice" ? Theme.tok.urgent : root.glass ? Theme.tok.accent : Theme.tok.fgMuted
+                                color: root.mode === "voice" ? Theme.tok.urgent : root.mode === "chars" ? Theme.tok.fg : root.glass ? Theme.tok.accent : Theme.tok.fgMuted
                             }
                         }
 
                         Item {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.parent.width - x - mic.width - 22
+                            width: parent.parent.width - x - (mic.visible ? mic.width : into.width) - 22
                             height: 24
 
                             TextInput {
@@ -321,6 +330,10 @@ PanelWindow {
                                 }
 
                                 Keys.onPressed: event => {
+                                    if (root.mode === "chars" && event.key !== Qt.Key_Escape && chars.key(event)) {
+                                        event.accepted = true;
+                                        return;
+                                    }
                                     const ctrl = event.modifiers & Qt.ControlModifier;
                                     const shift = event.modifiers & Qt.ShiftModifier;
                                     if (event.key === Qt.Key_Escape) {
@@ -355,17 +368,31 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: input.text === ""
-                                text: root.mode === "voice" ? "Voice is off" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
+                                text: root.mode === "voice" ? "Voice is off" : root.mode === "chars" ? "Search characters…" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
                                 font.pixelSize: Theme.tok.fontInput
                                 color: Theme.tok.fgFaint
                             }
                         }
                     }
 
+                    // Where `;` types: what you picked so far, then the app.
+                    Label {
+                        id: into
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.mode === "chars" && text !== ""
+                        text: chars.picked.map(p => p.g).join("") + (chars.picked.length > 0 && root.target !== "" ? "  " : "") + (root.target !== "" ? "into " + root.target : "")
+                        font.pixelSize: 12
+                        color: Theme.tok.fgFaint
+                    }
+
                     // Hold mod+v to speak.
                     Rectangle {
                         id: mic
 
+                        visible: root.mode !== "chars"
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
@@ -469,13 +496,24 @@ PanelWindow {
                 }
             }
 
+            Characters {
+                id: chars
+
+                visible: root.mode === "chars"
+                width: parent.width
+                query: root.mode === "chars" ? input.text : ""
+                target: root.target
+                onClose: root.open = false
+            }
             Rectangle {
+                visible: root.mode !== "chars"
                 width: parent.width
                 height: 1
                 color: Theme.tok.line
             }
 
             Item {
+                visible: root.mode !== "chars"
                 width: parent.width
                 height: root.shownRows * root.rowStep + 16
 
@@ -733,6 +771,7 @@ PanelWindow {
             }
 
             Rectangle {
+                visible: root.mode !== "chars"
                 width: parent.width
                 height: 1
                 color: Theme.tok.line
@@ -740,6 +779,7 @@ PanelWindow {
 
             // What each key does right now.
             Item {
+                visible: root.mode !== "chars"
                 width: parent.width
                 height: 30
 
