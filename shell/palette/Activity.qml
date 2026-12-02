@@ -50,8 +50,8 @@ Item {
     }
     readonly property var rows: {
         const out = [];
-        for (const a of apps) {
-            out.push({ app: a });
+        for (const [i, a] of apps.entries()) {
+            out.push({ app: a, rank: i + 1 });
             if (a.key === expanded)
                 for (const k of a.children)
                     out.push({ app: a, kid: k });
@@ -133,8 +133,10 @@ Item {
             cards = false;
         } else if (k === Qt.Key_Tab && !shift) {
             sort = (sort + 1) % sorts.length;
+            selected = 0;
         } else if (k === Qt.Key_Backtab || (k === Qt.Key_Tab && shift)) {
             sort = (sort + sorts.length - 1) % sorts.length;
+            selected = 0;
         } else if (k === Qt.Key_Down) {
             selected = Math.min(rows.length - 1, selected + 1);
         } else if (k === Qt.Key_Up) {
@@ -157,6 +159,11 @@ Item {
         return true;
     }
 
+    // A new order starts at its top: the busiest app by it.
+    onSortChanged: {
+        selected = 0;
+        list.positionViewAtBeginning();
+    }
     implicitHeight: column.implicitHeight
 
     PwObjectTracker {
@@ -189,7 +196,7 @@ Item {
                 model: root.m ? [
                     { icon: "cube", l: "CPU", v: root.pct(root.m.cpu), sub: root.m.cores.length + " threads", h: root.m.history.cpu, max: 100 },
                     { icon: "server", l: "MEMORY", v: (root.m.memUsed / 1e9).toFixed(1), sub: "of " + Math.round(root.m.memTotal / 1e9) + " GB", h: root.m.history.mem, max: root.m.memTotal / 1e9 },
-                    { icon: "folder", l: "DISK", v: root.rate(root.m.read + root.m.write), sub: "MB/s", h: root.m.history.disk, max: 0 },
+                    { icon: "folder", l: "DISK", v: root.m.disk ? Math.round(root.m.disk.used / root.m.disk.size * 100) + "%" : "—", sub: root.m.disk ? "of " + Math.round(root.m.disk.size / 1e9) + " GB used" : "", used: root.m.disk ? root.m.disk.used / root.m.disk.size : 0 },
                     { icon: "wifi", l: "NETWORK", v: root.rate(root.m.down), sub: "MB/s ↓", h: root.m.history.net, max: 0 },
                     { icon: "bolt", l: "POWER", v: root.m.watts !== null && root.m.watts > 0 ? root.m.watts.toFixed(0) + " W" : "—", sub: root.m.temp !== null ? Math.round(root.m.temp) + " °C" : "", h: root.m.history.power, max: 0 }
                 ] : []
@@ -246,10 +253,32 @@ Item {
                             }
                         }
                         Spark {
+                            visible: modelData.used === undefined
                             width: parent.width
                             height: 18
-                            values: modelData.h
-                            max: modelData.max
+                            values: modelData.h ?? []
+                            max: modelData.max ?? 0
+                        }
+                        // A share of a whole (the disk) reads better as a filled bar.
+                        Item {
+                            visible: modelData.used !== undefined
+                            width: parent.width
+                            height: 18
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width
+                                height: 6
+                                radius: 3
+                                color: Theme.tok.bgField
+
+                                Rectangle {
+                                    width: parent.width * (modelData.used ?? 0)
+                                    height: 6
+                                    radius: 3
+                                    color: (modelData.used ?? 0) >= 0.9 ? (Theme.dark ? "#E8A867" : "#B25E12") : root.glass ? Theme.tok.accent : Qt.alpha(Theme.tok.fg, .6)
+                                }
+                            }
                         }
                     }
                     Hit {
@@ -309,10 +338,22 @@ Item {
                 width: root.details ? parent.width - 300 : parent.width
                 height: parent.height
 
-                Row {
-                    x: 8 + 52
+                Label {
+                    x: 8 + 4
                     y: 6
-                    width: parent.width - 16 - 52 - 12
+                    width: 24
+                    height: 26
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignRight
+                    text: "#"
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    color: Theme.tok.fgFaint
+                }
+                Row {
+                    x: 8 + 80
+                    y: 6
+                    width: parent.width - 16 - 80 - 12
                     height: 26
                     spacing: 12
 
@@ -372,9 +413,21 @@ Item {
                         border.width: isSelected ? 1.5 : 0
                         border.color: Theme.tok.selRing
 
+                        // Where the app stands in this order, so you keep your place as rows move.
+                        Label {
+                            visible: !row.kid
+                            x: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 24
+                            horizontalAlignment: Text.AlignRight
+                            text: row.r.rank ?? ""
+                            font.family: Theme.tok.fontMono
+                            font.pixelSize: 12
+                            color: Theme.tok.fgFaint
+                        }
                         Rectangle {
                             visible: !row.kid
-                            x: 12
+                            x: 40
                             anchors.verticalCenter: parent.verticalCenter
                             width: 28
                             height: 28
@@ -391,7 +444,7 @@ Item {
                         }
 
                         Column {
-                            x: row.kid ? 52 : 52
+                            x: 80
                             anchors.verticalCenter: parent.verticalCenter
                             width: cpuBox.x - x - 12
 
@@ -814,7 +867,7 @@ Item {
                                                 cpu: root.pct(m.cpu),
                                                 mem: (m.memUsed / 1e9).toFixed(1) + unit("of " + Math.round(m.memTotal / 1e9) + " GB"),
                                                 gpu: "—",
-                                                disk: root.rate(m.read + m.write) + unit("MB/s"),
+                                                disk: m.disk ? Math.round(m.disk.used / m.disk.size * 100) + "%" + unit("used") : "—",
                                                 net: root.rate(m.down + m.up) + unit("MB/s"),
                                                 heat: m.watts > 0 ? m.watts.toFixed(0) + unit("W") : m.temp !== null ? Math.round(m.temp) + unit("°C") : "—"
                                             })[card.modelData];
@@ -853,78 +906,56 @@ Item {
                                 }
                             }
 
-                            // Apps, shell and system, cache and free, in one bar.
-                            Column {
-                                id: memParts
-
-                                readonly property var parts: card.m.memTotal ? [["Apps", card.m.memApps, card.bar], ["Shell & system", card.m.memUsed - card.m.memApps, root.glass ? Qt.alpha(Theme.tok.accent, .6) : Theme.tok.fgFaint], ["Cache", card.m.memCache, root.glass ? Qt.alpha(Theme.tok.accent, .25) : Qt.alpha(Theme.tok.fg, .2)], ["Free", card.m.memFree, Theme.tok.bgField]] : []
-
+                            // Apps, shell and system, cache and free, in one bar; swap in its own.
+                            Parts {
                                 visible: card.modelData === "mem"
+                                width: parent.width
+                                total: card.m.memTotal ?? 1
+                                parts: card.m.memTotal ? [["Apps", card.m.memApps, card.bar], ["System", card.m.memUsed - card.m.memApps, root.glass ? Qt.alpha(Theme.tok.accent, .6) : Theme.tok.fgFaint], ["Cache", card.m.memCache, root.glass ? Qt.alpha(Theme.tok.accent, .25) : Qt.alpha(Theme.tok.fg, .2)], ["Free", card.m.memFree, Theme.tok.bgField]] : []
+                            }
+                            Row {
+                                visible: card.modelData === "mem" && (card.m.swapTotal ?? 0) > 0
                                 width: parent.width
                                 spacing: 10
 
-                                Row {
-                                    width: parent.width
-                                    height: 14
-                                    spacing: 2
+                                Label {
+                                    width: 40
+                                    text: "Swap"
+                                    font.pixelSize: 12
+                                    color: Theme.tok.fgMuted
+                                }
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 40 - swapText.implicitWidth - 20
+                                    height: 6
+                                    radius: 3
+                                    color: Theme.tok.bgField
 
-                                    Repeater {
-                                        model: memParts.parts
-
-                                        Rectangle {
-                                            required property var modelData
-
-                                            width: Math.max(0, (parent.width - 6) * modelData[1] / card.m.memTotal)
-                                            height: 14
-                                            radius: 3
-                                            color: modelData[2]
-                                        }
+                                    Rectangle {
+                                        width: parent.width * (card.m.swapTotal ? card.m.swapUsed / card.m.swapTotal : 0)
+                                        height: 6
+                                        radius: 3
+                                        color: card.bar
                                     }
                                 }
-                                Grid {
-                                    width: parent.width
-                                    columns: 2
-                                    columnSpacing: 12
-                                    rowSpacing: 6
+                                Label {
+                                    id: swapText
 
-                                    Repeater {
-                                        model: memParts.parts
-
-                                        Row {
-                                            required property var modelData
-
-                                            width: (memParts.width - 12) / 2
-                                            spacing: 6
-
-                                            Rectangle {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: 8
-                                                height: 8
-                                                radius: 2
-                                                color: modelData[2]
-                                                border.width: 1
-                                                border.color: Theme.tok.line
-                                            }
-                                            Label {
-                                                width: parent.width - 14 - 50
-                                                text: modelData[0]
-                                                font.pixelSize: 12
-                                                color: Theme.tok.fgMuted
-                                            }
-                                            Label {
-                                                width: 50
-                                                horizontalAlignment: Text.AlignRight
-                                                text: (modelData[1] / 1e9).toFixed(1) + " GB"
-                                                font.pixelSize: 12
-                                                color: Theme.tok.fgMuted
-                                            }
-                                        }
-                                    }
+                                    text: card.m.swapTotal ? `${(card.m.swapUsed / 1e9).toFixed(1)} of ${(card.m.swapTotal / 1e9).toFixed(1)} GB, ${Math.round(card.m.swapUsed / card.m.swapTotal * 100)}%` : ""
+                                    font.pixelSize: 12
+                                    color: Theme.tok.fgMuted
                                 }
+                            }
+                            // Used and free space on /.
+                            Parts {
+                                visible: card.modelData === "disk"
+                                width: parent.width
+                                total: card.m.disk?.size ?? 1
+                                parts: card.m.disk ? [["Used", card.m.disk.used, card.m.disk.used / card.m.disk.size >= 0.9 ? card.warm : card.bar], ["Free", card.m.disk.size - card.m.disk.used, Theme.tok.bgField]] : []
                             }
 
                             Spark {
-                                visible: card.modelData === "disk" || card.modelData === "net"
+                                visible: card.modelData === "net"
                                 width: parent.width
                                 height: 60
                                 values: card.modelData === "net" ? card.m.history?.net ?? [] : card.m.history?.disk ?? []
@@ -986,15 +1017,14 @@ Item {
                                 const m = card.m;
                                 if (!m.memTotal)
                                     return "";
-                                const used = m.disk ? `  / ${Math.round(m.disk.used / m.disk.size * 100)}% of ${Math.round(m.disk.size / 1e9)} GB used` : "";
                                 const bat = m.battery;
                                 return ({
                                         cpu: `${m.cores.length} threads${m.ghz ? "  " + m.ghz.toFixed(1) + " GHz" : ""}  load ${m.load.join(", ")}`,
-                                        mem: `Pressure ${m.pressure > 0.5 ? m.pressure.toFixed(1) + "%" : "none"}, swap ${(m.swapUsed / 1e9).toFixed(1)} of ${(m.swapTotal / 1e9).toFixed(0)} GB`,
+                                        mem: `Memory pressure ${m.pressure > 0.5 ? m.pressure.toFixed(1) + "%" : "none"}`,
                                         gpu: "This GPU's driver reports no use to read",
-                                        disk: `read ${root.rate(m.read)}, write ${root.rate(m.write)} MB/s${used}`,
+                                        disk: `Reading ${root.rate(m.read)}, writing ${root.rate(m.write)} MB/s`,
                                         net: `down ${root.rate(m.down)}, up ${root.rate(m.up)} MB/s`,
-                                        heat: !bat ? "No battery" : bat.discharging ? `On battery ${Math.round(bat.percent)}%${bat.hours ? ", about " + Math.floor(bat.hours) + " h " + Math.round(bat.hours % 1 * 60) + " at this rate" : ""}` : `Plugged in, ${Math.round(bat.percent)}%`
+                                        heat: !bat ? "No battery" : bat.discharging ? `On battery ${Math.round(bat.percent)}%${bat.hours ? ", about " + Math.floor(Math.round(bat.hours * 60) / 60) + " h " + Math.round(bat.hours * 60) % 60 + " at this rate" : ""}` : `Plugged in, ${Math.round(bat.percent)}%`
                                     })[card.modelData];
                             }
                             font.pixelSize: 12
@@ -1033,6 +1063,75 @@ Item {
                         text: modelData[1]
                         font.pixelSize: 12
                         color: Theme.tok.fgFaint
+                    }
+                }
+            }
+        }
+    }
+
+    // A whole split into named parts: one bar, then each part with its size.
+    component Parts: Column {
+        id: partsColumn
+
+        property var parts: []
+        property real total: 1
+
+        spacing: 10
+
+        Row {
+            width: parent.width
+            height: 14
+            spacing: 2
+
+            Repeater {
+                model: partsColumn.parts
+
+                Rectangle {
+                    required property var modelData
+
+                    width: Math.max(0, (partsColumn.width - 2 * (partsColumn.parts.length - 1)) * modelData[1] / partsColumn.total)
+                    height: 14
+                    radius: 3
+                    color: modelData[2]
+                }
+            }
+        }
+        Grid {
+            width: parent.width
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 6
+
+            Repeater {
+                model: partsColumn.parts
+
+                Row {
+                    required property var modelData
+
+                    width: (partsColumn.width - 12) / 2
+                    spacing: 6
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 8
+                        height: 8
+                        radius: 2
+                        color: modelData[2]
+                        border.width: 1
+                        border.color: Theme.tok.line
+                    }
+                    Label {
+                        width: parent.width - 14 - 56
+                        text: modelData[0]
+                        font.pixelSize: 12
+                        color: Theme.tok.fgMuted
+                    }
+                    Label {
+                        width: 56
+                        horizontalAlignment: Text.AlignRight
+                        text: (modelData[1] / 1e9).toFixed(1) + " GB"
+                        font.pixelSize: 12
+                        color: Theme.tok.fgMuted
                     }
                 }
             }
