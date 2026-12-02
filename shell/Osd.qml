@@ -24,7 +24,7 @@ PanelWindow {
     // The level pill's width (icon 22, track 200, value 30, gaps 14, padding 16), which every
     // OSD shares.
     readonly property int pillWidth: 312
-    // While the Controls column is open its slider shows the volume already.
+    // While a volume slider shows (Controls, or the volume popup), it says the level already.
     property bool quiet: false
 
     readonly property var sink: Pipewire.defaultAudioSink

@@ -22,6 +22,7 @@ PanelWindow {
     // Where the pointer last was over the panel's columns.
     property point pointer: Qt.point(-1, -1)
     readonly property bool panelOpen: columns.includes(open)
+    readonly property bool volumeShown: open === "controls" && controls.showsVolume || open === "section" && section.showsVolume
     // Kept shown while a window that opened from it is open (the player, from its chip).
     property bool held: false
     readonly property bool shown: mode === "always" || peeking || held || open !== ""

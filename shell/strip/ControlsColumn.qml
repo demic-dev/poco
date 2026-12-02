@@ -19,6 +19,8 @@ Item {
     property string view: ""
     // One list on its own: Esc closes the popup instead of coming back to the toggles.
     property bool single: false
+    // A volume slider shows: the main view's, or the output list's own when on its own.
+    readonly property bool showsVolume: view === "" || view === "output" && single
     property int selected: 0
     // The panel's keys are on this column; the selection only shows while they are.
     property bool focused: true
