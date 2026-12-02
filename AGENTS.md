@@ -42,7 +42,7 @@ Work in a worktree under `.worktrees/` (ignored).
 
 poco follows Semantic Versioning. The version lives in `daemon/Cargo.toml` alone: `flake.nix` reads it from there, and pocod's `version` op (shown in Settings) is built from it. Each release is a tag `vX.Y.Z` on main.
 
-When the user approves a change, its branch ends with one more commit, `chore(release): X.Y.Z`, that bumps `daemon/Cargo.toml` and `daemon/Cargo.lock`, and the merged commit gets the tag. The bump follows the commits since the last tag:
+A release happens only when the user asks for one, after several fixes and features have landed; an approved change merges without a bump, and nobody asks about releasing it. The release is one commit on main, `chore(release): X.Y.Z`, that bumps `daemon/Cargo.toml` and `daemon/Cargo.lock`, and that commit gets the tag. The bump follows the commits since the last tag:
 
 - a breaking change (`!`) or a `feat`: the minor version while poco is 0.x
 - a `fix` or `perf` and nothing bigger: the patch version
