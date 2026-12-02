@@ -30,6 +30,7 @@ ShellRoot {
     ContextMenu {}
     Lock {}
     Auth {}
+    Portal {}
     Settings {}
     Undone {}
     Inspector {}

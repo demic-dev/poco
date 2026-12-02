@@ -13,6 +13,8 @@ QtObject {
     id: root
 
     required property var win
+    // Apps the permission store allows for good (board HPortals): {app, what, table, id}.
+    property var allowed: []
 
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
@@ -362,6 +364,14 @@ QtObject {
                     { t: "btn", l: "Recent items", btn: "Clear", danger: true, act: () => Pocod.call("recent.clear", {}) }
                 ])
             ], [
+                grp("Always allowed", root.allowed.length === 0 ? [{ t: "ro", l: "No app is allowed for good", v: "" }] : root.allowed.map(a => ({
+                            t: "btn",
+                            l: DesktopEntries.heuristicLookup(a.app)?.name ?? a.app,
+                            sub: a.what,
+                            btn: "Revoke",
+                            danger: true,
+                            act: () => Pocod.call("portal.revoke", a, () => root.win.refresh())
+                        }))),
                 grp("Indicators", [
                     off(sw("Mic, camera and screen dot", "", "Shown in the strip while in use"), false),
                     off(sw("Name the app", "", "The dot expands to show who is using it"), false)

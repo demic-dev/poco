@@ -28,6 +28,8 @@ Singleton {
     property var providers: []
     // rules.toml (board HCustomize): {name, when, then, active} in words, and its problems.
     property var rules: ({ items: [], problems: [] })
+    // Screen casts through poco's portal (board HPortals): {id, app, what}.
+    property var casts: []
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco"
     readonly property string providersDir: configDir + "/providers"
     readonly property string overrideDir: configDir + "/override"
@@ -68,6 +70,8 @@ Singleton {
             providers = msg.items;
         } else if (msg.event === "rules") {
             rules = msg;
+        } else if (msg.event === "casts") {
+            casts = msg.items;
         }
         if (msg.event !== undefined) {
             event(msg);

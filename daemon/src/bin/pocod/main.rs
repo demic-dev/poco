@@ -11,6 +11,7 @@ mod edge;
 mod niri;
 mod overrides;
 mod permanent;
+mod portal;
 mod providers;
 mod rules;
 mod run;
@@ -68,6 +69,9 @@ pub struct State {
     edge: edge::Edge,
     providers: providers::Providers,
     rules: rules::Rules,
+    portal: portal::Portal,
+    /// The portal backend's own connection, apart from the notification server's.
+    portal_bus: Option<zbus::Connection>,
     /// Notification id → the group its Force quit or End acts on.
     activity_force: std::collections::HashMap<u32, Value>,
 }
@@ -138,6 +142,8 @@ async fn run() -> Result<(), String> {
         edge: edge::Edge::default(),
         providers: providers::Providers::default(),
         rules: rules::Rules::default(),
+        portal: portal::Portal::default(),
+        portal_bus: None,
         activity_force: Default::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
@@ -191,6 +197,10 @@ async fn run() -> Result<(), String> {
                 ..Default::default()
             },
         );
+    }
+    match portal::serve(state.clone(), events.clone()).await {
+        Ok(conn) => state.lock().await.portal_bus = Some(conn),
+        Err(e) => eprintln!("pocod: system dialogs are off: {e}"),
     }
     tokio::spawn(run::watch_clipboard(state.clone()));
     tokio::spawn(apply::watch(state.clone()));
@@ -406,6 +416,7 @@ async fn handle(
                 let _ = out.send(st.niri.event().to_string());
                 let _ = out.send(providers::event(&st).to_string());
                 let _ = out.send(rules::event(&st).to_string());
+                let _ = out.send(portal::casts_event(&st).to_string());
                 if !st.services.last.is_null() {
                     let l = &st.services.last;
                     let _ = out.send(json!({ "event": "services", "items": l["items"], "system": l["system"], "problems": l["problems"] }).to_string());
@@ -436,6 +447,12 @@ async fn handle(
             json!({ "config": st.config, "problems": st.problems })
         }
         "config.set" | "config.unset" => set(&req, state, events).await,
+        "portal.reply" => portal::reply(state, &req).await,
+        "portal.stop" => {
+            portal::stop_cast(state, events, req["id"].as_str().unwrap_or_default()).await
+        }
+        "portal.allowed" => portal::allowed(state).await,
+        "portal.revoke" => portal::revoke(state, &req).await,
         "config.where" => {
             let path = state.lock().await.config_path.clone();
             let line = read(&path)

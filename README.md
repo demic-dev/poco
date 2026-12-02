@@ -28,6 +28,14 @@ A shell run from a checkout instead of the Nix store marks itself: a red dot and
 
 The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`), `.#cursors` (the pointer theme, named `poco`, in calm's colours), `.#poco-cursors` (the script that renders it from `cursors/` in any colours) and `.#manrope`, the interface font, which nixpkgs no longer ships.
 
+## System dialogs
+
+pocod is a backend for xdg-desktop-portal, `org.freedesktop.impl.portal.desktop.poco` (board HPortals), and the shell draws its dialogs: open and save files (FileChooser), Open with (AppChooser), camera, microphone and location (Access), keep running in the background (Background), your name and picture (Account), print (Print, through CUPS's `lp`) and share the screen (ScreenCast). Screen sharing goes through niri's copy of Mutter's ScreenCast API, one window or one screen; the strip's privacy popup lists what is shared, each with Stop. Settings › Privacy lists the apps allowed for good and revokes them.
+
+Turn it on in NixOS with the flake's `nixosModules.default` and `programs.poco.portal.enable = true;`: it adds the portal and prefers it in niri for those interfaces, leaving screenshots and settings to GNOME's portal.
+
+What doesn't work: a dialog can't attach to the app's window (layer shell has no such thing), so it sits in the middle of the screen; Print has no preview, since the app sends the document only after the dialog; “Only this time” takes the grant back from the permission store a few seconds later, for the camera, microphone and location; the camera has no live preview. niri offers no remote input and no global shortcuts, so RemoteDesktop and GlobalShortcuts aren't offered, and “Part of the screen” and a window's own sound aren't possible.
+
 ## Providers
 
 A provider is one TOML file in `~/.config/poco/providers` (board HProviders). The palette asks it when you type its prefix (a word and a space, or a symbol), and in results without a prefix unless `mixed = "prefix"`. Settings › Providers lists them with the built-in ones, shows how each answered, and edits the files. Files in `providers/drafts/` wait there until you review them and turn them on.

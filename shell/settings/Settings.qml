@@ -79,6 +79,7 @@ Scope {
     }
 
     function refresh() {
+        Pocod.call("portal.allowed", {}, r => sections.allowed = r.items ?? []);
         Pocod.call("permanent.status", {}, r => {
             root.git = r;
             if (!root.reworded)

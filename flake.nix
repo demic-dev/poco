@@ -37,9 +37,14 @@
           src = ./daemon;
           cargoLock.lockFile = ./daemon/Cargo.lock;
           nativeBuildInputs = [ pkgs.makeWrapper ];
+          # The portal backend's registration (board HPortals), activated as the user unit.
+          preInstall = ''
+            install -Dm444 ${./nix/portal/poco.portal} $out/share/xdg-desktop-portal/portals/poco.portal
+            install -Dm444 ${./nix/portal/org.freedesktop.impl.portal.desktop.poco.service} $out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.poco.service
+          '';
           # The calculator, clipboard history, night light, volume, shell sounds, themes and typing characters.
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype pkgs.bubblewrap pkgs.curl self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype pkgs.bubblewrap pkgs.curl pkgs.cups pkgs.xdg-utils self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
               --set-default POCO_CURSORS ${./cursors} \
               --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo \
               --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars}
@@ -92,6 +97,7 @@
       });
 
       homeModules.default = import ./nix/hm.nix self;
+      nixosModules.default = import ./nix/nixos.nix self;
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {

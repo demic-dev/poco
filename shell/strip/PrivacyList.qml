@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs
 import qs.kit
 
@@ -17,8 +18,89 @@ Surface {
         topPadding: 8
         bottomPadding: 8
 
+        // Shared through poco's portal, each with Stop (board HPortals).
         Label {
-            visible: Privacy.uses.length === 0
+            visible: Pocod.casts.length > 0
+            x: 18
+            height: 26
+            verticalAlignment: Text.AlignVCenter
+            text: "In use now"
+            font.pixelSize: 11
+            font.weight: Font.Bold
+            color: Theme.tok.fgFaint
+        }
+        Repeater {
+            model: Pocod.casts
+
+            Item {
+                required property var modelData
+
+                x: 8
+                width: column.width - 16
+                height: 48
+
+                Rectangle {
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 7
+                    height: 7
+                    radius: 4
+                    color: Theme.tok.ok
+                }
+                Icon {
+                    x: 26
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "monitor"
+                    size: 16
+                    color: Theme.tok.fgMuted
+                }
+                Column {
+                    x: 52
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 52 - stop.width - 16
+
+                    Label {
+                        width: parent.width
+                        text: modelData.what
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        width: parent.width
+                        text: DesktopEntries.heuristicLookup(modelData.app)?.name ?? modelData.app
+                        font.pixelSize: 11
+                        color: Theme.tok.fgFaint
+                    }
+                }
+                Rectangle {
+                    id: stop
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: stopLabel.implicitWidth + 20
+                    height: 28
+                    radius: 9
+                    color: Qt.alpha(Theme.tok.urgent, Theme.dark ? .22 : .16)
+
+                    Hit {
+                        anchors.fill: parent
+                        onClicked: Pocod.call("portal.stop", { id: modelData.id })
+                    }
+                    Label {
+                        id: stopLabel
+
+                        anchors.centerIn: parent
+                        text: "Stop"
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        color: Theme.tok.urgent
+                    }
+                }
+            }
+        }
+        Label {
+            visible: Privacy.uses.length === 0 && Pocod.casts.length === 0
             x: 16
             width: parent.width - 32
             height: 44
@@ -67,6 +149,15 @@ Surface {
                 }
             }
         }
+        Label {
+            x: 18
+            width: parent.width - 36
+            height: 30
+            verticalAlignment: Text.AlignVCenter
+            text: "Always-allowed apps are listed in Settings › Privacy."
+            font.pixelSize: 11
+            color: Theme.tok.fgFaint
+            elide: Text.ElideRight
+        }
     }
-
 }
