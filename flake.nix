@@ -19,6 +19,18 @@
           python3 -c 'import html.entities as e; print("\n".join(f"{c}\t{n}" for c, n in e.codepoint2name.items()))' > $out/entities.tsv
         '';
 
+        # Renders the pointer theme (board HCursor) from cursors/ in any colours.
+        poco-cursors = pkgs.writeShellApplication {
+          name = "poco-cursors";
+          runtimeInputs = [ pkgs.librsvg pkgs.xcursorgen pkgs.gawk ];
+          text = builtins.readFile ./scripts/cursors.sh;
+        };
+
+        # The pointer theme in calm's colours, for apps that start before pocod renders yours.
+        cursors = pkgs.runCommand "poco-cursors-theme" { } ''
+          ${self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors}/bin/poco-cursors ${./cursors} $out/share/icons/poco '#1E1F23' '#F6F5F1' '#AEB9CF' 0.25
+        '';
+
         pocod = pkgs.rustPlatform.buildRustPackage {
           pname = "pocod";
           version = (builtins.fromTOML (builtins.readFile ./daemon/Cargo.toml)).package.version;
@@ -27,7 +39,8 @@
           nativeBuildInputs = [ pkgs.makeWrapper ];
           # The calculator, clipboard history, night light, volume, shell sounds, themes and typing characters.
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype ]} \
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
+              --set-default POCO_CURSORS ${./cursors} \
               --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo \
               --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars}
           '';
@@ -78,6 +91,7 @@
             pkgs.wl-clipboard
             pkgs.wlsunset
             pkgs.wtype
+            self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors
 
             (pkgs.writeShellApplication {
               name = "dev";
@@ -203,6 +217,10 @@
           ];
 
           POCO_CHARS = self.packages.${pkgs.stdenv.hostPlatform.system}.chars;
+          # The checkout's own, so a change to an SVG shows on the next render.
+          shellHook = ''
+            export POCO_CURSORS=$(git rev-parse --show-toplevel)/cursors
+          '';
 
           MOTD = ''
             dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones

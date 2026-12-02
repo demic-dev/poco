@@ -3,7 +3,7 @@
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item};
 
-pub const DEFAULTS: &str = r#"[appearance]
+pub const DEFAULTS: &str = r##"[appearance]
 skin = "calm"
 theme = "auto"
 accent = ""
@@ -16,6 +16,14 @@ mode = "hidden"
 
 [strip.tray]
 shown = []
+
+[pointer]
+size = 24
+style = "skin"
+fill = "#F2D04A"
+outline = "#0B0C0F"
+hide_typing = true
+hide_still = 1
 
 [windows]
 hot_corner = true
@@ -49,7 +57,7 @@ favourites = ["—", "→", "é", "°", "✓"]
 enabled = true
 volume = 0.4
 off = ["audio-volume-change", "device-added"]
-"#;
+"##;
 
 const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.skin", &["calm", "glass"]),
@@ -58,6 +66,7 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.keys", &["pc", "mac"]),
     ("strip.mode", &["hidden", "events", "always"]),
     ("windows.switcher", &["alt", "mod", "off"]),
+    ("pointer.style", &["skin", "inverted", "custom"]),
     (
         "characters.skin_tone",
         &[
@@ -252,6 +261,23 @@ fn validate(config: &Value) -> Vec<String> {
             r##"appearance.accent: expected a colour like "#9DB4FF", or "" for the skin's own"##
                 .into(),
         );
+    }
+    if !get(config, "pointer.size")
+        .as_u64()
+        .is_some_and(|s| [24, 32, 48, 64, 96].contains(&s))
+    {
+        problems.push("pointer.size: expected 24, 32, 48, 64 or 96 pixels".into());
+    }
+    for key in ["pointer.fill", "pointer.outline"] {
+        if !get(config, key).as_str().is_some_and(is_hex) {
+            problems.push(format!(r##"{key}: expected a colour like "#F2D04A""##));
+        }
+    }
+    if !get(config, "pointer.hide_typing").is_boolean() {
+        problems.push("pointer.hide_typing: expected true or false".into());
+    }
+    if !get(config, "pointer.hide_still").is_u64() {
+        problems.push("pointer.hide_still: expected seconds, or 0 for never".into());
     }
     if !get(config, "appearance.wallpaper").is_string() {
         problems.push(r#"appearance.wallpaper: expected a path, or "" for blooms"#.into());

@@ -33,6 +33,9 @@ QtObject {
     function off(row, v) {
         return Object.assign(row, { off: true, v: v });
     }
+    function custom(row) {
+        return Pocod.config.pointer?.style === "custom" ? row : off(row, Pocod.config.pointer?.[row.key.split(".")[1]] ?? "");
+    }
     function grp(label, rows) {
         return { t: "group", label: label, rows: rows };
     }
@@ -222,7 +225,18 @@ QtObject {
                     { t: "key", l: "Window menu", k: "mod+m" }
                 ])
             ]] },
-        { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", cols: [[root.niriNote]] },
+        { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", cols: [[
+                // Board HCursor. Fill and outline are the custom style's; shaking needs a niri hook.
+                grp("Pointer", [
+                    seg("Size", "pointer.size", [["24", 24], ["32", 32], ["48", 48], ["64", 64]]),
+                    seg("Style", "pointer.style", [["Skin", "skin"], ["Inverted", "inverted"], ["Custom", "custom"]]),
+                    root.custom({ t: "accent", l: "Fill", key: "pointer.fill", sub: "Custom only", colors: [Theme.skin === "glass" ? "#0B0C0F" : "#1E1F23", "#FFFFFF", "#F2D04A", "#E25555"] }),
+                    root.custom({ t: "accent", l: "Outline", key: "pointer.outline", sub: "Custom only", colors: [Theme.skin === "glass" ? "#FFFFFF" : "#F6F5F1", "#0B0C0F", "#9DB4FF"] }),
+                    off(sw("Shake to find", "", "Waiting on niri"), false),
+                    sw("Hide while typing", "pointer.hide_typing"),
+                    seg("Hide when still", "pointer.hide_still", [["After 1 s", 1], ["After 3 s", 3], ["Never", 0]])
+                ])
+            ], [root.niriNote]] },
         { group: "INPUT", icon: "region", title: "Workspaces & windows", cols: [[
                 grp("Overview and switching", [
                     sw("Hot corner", "windows.hot_corner", "The top-left corner opens the overview"),

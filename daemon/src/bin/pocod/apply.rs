@@ -55,6 +55,12 @@ struct Want {
     motion: String,
     hot_corner: bool,
     switcher: String,
+    pointer_size: u64,
+    pointer_style: String,
+    pointer_fill: String,
+    pointer_outline: String,
+    hide_typing: bool,
+    hide_still: u64,
 }
 
 fn wanted(st: &State) -> Want {
@@ -66,6 +72,8 @@ fn wanted(st: &State) -> Want {
     );
     let s = |k: &str| a[k].as_str().unwrap_or_default().to_string();
     let w = &st.config["windows"];
+    let ptr = &st.config["pointer"];
+    let ps = |k: &str| ptr[k].as_str().unwrap_or_default().to_string();
     Want {
         skin: s("skin"),
         dark,
@@ -73,6 +81,45 @@ fn wanted(st: &State) -> Want {
         motion: s("motion"),
         hot_corner: w["hot_corner"].as_bool().unwrap_or(true),
         switcher: w["switcher"].as_str().unwrap_or("alt").to_string(),
+        pointer_size: ptr["size"].as_u64().unwrap_or(24),
+        pointer_style: ps("style"),
+        pointer_fill: ps("fill"),
+        pointer_outline: ps("outline"),
+        hide_typing: ptr["hide_typing"].as_bool().unwrap_or(true),
+        hide_still: ptr["hide_still"].as_u64().unwrap_or(1),
+    }
+}
+
+/// Renders the pointer theme into ~/.local/share/icons/poco in these colours, unless it is
+/// there already. It shadows the packaged theme of the same name, which is in calm's colours.
+async fn cursors(fill: &str, line: &str, accent: &str, shadow: &str) {
+    let Some(src) = std::env::var_os("POCO_CURSORS") else {
+        eprintln!("pocod: POCO_CURSORS is not set, so the pointer keeps its colours");
+        return;
+    };
+    let Some(data) = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    else {
+        return;
+    };
+    let out = data.join("icons/poco");
+    let stamp = format!("{fill} {line} {accent} {shadow}\n");
+    if std::fs::read_to_string(out.join("colours")).is_ok_and(|old| old == stamp) {
+        return;
+    }
+    match Command::new("poco-cursors")
+        .arg(&src)
+        .arg(&out)
+        .args([fill, line, accent, shadow])
+        .status()
+        .await
+    {
+        Ok(s) if s.success() => {
+            write(&out.join("colours"), &stamp);
+        }
+        Ok(s) => eprintln!("pocod: poco-cursors: {s}"),
+        Err(e) => eprintln!("pocod: poco-cursors: {e}"),
     }
 }
 
@@ -87,8 +134,18 @@ async fn apply(want: &Want, dark_changed: bool) {
             motion: &want.motion,
             hot_corner: want.hot_corner,
             switcher: &want.switcher,
+            pointer_size: want.pointer_size,
+            hide_typing: want.hide_typing,
+            hide_still: want.hide_still,
         },
     );
+    let (fill, line, shadow) = themes::pointer(
+        skin,
+        &want.pointer_style,
+        &want.pointer_fill,
+        &want.pointer_outline,
+    );
+    cursors(fill, line, &p.accent, shadow).await;
     let qt = themes::qtct(&p);
     for (path, text) in [
         ("gtk-3.0/poco.css", themes::gtk(&p, skin, 3)),
@@ -112,6 +169,25 @@ async fn apply(want: &Want, dark_changed: bool) {
             .args(["-USR2", "-f", r"^([^ ]*/)?\.?ghostty(-wrapped)?( [^+]|$)"])
             .status()
             .await;
+    }
+    // GTK reads the pointer from here; niri's poco.kdl tells every other app.
+    for (key, value) in [
+        (
+            "/org/gnome/desktop/interface/cursor-theme",
+            "'poco'".to_string(),
+        ),
+        (
+            "/org/gnome/desktop/interface/cursor-size",
+            want.pointer_size.to_string(),
+        ),
+    ] {
+        if let Err(e) = Command::new("dconf")
+            .args(["write", key, &value])
+            .status()
+            .await
+        {
+            eprintln!("pocod: dconf: {e}");
+        }
     }
     if dark_changed {
         // GTK, libadwaita and browsers follow these, through the settings portal.

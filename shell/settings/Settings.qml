@@ -2507,7 +2507,7 @@ Scope {
                 spacing: 8
 
                 Repeater {
-                    model: ["#9DB4FF", "#7FD1C7", "#F2B880", "#E9A3C9"]
+                    model: r.row.colors ?? ["#9DB4FF", "#7FD1C7", "#F2B880", "#E9A3C9"]
 
                     Rectangle {
                         id: swatch

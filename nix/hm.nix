@@ -30,6 +30,15 @@ in
     ];
     fonts.fontconfig.enable = true;
 
+    # pocod renders the theme in your colours into ~/.local/share/icons/poco, which shadows
+    # this copy once it runs.
+    home.pointerCursor = lib.mkDefault {
+      name = "poco";
+      package = poco.cursors;
+      size = 24;
+      gtk.enable = true;
+    };
+
     xdg.configFile."poco" = lib.mkIf (cfg.settings != null) {
       source = config.lib.file.mkOutOfStoreSymlink cfg.settings;
     };

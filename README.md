@@ -26,7 +26,11 @@ shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=d
 
 A shell run from a checkout instead of the Nix store marks itself: a red dot and `dev <folder>` (the worktree's name) in the strip, the Controls column, the palette's footer and the Settings title bar.
 
-The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`) and `.#manrope`, the interface font, which nixpkgs no longer ships.
+The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`), `.#cursors` (the pointer theme, named `poco`, in calm's colours), `.#poco-cursors` (the script that renders it from `cursors/` in any colours) and `.#manrope`, the interface font, which nixpkgs no longer ships.
+
+## Pointer
+
+`cursors/` holds the pointer's 24 shapes from board HCursor, as SVG on a 32-unit grid with `@fill@`, `@line@`, `@accent@`, `@shadow@` and `@spin@` (the busy ring's angle) in place of values. pocod renders them with `poco-cursors` into `~/.local/share/icons/poco` whenever the style or the accent changes, and points niri (`cursor` in `poco.kdl`) and GTK (`cursor-theme` in dconf) at the theme `poco`. Shake to find isn't possible: niri offers no hook for it.
 
 ## Config
 
@@ -46,6 +50,14 @@ mode = "hidden"    # "hidden", "events" or "always"
 
 [strip.tray]
 shown = []         # tray item ids in the strip; [] for the first four
+
+[pointer]
+size = 24          # 24, 32, 48, 64 or 96 pixels
+style = "skin"     # "skin" (the skin's colours), "inverted" or "custom"
+fill = "#F2D04A"   # the custom style's fill…
+outline = "#0B0C0F" # …and outline
+hide_typing = true # niri hides the pointer at the first key
+hide_still = 1     # and after this many seconds still; 0 for never
 
 [windows]
 hot_corner = true  # the top-left corner opens niri's overview

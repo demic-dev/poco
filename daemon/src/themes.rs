@@ -327,6 +327,27 @@ pub struct NiriOptions<'a> {
     /// Which modifier opens the Alt+Tab switcher: "alt" (niri's own binds, Alt and Mod),
     /// "mod" (Mod only, so apps get Alt+Tab) or "off".
     pub switcher: &'a str,
+    /// The pointer's size in pixels; niri hides it while typing, and after this many seconds
+    /// still (0 for never).
+    pub pointer_size: u64,
+    pub hide_typing: bool,
+    pub hide_still: u64,
+}
+
+/// The pointer's fill, outline and shadow opacity (board HCursor's styles): the skin's own,
+/// inverted, or the user's two colours.
+pub fn pointer<'a>(
+    skin: &str,
+    style: &str,
+    fill: &'a str,
+    outline: &'a str,
+) -> (&'a str, &'a str, &'static str) {
+    match (style, skin) {
+        ("custom", _) => (fill, outline, "0.3"),
+        ("inverted", _) => ("#FFFFFF", "#0B0C0F", "0.3"),
+        (_, "glass") => ("#0B0C0F", "#FFFFFF", "0.35"),
+        _ => ("#1E1F23", "#F6F5F1", "0.25"),
+    }
 }
 
 /// niri's poco.kdl: poco's keys, the blur its surfaces ask for, the focus ring in the
@@ -370,8 +391,23 @@ recent-windows {{\n    open-delay-ms 150\n    highlight {{\n        active-color
     } else {
         "animations {\n    off\n}\n"
     };
+    let mut cursor = format!(
+        "cursor {{\n    xcursor-theme \"poco\"\n    xcursor-size {}\n",
+        o.pointer_size
+    );
+    if o.hide_typing {
+        cursor.push_str("    hide-when-typing\n");
+    }
+    if o.hide_still > 0 {
+        cursor.push_str(&format!(
+            "    hide-after-inactive-ms {}\n",
+            o.hide_still * 1000
+        ));
+    }
+    cursor.push_str("}\n\n");
     format!(
         "// Written by pocod from ~/.config/poco/config.toml; changes here are replaced.\n\n\
+{cursor}\
 layout {{\n    focus-ring {{\n        active-color \"{a}\"\n        inactive-color \"{line}\"\n        urgent-color \"{u}\"\n    }}\n    border {{\n        active-color \"{a}\"\n        inactive-color \"{line}\"\n        urgent-color \"{u}\"\n    }}\n}}\n\n\
 {animations}\n\
 overview {{\n    zoom 0.5\n    backdrop-color \"{backdrop}\"\n    workspace-shadow {{\n        softness 40\n        spread 10\n        offset x=0 y=10\n        color \"#00000050\"\n    }}\n}}\n\n\
@@ -385,6 +421,7 @@ binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mo
         a = p.accent,
         line = p.line,
         u = p.urgent,
+        cursor = cursor,
         animations = animations,
         backdrop = backdrop,
         hot_corners = hot_corners,
@@ -410,7 +447,39 @@ mod tests {
             motion,
             hot_corner: true,
             switcher: "alt",
+            pointer_size: 24,
+            hide_typing: true,
+            hide_still: 1,
         }
+    }
+
+    #[test]
+    fn the_pointer_block_names_poco_s_theme_and_its_hiding() {
+        let p = palette("calm", true, "");
+        let kdl = niri(&p, &opts("calm", "full"));
+        assert!(kdl.contains("cursor {\n    xcursor-theme \"poco\"\n    xcursor-size 24\n    hide-when-typing\n    hide-after-inactive-ms 1000\n}"));
+        let never = niri(
+            &p,
+            &NiriOptions {
+                hide_typing: false,
+                hide_still: 0,
+                ..opts("calm", "full")
+            },
+        );
+        assert!(never.contains("xcursor-size 24\n}"));
+    }
+
+    #[test]
+    fn the_pointer_follows_the_skin_unless_inverted_or_custom() {
+        assert_eq!(pointer("glass", "skin", "#F2D04A", "#0B0C0F").0, "#0B0C0F");
+        assert_eq!(
+            pointer("calm", "inverted", "#F2D04A", "#0B0C0F").0,
+            "#FFFFFF"
+        );
+        assert_eq!(
+            pointer("calm", "custom", "#F2D04A", "#0B0C0F"),
+            ("#F2D04A", "#0B0C0F", "0.3")
+        );
     }
 
     #[test]
