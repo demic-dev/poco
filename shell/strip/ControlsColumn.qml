@@ -11,7 +11,7 @@ import qs.kit
 
 // The expanded strip's Controls column (boards HBarExpand, HControl): paired toggles, the
 // sliders and the player. ↵ or › on Wi-Fi, Bluetooth, Espresso or the volume's device opens
-// its list in place, one level deeper; Esc comes back. Every change goes through pocod.
+// its list in place, one level deeper; Esc or its × comes back. Every change goes through pocod.
 // With `single`, it is one of those lists on its own, in the popup a strip icon opens.
 Item {
     id: root
@@ -606,7 +606,7 @@ Item {
         action: root.scanning ? "Scanning…" : root.wifiScan ? "Rescan" : "Scan"
         acting: root.scanning
         onActed: start()
-        keys: root.asking !== "" ? [["↵", "join"], ["esc", "cancel"]] : [["↵", "join"], ["ctrl+↵", "forget"], ["ctrl+r", "rescan"]]
+        keys: root.asking !== "" ? [["↵", "join"]] : [["↵", "join"], ["ctrl+↵", "forget"], ["ctrl+r", "rescan"]]
 
         SectionLabel {
             visible: wifiList.saved.length > 0
@@ -768,7 +768,7 @@ Item {
         action: root.adapter?.discovering ? "Searching…" : "Search"
         acting: root.adapter?.discovering ?? false
         onActed: discover()
-        keys: root.agent?.kind === "confirm" ? [["↵", "pair"], ["esc", "cancel"]] : [["↵", "connect or pair"], ["ctrl+r", "search"]]
+        keys: root.agent?.kind === "confirm" ? [["↵", "pair"]] : [["↵", "connect or pair"], ["ctrl+r", "search"]]
 
         // The pairing agent: a code to compare, or to type on the device.
         Rectangle {
@@ -1679,9 +1679,14 @@ Item {
                         onClicked: sub.powerToggled()
                     }
                 }
-                Key {
-                    anchors.verticalCenter: parent.verticalCenter
-                    keys: "esc"
+                IconButton {
+                    icon: "x"
+                    size: 16
+                    onClicked: {
+                        while (root.back()) {}
+                        if (root.single)
+                            root.close();
+                    }
                 }
             }
         }
