@@ -1676,11 +1676,6 @@ Scope {
         color: Theme.tok.surface
         border.color: Theme.tok.line
 
-        SystemClock {
-            id: clock
-
-            precision: SystemClock.Minutes
-        }
         Row {
             x: 14
             anchors.verticalCenter: parent.verticalCenter
@@ -1705,7 +1700,7 @@ Scope {
         }
         Label {
             anchors.centerIn: parent
-            text: Qt.formatDateTime(clock.date, "ddd d MMM  HH:mm")
+            text: Qt.formatDateTime(Clock.now, "ddd d MMM  HH:mm")
             font.pixelSize: 12
             font.weight: Font.DemiBold
         }

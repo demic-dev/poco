@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import qs
 import qs.kit
 
@@ -7,7 +6,7 @@ import qs.kit
 Column {
     id: root
 
-    readonly property date today: clock.date
+    readonly property date today: Clock.now
     readonly property var days: {
         const first = new Date(today.getFullYear(), today.getMonth(), 1);
         const count = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
@@ -27,12 +26,6 @@ Column {
     }
 
     spacing: 14
-
-    SystemClock {
-        id: clock
-
-        precision: SystemClock.Minutes
-    }
 
     Item {
         width: parent.width

@@ -182,8 +182,12 @@ pub async fn watch(state: Shared, events: Events, locked: std::sync::Arc<Notify>
                 let _ = events.send(json!({ "event": "ui", "surface": "lock" }).to_string());
                 let _ = tokio::time::timeout(LOCK_BEFORE_SLEEP, locked.notified()).await;
                 inhibitor = None;
-            } else if inhibitor.is_none() {
-                inhibitor = take().await;
+            } else {
+                // The shell's clocks wait on timers that stood still during sleep.
+                let _ = events.send(json!({ "event": "resumed" }).to_string());
+                if inhibitor.is_none() {
+                    inhibitor = take().await;
+                }
             }
         }
         Some(())

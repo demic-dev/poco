@@ -173,12 +173,6 @@ Scope {
         onTriggered: root.now = Date.now()
     }
 
-    SystemClock {
-        id: clock
-
-        precision: SystemClock.Minutes
-    }
-
     WlSessionLock {
         id: sessionLock
 
@@ -262,7 +256,7 @@ Scope {
                     Label {
                         id: clockLabel
 
-                        text: Qt.formatTime(clock.date, "hh:mm")
+                        text: Qt.formatTime(Clock.now, "hh:mm")
                         font.pixelSize: 200
                         font.weight: Font.Light
                         font.letterSpacing: -8
@@ -273,7 +267,7 @@ Scope {
                         width: clockLabel.implicitWidth
                         leftPadding: root.sheet ? 9 : 0
                         horizontalAlignment: root.sheet ? Text.AlignLeft : Text.AlignHCenter
-                        text: Qt.formatDate(clock.date, "dddd, d MMMM")
+                        text: Qt.formatDate(Clock.now, "dddd, d MMMM")
                         font.pixelSize: 30
                         font.weight: Font.Medium
                         color: root.clockSub

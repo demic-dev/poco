@@ -13,15 +13,10 @@ Singleton {
     readonly property string motion: Pocod.config.appearance?.motion ?? "full"
 
     // "auto" is light from 07:00 to 19:30, as Settings › Appearance says.
-    readonly property int minuteOfDay: clock.hours * 60 + clock.minutes
+    readonly property int minuteOfDay: Clock.hours * 60 + Clock.minutes
     readonly property bool dark: themeSetting === "dark" || (themeSetting === "auto" && (minuteOfDay < 7 * 60 || minuteOfDay >= 19 * 60 + 30))
 
     readonly property var tok: resolve(skin, dark ? "dark" : "light", accentSetting)
-
-    SystemClock {
-        id: clock
-        precision: SystemClock.Minutes
-    }
 
     // A duration from HMotion, or 0 with motion off.
     function ms(name) {

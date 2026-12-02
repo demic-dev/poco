@@ -13,7 +13,7 @@ Item {
     property int selected: 0
     // The panel's keys are on this column; the selection only shows while they are.
     property bool focused: true
-    property double now: Date.now()
+    readonly property double now: Clock.now.getTime()
 
     readonly property var items: Pocod.notifications.slice().reverse()
     // What the column needs to show every card without scrolling.
@@ -102,13 +102,6 @@ Item {
         for (const n of c.list)
             Pocod.call("notif.remove", { n: n.id });
         selected = Math.max(0, Math.min(selected, cards.length - 2));
-    }
-
-    Timer {
-        interval: 30000
-        repeat: true
-        running: root.visible
-        onTriggered: root.now = Date.now()
     }
 
     Column {

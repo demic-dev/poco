@@ -60,12 +60,6 @@ Item {
         objects: [root.sink]
     }
 
-    SystemClock {
-        id: clock
-
-        precision: SystemClock.Minutes
-    }
-
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 16
@@ -369,7 +363,7 @@ Item {
 
         Label {
             anchors.verticalCenter: parent.verticalCenter
-            text: Qt.formatDateTime(clock.date, "ddd d MMM  hh:mm")
+            text: Qt.formatDateTime(Clock.now, "ddd d MMM  hh:mm")
             font.pixelSize: 13
             font.weight: Font.DemiBold
         }
