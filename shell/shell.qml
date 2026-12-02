@@ -26,9 +26,6 @@ ShellRoot {
     Auth {}
     Settings {}
     Undone {}
-    Headset {
-        top: strip.shown ? 12 + strip.barHeight + 12 : 12
-    }
     Capture {}
     Pair {}
     Recording {

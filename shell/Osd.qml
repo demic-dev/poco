@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Bluetooth
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import Quickshell.Widgets
@@ -7,7 +8,8 @@ import qs.kit
 
 // The OSD (boards HNotify, HMedia): bottom centre, says what a key just changed (volume,
 // brightness, keyboard backlight, the track) and goes soon after. Muted keeps the level, in grey.
-// Media keys come as `poco ui surface=media do=toggle|next|prev`.
+// Media keys come as `poco ui surface=media do=toggle|next|prev`. A headset connecting shows
+// here too (board HHeadphones' peek, drawn as the OSD): its name, where the sound is, its battery.
 PanelWindow {
     id: root
 
@@ -17,6 +19,11 @@ PanelWindow {
     property bool showing: false
     // A media key: says what happened to the track, for 1.5 s instead of 1.2.
     property string media: ""
+    // The headset that just connected, shown for 3 s.
+    property var headset: null
+    // The level pill's width (icon 22, track 200, value 30, gaps 14, padding 16), which the
+    // headset's pill shares.
+    readonly property int pillWidth: 312
     // While the Controls column is open its slider shows the volume already.
     property bool quiet: false
 
@@ -27,6 +34,7 @@ PanelWindow {
         root.level = level;
         root.muted = muted;
         media = "";
+        headset = null;
         showing = true;
         hold.interval = Theme.tok.osdHold;
         hold.restart();
@@ -34,6 +42,7 @@ PanelWindow {
 
     function showMedia(what) {
         media = what;
+        headset = null;
         showing = true;
         hold.interval = 1500;
         hold.restart();
@@ -57,6 +66,26 @@ PanelWindow {
 
     PwObjectTracker {
         objects: [root.sink]
+    }
+
+    Instantiator {
+        model: Bluetooth.devices
+
+        Connections {
+            required property var modelData
+
+            target: modelData
+
+            function onConnectedChanged() {
+                if (!modelData.connected || !(modelData.icon ?? "").startsWith("audio"))
+                    return;
+                root.media = "";
+                root.headset = modelData;
+                root.showing = true;
+                hold.interval = 3000;
+                hold.restart();
+            }
+        }
     }
 
     Connections {
@@ -97,9 +126,9 @@ PanelWindow {
 
         x: (parent.width - width) / 2
         y: parent.height - 22 - height
-        width: root.media !== "" ? mediaRow.implicitWidth + 24 : row.implicitWidth + 26
-        height: root.media !== "" ? mediaRow.implicitHeight + 20 : 42
-        radius: root.media !== "" ? 18 : 21
+        width: root.media !== "" ? mediaRow.implicitWidth + 24 : root.pillWidth
+        height: root.media !== "" ? mediaRow.implicitHeight + 20 : 52
+        radius: root.media !== "" ? 18 : 26
         opacity: root.showing ? 1 : 0
 
         Behavior on opacity {
@@ -207,33 +236,83 @@ PanelWindow {
             }
         }
 
+        // The headset: its icon, its name over where the sound is, and its battery.
+        Row {
+            id: headsetRow
+
+            readonly property int battery: root.headset?.batteryAvailable ? Math.round(root.headset.battery * 100) : -1
+
+            visible: root.media === "" && root.headset !== null
+            x: 16
+            width: root.pillWidth - 32
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 14
+
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "headphones"
+                size: 22
+                color: Theme.tok.fg
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 22 - 14 - (headsetBattery.visible ? headsetBattery.width + 14 : 0)
+
+                Label {
+                    width: parent.width
+                    text: root.headset?.name ?? ""
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    width: parent.width
+                    // The sink is named after the device once PipeWire has moved the sound to it.
+                    text: root.headset && (root.sink?.description ?? "").includes(root.headset.name) ? "Sound moved here" : "Connected"
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+            }
+            Label {
+                id: headsetBattery
+
+                anchors.verticalCenter: parent.verticalCenter
+                visible: headsetRow.battery >= 0
+                width: 40
+                horizontalAlignment: Text.AlignRight
+                text: headsetRow.battery + "%"
+                font.family: Theme.tok.fontMono
+                font.pixelSize: 14
+                color: headsetRow.battery <= 20 ? Theme.tok.urgent : Theme.tok.fg
+            }
+        }
+
         Row {
             id: row
 
-            visible: root.media === ""
-            x: 12
+            visible: root.media === "" && root.headset === null
+            x: 16
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 12
+            spacing: 14
 
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 icon: root.icon
                 level: root.level
-                size: 18
+                size: 22
                 color: root.muted ? Theme.tok.fgFaint : Theme.tok.fg
             }
 
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 150
-                height: 6
-                radius: 3
+                width: 200
+                height: 8
+                radius: 4
                 color: Theme.tok.lineStrong
 
                 Rectangle {
                     width: parent.width * Math.min(root.level, 100) / 100
                     height: parent.height
-                    radius: 3
+                    radius: 4
                     color: root.muted ? Theme.tok.fgFaint : Theme.tok.accent
 
                     Behavior on width {
@@ -246,11 +325,11 @@ PanelWindow {
 
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 24
+                width: 30
                 horizontalAlignment: Text.AlignRight
                 text: root.level
                 font.family: Theme.tok.fontMono
-                font.pixelSize: 12
+                font.pixelSize: 14
                 color: root.muted ? Theme.tok.fgFaint : Theme.tok.fg
             }
         }
