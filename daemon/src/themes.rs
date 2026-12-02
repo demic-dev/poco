@@ -415,6 +415,12 @@ overview {{\n    zoom 0.5\n    backdrop-color \"{backdrop}\"\n    workspace-shad
 // poco's surfaces ask for blur over ext-background-effect: blur what is really behind them,\n\
 // frosted with grain and the skin's saturation (HTokens).\n\
 layer-rule {{\n    match namespace=\"^poco-(strip|toast|osd|palette|player|session|auth|capture|pair|recording)$\"\n    background-effect {{\n        xray false\n        noise 0.04\n        saturation {saturation}\n    }}\n}}\n\n\
+// niri applies a layer's grain and saturation to the background of its whole surface; only blur\n\
+// follows the region asked for. poco-tone is a clear surface over the windows that gives the whole\n\
+// screen the skin's saturation; the strip above it adds none, so the screen looks the same whether\n\
+// the strip is hidden, peeking or open.\n\
+layer-rule {{\n    match namespace=\"^poco-tone$\"\n    background-effect {{\n        xray false\n        noise 0.04\n        saturation {saturation}\n    }}\n}}\n\n\
+layer-rule {{\n    match namespace=\"^poco-strip$\"\n    background-effect {{\n        noise 0.0\n        saturation 1.0\n    }}\n}}\n\n\
 layer-rule {{\n    match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true\n}}\n\n\
 window-rule {{\n    match app-id=\"^org\\\\.quickshell$\" title=\"^Settings$\"\n    open-floating true\n    geometry-corner-radius 16\n    clip-to-geometry true\n    draw-border-with-background false\n}}\n\n\
 binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mod+V {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=voice\"; }}\n    Mod+Semicolon {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=chars\"; }}\n    Mod+B {{ spawn \"poco\" \"ui\" \"surface=peek\"; }}\n    Mod+N {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=notifications\"; }}\n    Mod+C {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=controls\"; }}\n    Mod+Period {{ spawn \"poco\" \"ui\" \"surface=player\"; }}\n    Mod+Escape {{ spawn \"poco\" \"ui\" \"surface=session\"; }}\n    Mod+M {{ spawn \"poco\" \"ui\" \"surface=menu\" \"of=window\"; }}\n    Mod+Shift+I {{ spawn \"poco\" \"ui\" \"surface=inspect\"; }}\n    Ctrl+Shift+Escape {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=activity\"; }}\n    Mod+L allow-when-locked=true {{ spawn \"poco\" \"session.lock\"; }}\n    Mod+D {{ spawn \"poco\" \"dnd.toggle\"; }}\n    Mod+Z {{ spawn \"poco\" \"undo\"; }}\n    Mod+Shift+Z {{ spawn \"poco\" \"redo\"; }}\n    Mod+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=open\"; }}\n    Mod+Shift+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=second\"; }}\n    Mod+BackSpace {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=dismiss\"; }}\n{chats}\n    XF86AudioRaiseVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=5\"; }}\n    XF86AudioLowerVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=-5\"; }}\n    XF86AudioMute allow-when-locked=true {{ spawn \"poco\" \"volume.mute\"; }}\n    XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=5\"; }}\n    XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=-5\"; }}\n    Mod+XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=10\"; }}\n    Mod+XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=-10\"; }}\n    XF86AudioNext allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=next\"; }}\n    XF86AudioPrev allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=prev\"; }}\n    XF86AudioPlay allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n    XF86AudioPause allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n}}\n",
@@ -551,6 +557,17 @@ mod tests {
     fn niri_rules_escape_the_dot_in_kdl() {
         let kdl = niri(&palette("calm", true, ""), &opts("calm", "full"));
         assert!(kdl.contains(r#"app-id="^org\\.quickshell$""#));
+    }
+
+    #[test]
+    fn the_screen_takes_the_saturation_once_whether_the_strip_shows_or_not() {
+        let kdl = niri(&palette("glass", true, ""), &opts("glass", "full"));
+        assert!(kdl.contains("match namespace=\"^poco-tone$\"\n    background-effect {\n        xray false\n        noise 0.04\n        saturation 1.5"));
+        let strip = kdl
+            .find("match namespace=\"^poco-strip$\"")
+            .expect("a rule of the strip's own");
+        assert!(strip > kdl.find("^poco-(strip|").expect("the shared rule"));
+        assert!(kdl[strip..].starts_with("match namespace=\"^poco-strip$\"\n    background-effect {\n        noise 0.0\n        saturation 1.0"));
     }
 
     #[test]

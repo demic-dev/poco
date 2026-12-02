@@ -13,6 +13,8 @@ ShellRoot {
     Osd {
         quiet: strip.volumeShown
     }
+    // Created before the strip, so it sits under it.
+    Tone {}
     Strip {
         id: strip
 
