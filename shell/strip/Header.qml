@@ -74,35 +74,49 @@ Item {
         DevMark {}
 
         // Wide is the current workspace, urgent ones take the urgent colour.
-        Row {
-            spacing: 6
+        Item {
+            implicitWidth: workspaceRow.implicitWidth
+            implicitHeight: workspaceRow.implicitHeight
 
-            Repeater {
-                model: WindowManager.windowsets.filter(w => w.shouldDisplay)
+            Row {
+                id: workspaceRow
 
-                Rectangle {
-                    required property var modelData
+                spacing: 6
 
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: modelData.active ? 22 : 8
-                    height: 8
-                    radius: 4
-                    color: modelData.urgent ? Theme.tok.urgent : modelData.active ? Theme.tok.fg : Theme.tok.fgFaint
+                Repeater {
+                    model: WindowManager.windowsets.filter(w => w.shouldDisplay)
 
-                    Behavior on width {
-                        NumberAnimation {
-                            duration: Theme.ms("base")
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: Theme.tok.curveStandard
+                    Rectangle {
+                        required property var modelData
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: modelData.active ? 22 : 8
+                        height: 8
+                        radius: 4
+                        color: modelData.urgent ? Theme.tok.urgent : modelData.active ? Theme.tok.fg : Theme.tok.fgFaint
+
+                        Behavior on width {
+                            NumberAnimation {
+                                duration: Theme.ms("base")
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Theme.tok.curveStandard
+                            }
+                        }
+
+                        Hit {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            onClicked: modelData.activate()
                         }
                     }
-
-                    Hit {
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        onClicked: modelData.activate()
-                    }
                 }
+            }
+
+            Inspectable {
+                name: "Peek strip › workspaces"
+                setting: "strip.mode"
+                drawnBy: "strip/Header.qml"
+                from: "niri, through ext-workspace"
             }
         }
 
@@ -374,6 +388,12 @@ Item {
             StatusIcon {
                 view: "wifi"
 
+                Inspectable {
+                    name: "Peek strip › Wi-Fi"
+                    drawnBy: "strip/Header.qml"
+                    from: "NetworkManager, through Quickshell.Networking"
+                }
+
                 Icon {
                     anchors.centerIn: parent
                     icon: "wifi"
@@ -385,6 +405,13 @@ Item {
             StatusIcon {
                 visible: root.sink !== null
                 view: "volume"
+
+                Inspectable {
+                    name: "Peek strip › volume"
+                    setting: "sound.enabled"
+                    drawnBy: "strip/Header.qml"
+                    from: "PipeWire, the default output"
+                }
 
                 Icon {
                     anchors.centerIn: parent
@@ -398,6 +425,12 @@ Item {
                 visible: root.battery.isLaptopBattery
                 view: "power"
                 width: batteryRow.implicitWidth + 16
+
+                Inspectable {
+                    name: "Peek strip › battery"
+                    drawnBy: "kit/Battery.qml"
+                    from: "UPower, the display device"
+                }
 
                 Row {
                     id: batteryRow
@@ -434,6 +467,14 @@ Item {
             onClicked: root.column("notifications")
             onRightClicked: root.chipMenu("notifications", unreadSegment.mapToItem(null, 0, 0).x)
 
+            Inspectable {
+                parent: unreadSegment
+                name: "Peek strip › unread count"
+                setting: "notifications.toast"
+                drawnBy: "strip/Header.qml"
+                from: "pocod's notification history"
+            }
+
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
@@ -461,6 +502,13 @@ Item {
         anchors.centerIn: parent
         onClicked: root.column("calendar")
 
+        Inspectable {
+            parent: clockSegment
+            name: "Peek strip › clock"
+            drawnBy: "Clock.qml"
+            from: "the system clock, restarted on resume"
+        }
+
         Label {
             anchors.verticalCenter: parent.verticalCenter
             text: Qt.formatDateTime(Clock.now, "ddd d MMM  hh:mm")
@@ -472,6 +520,13 @@ Item {
     // The player's chip, beside the clock while something plays or is paused (HMedia).
     Rectangle {
         visible: Media.showing
+
+        Inspectable {
+            name: "Peek strip › media chip"
+            drawnBy: "strip/Header.qml"
+            from: "MPRIS, the active player"
+        }
+
         anchors.left: clockSegment.right
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter

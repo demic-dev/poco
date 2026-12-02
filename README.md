@@ -36,6 +36,18 @@ A provider is one TOML file in `~/.config/poco/providers` (board HProviders). Th
 
 A source runs under bubblewrap: the store and `/etc` read-only, the provider's own folder, the folders under `[permissions]`, and a `PATH` of only `sh`, the basic tools and the commands it lists. The network is off unless `permissions.network` names a host. What can't be enforced: the host itself (the network is on or off), and a command run by its full store path. Commands are split like a shell does but never run by one, so a result's text can't become a command. Describing a provider to an agent (“Describe it”, “Ask Claude Code to fix”) waits for the agents feature.
 
+## Customize
+
+Every depth ends in files under `~/.config/poco` (board HCustomize), with mod+z, a reset and Make permanent:
+
+- **Arrange.** Right-click the open Controls column › Customize this…: move the tiles (shift+↑↓ or j k), hide any row (Space), Reset to default. It writes `control.order` and `control.hidden` in `config.toml`.
+- **Inspect.** mod+shift+i, then click a piece of the strip or the Controls column: its setting and the line of `config.toml` that sets it, the QML file that draws it, and where its data comes from. ↵ opens the file in nvim, Override copies the component to start from, Reset puts the shipped one and the default back.
+- **Rules.** `rules.toml`: when this, then that. Settings › Rules lists them and opens the file (with an example the first time). A rule's look and strip settings lay over `config.toml` while it holds; do not disturb and night light are put back when it stops.
+- **Overrides.** A QML file in `~/.config/poco/override` at a shipped path (`override/strip/Header.qml`) replaces that file. `poco-shell` then runs from `$XDG_RUNTIME_DIR/poco-shell`, links to the shipped files with yours over them; pocod relinks as you add or remove files and Quickshell reloads. A broken override at a reload keeps what ran; at a start, the shell starts as shipped and one notification says so. `dev` runs the checkout without overrides.
+- **Safe start.** With `POCO_SAFE` set (the login screen sets it when shift is held), pocod runs on the defaults and saves no setting, and `poco-shell` leaves the overrides out.
+
+Asking an agent for a change (“Ask about it”, plans) waits for the agents feature.
+
 ## Pointer
 
 `cursors/` holds the pointer's 24 shapes from board HCursor, as SVG on a 32-unit grid with `@fill@`, `@line@`, `@accent@`, `@shadow@` and `@spin@` (the busy ring's angle) in place of values. pocod renders them with `poco-cursors` into `~/.local/share/icons/poco` whenever the style or the accent changes, and points niri (`cursor` in `poco.kdl`) and GTK (`cursor-theme` in dconf) at the theme `poco`. Shake to find isn't possible: niri offers no hook for it.

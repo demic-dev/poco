@@ -178,6 +178,11 @@ async fn can_hibernate(st: &State) -> bool {
 }
 
 /// NetworkManager's connectivity (2 is a sign-in page) and the active connection's name.
+/// The name of the connection in use (a Wi-Fi network's is its SSID, unless renamed).
+pub async fn connection(st: &State) -> Option<String> {
+    connectivity(st).await.map(|(_, name)| name)
+}
+
 async fn connectivity(st: &State) -> Option<(u32, String)> {
     let bus = st.system.clone()?;
     let nm = zbus::Proxy::new(

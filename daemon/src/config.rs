@@ -14,6 +14,10 @@ keys = "pc"
 [palette]
 off = []
 
+[control]
+order = ["wifi", "bt", "dnd", "power", "espresso", "night", "volume", "mic", "brightness", "media"]
+hidden = []
+
 [strip]
 mode = "hidden"
 
@@ -198,6 +202,25 @@ pub fn short(key: &str) -> String {
     .replace('_', " ")
 }
 
+/// The line (from 1) that sets `key` in the user's file, if it does: `name = ` inside its
+/// `[section]`.
+pub fn line_of(user: &str, key: &str) -> Option<usize> {
+    let (section, name) = key.rsplit_once('.')?;
+    let mut current = String::new();
+    for (i, line) in user.lines().enumerate() {
+        let t = line.trim();
+        if let Some(head) = t.strip_prefix('[').and_then(|h| h.split(']').next()) {
+            current = head.trim().to_string();
+        } else if current == section
+            && t.split('=').next().is_some_and(|k| k.trim() == name)
+            && t.contains('=')
+        {
+            return Some(i + 1);
+        }
+    }
+    None
+}
+
 /// The value `key` has in the user's own file, if it sets it.
 pub fn user_value(user: &str, key: &str) -> Option<Value> {
     let doc: Value = toml_edit::de::from_str(user).ok()?;
@@ -337,6 +360,30 @@ fn validate(config: &Value) -> Vec<String> {
             problems.push(format!("{key}: expected a list like {example}"));
         }
     }
+    const CONTROLS: &[&str] = &[
+        "wifi",
+        "bt",
+        "dnd",
+        "power",
+        "espresso",
+        "night",
+        "volume",
+        "mic",
+        "brightness",
+        "media",
+    ];
+    for key in ["control.order", "control.hidden"] {
+        if !get(config, key).as_array().is_some_and(|items| {
+            items
+                .iter()
+                .all(|i| i.as_str().is_some_and(|s| CONTROLS.contains(&s)))
+        }) {
+            problems.push(format!(
+                "{key}: expected a list of the control center's rows, from {}",
+                CONTROLS.join(", ")
+            ));
+        }
+    }
     if !get(config, "palette.off")
         .as_array()
         .is_some_and(|items| items.iter().all(Value::is_string))
@@ -474,6 +521,13 @@ mod tests {
             unset(only, "idle.lock").unwrap(),
             "[appearance]\nskin = \"glass\"\n"
         );
+    }
+
+    #[test]
+    fn a_setting_s_line_is_found_inside_its_section() {
+        let user = "# mine\n[appearance]\nskin = \"glass\"\n\n[strip]\nmode = \"always\"\n";
+        assert_eq!(line_of(user, "strip.mode"), Some(6));
+        assert_eq!(line_of(user, "appearance.theme"), None);
     }
 
     #[test]

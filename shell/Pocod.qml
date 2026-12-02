@@ -26,7 +26,11 @@ Singleton {
     property var niri: ({ windows: [], workspaces: [], overview: false })
     // Provider files (board HProviders): each file's fields, status and recent errors.
     property var providers: []
-    readonly property string providersDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco/providers"
+    // rules.toml (board HCustomize): {name, when, then, active} in words, and its problems.
+    property var rules: ({ items: [], problems: [] })
+    readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco"
+    readonly property string providersDir: configDir + "/providers"
+    readonly property string overrideDir: configDir + "/override"
     readonly property int unread: notifications.filter(n => n.unread).length
     readonly property bool connected: socket.connected
 
@@ -62,6 +66,8 @@ Singleton {
             services = msg;
         } else if (msg.event === "providers") {
             providers = msg.items;
+        } else if (msg.event === "rules") {
+            rules = msg;
         }
         if (msg.event !== undefined) {
             event(msg);

@@ -32,6 +32,7 @@ ShellRoot {
     Auth {}
     Settings {}
     Undone {}
+    Inspector {}
     Capture {}
     Pair {}
     Recording {

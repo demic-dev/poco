@@ -65,7 +65,12 @@ Item {
     readonly property string profile: ["power-saver", "balanced", "performance"][PowerProfiles.profile] ?? "balanced"
     readonly property var untilLabels: ({ forever: "", "1h": "for 1 hour", "3h": "for 3 hours", plugged: "while plugged in" })
 
-    readonly property var toggles: [
+    // The control center's rows in the user's order, without the hidden ones (control.order and
+    // control.hidden, which edit mode writes: board HCustomize). Tiles stay above the sliders.
+    readonly property var order: Pocod.config.control?.order ?? []
+    readonly property var hidden: Pocod.config.control?.hidden ?? []
+    readonly property var toggles: order.map(id => allToggles.find(t => t.id === id)).filter(t => t && !hidden.includes(t.id))
+    readonly property var allToggles: [
         {
             id: "wifi",
             icon: "wifi",
@@ -102,7 +107,7 @@ Item {
     readonly property int connectedCount: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
     // The rows ↑↓ walk through: the toggles, then the sliders, then the player.
     property int brightnessBefore: 50
-    readonly property var rows: toggles.map(t => t.id).concat(["volume"], source ? ["mic"] : [], Pocod.controls.screen !== null ? ["brightness"] : [], player ? ["media"] : [])
+    readonly property var rows: toggles.map(t => t.id).concat(["volume"], source ? ["mic"] : [], Pocod.controls.screen !== null ? ["brightness"] : [], player ? ["media"] : []).filter(id => !hidden.includes(id))
 
     function toggle(id) {
         if (id === "wifi")
@@ -172,7 +177,7 @@ Item {
         }
         if (view === "" || single)
             return false;
-        selected = rows.indexOf({ wifi: "wifi", bt: "bt", espresso: "espresso", output: "volume", input: "mic", media: "media" }[view]);
+        selected = Math.max(0, rows.indexOf({ wifi: "wifi", bt: "bt", espresso: "espresso", output: "volume", input: "mic", media: "media" }[view]));
         stopScans();
         view = "";
         return true;
@@ -181,6 +186,8 @@ Item {
     // Keys while the column has focus; false when the panel should handle the key.
     function key(event) {
         const k = event.key, shift = event.modifiers & Qt.ShiftModifier, ctrl = event.modifiers & Qt.ControlModifier;
+        if (view === "edit")
+            return editView.key(k, shift);
         if (view === "wifi")
             return wifiList.key(k, ctrl);
         if (view === "bt")
@@ -311,7 +318,7 @@ Item {
         value: main.implicitHeight
         restoreMode: Binding.RestoreNone
     }
-    implicitHeight: single ? ([wifiList, btList, espressoList, outputList, inputList, mediaList, powerList].find(v => v.visible)?.naturalHeight ?? 0) : mainHeight
+    implicitHeight: single ? ([wifiList, btList, espressoList, outputList, inputList, mediaList, powerList].find(v => v.visible)?.naturalHeight ?? 0) : view === "edit" ? Math.max(mainHeight, editView.implicitHeight) : mainHeight
 
     // The main view.
     Column {
@@ -362,6 +369,13 @@ Item {
                     required property var modelData
                     required property int index
 
+                    Inspectable {
+                        name: "Control center › " + parent.modelData.label
+                        setting: "control.order"
+                        drawnBy: "strip/ControlsColumn.qml"
+                        from: ({ wifi: "NetworkManager", bt: "BlueZ", dnd: "pocod", power: "power-profiles-daemon", espresso: "logind inhibitors, through pocod", night: "wlsunset, through pocod" })[parent.modelData.id] ?? ""
+                    }
+
                     width: (parent.width - 8) / 2
                     item: modelData
                     isSelected: root.view === "" && root.at === index
@@ -380,6 +394,14 @@ Item {
         Slider {
             id: volumeSlider
 
+            visible: !root.hidden.includes("volume")
+
+            Inspectable {
+                name: "Control center › volume"
+                setting: "control.hidden"
+                drawnBy: "strip/ControlsColumn.qml"
+                from: "PipeWire, the default output"
+            }
             icon: root.sink?.audio?.muted ? "mute" : "volume"
             value: Math.round((root.sink?.audio?.volume ?? 0) * 100)
             isSelected: root.rows[root.at] === "volume"
@@ -392,7 +414,7 @@ Item {
 
         // The microphone: its level and, in the chip, the input in use.
         Slider {
-            visible: root.source !== null
+            visible: root.source !== null && !root.hidden.includes("mic")
             icon: root.source?.audio?.muted ? "micoff" : "mic"
             value: Math.round((root.source?.audio?.volume ?? 0) * 100)
             isSelected: root.rows[root.at] === "mic"
@@ -404,7 +426,7 @@ Item {
         }
 
         Slider {
-            visible: Pocod.controls.screen !== null
+            visible: Pocod.controls.screen !== null && !root.hidden.includes("brightness")
             icon: "sun"
             value: Pocod.controls.screen ?? 0
             isSelected: root.rows[root.at] === "brightness"
@@ -419,7 +441,7 @@ Item {
 
         // The player: compact here, in full on the media board.
         Rectangle {
-            visible: root.player !== null
+            visible: root.player !== null && !root.hidden.includes("media")
             width: parent.width
             height: 60
             radius: 16
@@ -515,6 +537,206 @@ Item {
                     icon: "next"
                     size: 14
                     onClicked: root.player.next()
+                }
+            }
+        }
+    }
+
+    // Edit mode (board HCustomize): the rows in order, each one shown or hidden. Shift+↑↓ or
+    // j k move a tile, Space shows or hides a row; it writes control.order and control.hidden.
+    Column {
+        id: editView
+
+        readonly property var tiles: root.order.filter(id => root.allToggles.some(t => t.id === id))
+        readonly property var items: tiles.concat(["volume", "mic", "brightness", "media"])
+        readonly property var names: ({ volume: ["volume", "Volume"], mic: ["mic", "Microphone"], brightness: ["sun", "Brightness"], media: ["music", "Player"] })
+
+        function info(id) {
+            const t = root.allToggles.find(x => x.id === id);
+            return t ? [t.icon, t.label] : names[id];
+        }
+        function move(by) {
+            const id = items[root.selected];
+            const i = tiles.indexOf(id);
+            if (i < 0 || i + by < 0 || i + by >= tiles.length)
+                return;
+            const next = tiles.slice();
+            next.splice(i, 1);
+            next.splice(i + by, 0, id);
+            Pocod.call("config.set", { key: "control.order", value: next.concat(root.order.filter(x => !next.includes(x))) });
+            root.selected += by;
+        }
+        function hide(id) {
+            Pocod.call("config.set", { key: "control.hidden", value: root.hidden.includes(id) ? root.hidden.filter(x => x !== id) : root.hidden.concat([id]) });
+        }
+        function key(k, shift) {
+            if ((k === Qt.Key_Up && shift) || k === Qt.Key_K)
+                move(-1);
+            else if ((k === Qt.Key_Down && shift) || k === Qt.Key_J)
+                move(1);
+            else if (k === Qt.Key_Up)
+                root.selected = Math.max(0, root.selected - 1);
+            else if (k === Qt.Key_Down)
+                root.selected = Math.min(items.length - 1, root.selected + 1);
+            else if (k === Qt.Key_Space || k === Qt.Key_H)
+                hide(items[root.selected]);
+            else if (k === Qt.Key_Return || k === Qt.Key_Enter)
+                root.back();
+            else
+                return false;
+            return true;
+        }
+
+        visible: root.view === "edit"
+        width: parent.width
+        spacing: 4
+
+        RowLayout {
+            width: parent.width
+            height: 24
+            spacing: 8
+
+            Icon {
+                icon: "pencil"
+                size: 14
+                color: Theme.tok.fgMuted
+            }
+            Label {
+                text: "Editing control center"
+                font.pixelSize: 13
+                font.weight: Font.Bold
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+            Label {
+                text: "~/.config/poco/config.toml"
+                font.family: Theme.tok.fontMono
+                font.pixelSize: 11
+                color: Theme.tok.fgFaint
+            }
+        }
+        Repeater {
+            model: editView.items
+
+            Rectangle {
+                id: editRow
+
+                required property string modelData
+                required property int index
+                readonly property bool off: root.hidden.includes(modelData)
+                readonly property bool tile: editView.tiles.includes(modelData)
+
+                width: editView.width
+                height: 36
+                radius: 12
+                color: index === root.at ? Theme.tok.bgField : "transparent"
+                border.width: index === root.at ? 1.5 : 0
+                border.color: Theme.tok.selRing
+
+                Hit {
+                    anchors.fill: parent
+                    onClicked: root.selected = editRow.index
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 6
+                    spacing: 10
+
+                    Column {
+                        opacity: editRow.tile ? 1 : 0
+                        spacing: 2
+
+                        Repeater {
+                            model: 3
+
+                            Rectangle {
+                                width: 10
+                                height: 1.5
+                                radius: 1
+                                color: Theme.tok.fgFaint
+                            }
+                        }
+                    }
+                    Icon {
+                        icon: editView.info(editRow.modelData)[0]
+                        size: 15
+                        color: Theme.tok.fgMuted
+                        opacity: editRow.off ? .45 : 1
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: editView.info(editRow.modelData)[1]
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        opacity: editRow.off ? .45 : 1
+                    }
+                    Item {
+                        implicitWidth: 24
+                        implicitHeight: 24
+
+                        IconButton {
+                            icon: editRow.off ? "eyeoff" : "eye"
+                            size: 15
+                            onClicked: editView.hide(editRow.modelData)
+                        }
+                    }
+                }
+            }
+        }
+        RowLayout {
+            width: parent.width
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                text: "Shift ↑↓ moves a tile, Space hides"
+                font.pixelSize: 11
+                color: Theme.tok.fgFaint
+            }
+            Label {
+                text: "Reset to default"
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                color: Theme.tok.fgMuted
+
+                Hit {
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    onClicked: {
+                        Pocod.call("config.unset", { key: "control.order" });
+                        Pocod.call("config.unset", { key: "control.hidden" });
+                    }
+                }
+            }
+            Rectangle {
+                implicitWidth: doneRow.implicitWidth + 20
+                implicitHeight: 28
+                radius: 9
+                color: Theme.tok.goBg
+
+                Hit {
+                    anchors.fill: parent
+                    onClicked: root.back()
+                }
+                Row {
+                    id: doneRow
+
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Done"
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        color: root.glass ? Theme.tok.onAccent : Theme.dark ? "#16171A" : "#FFFFFF"
+                    }
+                    Key {
+                        anchors.verticalCenter: parent.verticalCenter
+                        keys: "↵"
+                    }
                 }
             }
         }

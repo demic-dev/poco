@@ -20,7 +20,7 @@ pub struct Niri {
     workspaces: BTreeMap<u64, Value>,
     overview: bool,
     /// Output name → "make model", for the card when one goes.
-    outputs: BTreeMap<String, String>,
+    pub outputs: BTreeMap<String, String>,
 }
 
 impl Niri {

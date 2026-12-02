@@ -61,17 +61,34 @@
               install -Dm444 $src $out/share/fonts/truetype/Manrope.ttf
             '';
 
+        # With files in ~/.config/poco/override (board HCustomize), the shell runs from a folder
+        # of links to its own files with yours linked over them, which pocod keeps in step. If
+        # that fails to load, it starts as shipped and says so. POCO_SAFE skips the overrides.
         poco-shell =
-          pkgs.runCommand "poco-shell"
-            {
-              nativeBuildInputs = [ pkgs.makeWrapper ];
-              meta.mainProgram = "poco-shell";
-            }
-            ''
-              mkdir -p $out/share
-              cp -r ${./shell} $out/share/poco-shell
-              makeWrapper ${pkgs.quickshell}/bin/quickshell $out/bin/poco-shell --add-flags "-p $out/share/poco-shell"
+          let
+            ship = pkgs.runCommand "poco-shell-qml" { } "cp -r ${./shell} $out";
+          in
+          pkgs.writeShellApplication {
+            name = "poco-shell";
+            runtimeInputs = [ pkgs.quickshell pkgs.coreutils pkgs.libnotify ];
+            text = ''
+              ship=${ship}
+              over=''${XDG_CONFIG_HOME:-$HOME/.config}/poco/override
+              farm=''${XDG_RUNTIME_DIR:?}/poco-shell
+              if [ -z "''${POCO_SAFE:-}" ] && [ -n "$(ls -A "$over" 2>/dev/null)" ]; then
+                rm -rf "$farm"
+                mkdir -p "$farm"
+                cp -rs "$ship/." "$farm/"
+                chmod -R u+w "$farm"
+                cp -rsf "$over/." "$farm/"
+                echo "$ship" > "$farm/.ship"
+                quickshell -p "$farm" && exit 0
+                rm -rf "$farm"
+                notify-send -a poco -i dialog-warning "An override didn't load" "poco started with its shipped pieces. The reason is in the shell's log; fix the file in ~/.config/poco/override."
+              fi
+              exec quickshell -p "$ship"
             '';
+          };
       });
 
       homeModules.default = import ./nix/hm.nix self;

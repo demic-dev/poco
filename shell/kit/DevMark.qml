@@ -2,12 +2,13 @@ import QtQuick
 import Quickshell
 import qs
 
-// Shows only while the shell runs from a checkout instead of the Nix store: a dot in the
-// urgent colour and "dev" with the checkout's folder, which names the worktree.
+// Shows only while the shell runs from a checkout instead of the Nix store (or the folder
+// poco-shell links overrides into): a dot in the urgent colour and "dev" with the checkout's
+// folder, which names the worktree.
 Row {
     readonly property string dir: Quickshell.shellDir.replace(/\/shell\/?$/, "")
 
-    visible: !Quickshell.shellDir.startsWith("/nix/store/")
+    visible: !Quickshell.shellDir.startsWith("/nix/store/") && Quickshell.shellDir.replace(/\/$/, "") !== Quickshell.env("XDG_RUNTIME_DIR") + "/poco-shell"
     spacing: 5
 
     Rectangle {

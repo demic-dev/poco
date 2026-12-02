@@ -25,7 +25,7 @@ PanelWindow {
     readonly property bool volumeShown: open === "controls" && controls.showsVolume || open === "section" && section.showsVolume
     // Kept shown while a window that opened from it is open (the player, from its chip).
     property bool held: false
-    readonly property bool shown: mode === "always" || peeking || held || open !== ""
+    readonly property bool shown: mode === "always" || peeking || held || open !== "" || Inspect.on
     // The panel's columns share its width in these parts, notifications widest.
     readonly property var weights: [1.6, 0.95, 0.9]
     readonly property real weightSum: weights[0] + weights[1] + weights[2]
@@ -37,6 +37,26 @@ PanelWindow {
     function columnAt(x) {
         const at = x / bar.width * weightSum;
         return at < weights[0] ? "notifications" : at < weights[0] + weights[1] ? "calendar" : "controls";
+    }
+
+    // A right click on an open column (board HCustomize): customize it, inspect it, or reset it.
+    function customizeMenu(column, x, y) {
+        const controlsOpen = column === "controls";
+        const entries = [];
+        if (controlsOpen)
+            entries.push({ icon: "pencil", label: "Customize this…", key: "c", run: () => {
+                    root.setOpen("controls");
+                    controls.selected = 0;
+                    controls.view = "edit";
+                } });
+        entries.push({ icon: "eye", label: "Inspect", key: "i", run: () => Pocod.call("ui", { surface: "inspect" }) });
+        entries.push({ sep: true }, { icon: "sliders", label: "Settings › Peek strip & panels", run: () => Pocod.call("ui", { surface: "settings", section: "Peek strip & panels" }) });
+        if (controlsOpen)
+            entries.push({ icon: "restart", label: "Reset to default", run: () => {
+                    Pocod.call("config.unset", { key: "control.order" });
+                    Pocod.call("config.unset", { key: "control.hidden" });
+                } });
+        Menus.open({ entries: entries, x: x, y: y, from: "strip" });
     }
 
     function setOpen(what) {
@@ -221,6 +241,8 @@ PanelWindow {
             onClicked: m => {
                 if (m.button === Qt.RightButton && m.y < 40)
                     root.setOpen(root.panelOpen ? "" : root.columnAt(m.x));
+                else if (m.button === Qt.RightButton && root.panelOpen)
+                    root.customizeMenu(root.columnAt(m.x), bar.x + m.x, bar.y + m.y);
             }
         }
 

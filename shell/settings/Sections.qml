@@ -330,6 +330,13 @@ QtObject {
                 grp("Background services", root.serviceRows("service")),
                 note("server", `${Pocod.services.system ?? 0} system parts (PipeWire, D-Bus, portals, poco's own) stay out of this list.`, "")
             ]] },
+        // Board HCustomize: when this, then that, from rules.toml.
+        { group: "SYSTEM", icon: "swap", title: "Rules", cap: "A rule's look and strip settings apply while it holds and go back by themselves. Do not disturb and night light are put back when it stops.", cols: [[
+                (Pocod.rules.problems ?? []).length > 0 ? note("alert", "rules.toml has a problem, so no rule runs: " + Pocod.rules.problems.join("; "), "urgent") : note("swap", "Conditions: battery, charging, wifi, output, days, after, before. Outcomes: theme, skin, accent, motion, strip, dnd, nightlight, espresso.", ""),
+                grp("When, then", (Pocod.rules.items ?? []).map(r => ({ t: "value", l: r.when, sub: r.then, v: r.active ? "Holds now" : "", dot: r.active ? "ok" : "" })).concat([
+                    { t: "btn", l: "Rules", btn: "Open rules.toml", sub: "~/.config/poco/rules.toml", act: () => Pocod.call("rules.edit", {}) }
+                ]))
+            ]] },
         { group: "SYSTEM", icon: "lock", title: "Lock & session", cols: [[
                 grp("Locking", [
                     Object.assign(seg("Lock when idle", "idle.lock", [["1 min", 60], ["5 min", 300], ["15 min", 900], ["Never", 0]]), { fmt: root.minutes }),

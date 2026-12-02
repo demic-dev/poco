@@ -9,8 +9,10 @@ mod chars;
 mod controls;
 mod edge;
 mod niri;
+mod overrides;
 mod permanent;
 mod providers;
+mod rules;
 mod run;
 mod services;
 mod session;
@@ -65,6 +67,7 @@ pub struct State {
     services: services::Services,
     edge: edge::Edge,
     providers: providers::Providers,
+    rules: rules::Rules,
     /// Notification id → the group its Force quit or End acts on.
     activity_force: std::collections::HashMap<u32, Value>,
 }
@@ -134,6 +137,7 @@ async fn run() -> Result<(), String> {
         services: services::Services::default(),
         edge: edge::Edge::default(),
         providers: providers::Providers::default(),
+        rules: rules::Rules::default(),
         activity_force: Default::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
@@ -172,6 +176,22 @@ async fn run() -> Result<(), String> {
         Err(e) => eprintln!("pocod: notifications are off: {e}"),
     }
 
+    if safe() {
+        post(
+            &mut *state.lock().await,
+            &events,
+            Notification {
+                app: "poco".into(),
+                icon: "dialog-information".into(),
+                summary: "Safe start".into(),
+                body: "poco runs with its defaults and without your overrides. Your files are untouched; log in again without shift to use them.".into(),
+                urgency: 1,
+                time: now(),
+                unread: true,
+                ..Default::default()
+            },
+        );
+    }
     tokio::spawn(run::watch_clipboard(state.clone()));
     tokio::spawn(apply::watch(state.clone()));
     match zbus::Connection::system().await {
@@ -193,6 +213,8 @@ async fn run() -> Result<(), String> {
     tokio::spawn(services::watch(state.clone(), events.clone()));
     tokio::spawn(edge::watch(state.clone(), events.clone()));
     tokio::spawn(providers::watch(state.clone(), events.clone()));
+    tokio::spawn(rules::watch(state.clone(), events.clone()));
+    tokio::spawn(overrides::watch());
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -217,6 +239,11 @@ fn read(path: &Path) -> Result<String, String> {
     }
 }
 
+/// A safe start: the login screen saw shift held and started the session with POCO_SAFE.
+fn safe() -> bool {
+    std::env::var_os("POCO_SAFE").is_some()
+}
+
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -226,13 +253,19 @@ pub fn now() -> u64 {
 /// Keeps the last good config when the file has problems, and tells every subscriber.
 async fn reload(state: &Shared, events: &Events) {
     let mut st = state.lock().await;
-    let text = read(&st.config_path);
+    // Safe start (shift held at login): the defaults, whatever config.toml says.
+    let text = if safe() {
+        Ok(String::new())
+    } else {
+        read(&st.config_path)
+    };
     let loaded = text
         .clone()
         .map_err(|e| vec![e])
         .and_then(|text| config::load(&text));
     let good = match loaded {
-        Ok(config) => {
+        Ok(mut config) => {
+            rules::overlay(&mut config, &st.rules);
             st.config = config;
             st.problems.clear();
             text.ok()
@@ -372,6 +405,7 @@ async fn handle(
                 let _ = out.send(controls::event(&st).to_string());
                 let _ = out.send(st.niri.event().to_string());
                 let _ = out.send(providers::event(&st).to_string());
+                let _ = out.send(rules::event(&st).to_string());
                 if !st.services.last.is_null() {
                     let l = &st.services.last;
                     let _ = out.send(json!({ "event": "services", "items": l["items"], "system": l["system"], "problems": l["problems"] }).to_string());
@@ -402,6 +436,13 @@ async fn handle(
             json!({ "config": st.config, "problems": st.problems })
         }
         "config.set" | "config.unset" => set(&req, state, events).await,
+        "config.where" => {
+            let path = state.lock().await.config_path.clone();
+            let line = read(&path)
+                .ok()
+                .and_then(|text| config::line_of(&text, req["key"].as_str().unwrap_or_default()));
+            json!({ "file": path, "line": line })
+        }
         "ui" => {
             if events.receiver_count() == 0 {
                 json!({ "error": "the shell isn't running" })
@@ -578,6 +619,10 @@ async fn handle(
                 reply
             } else if let Some(reply) = providers::handle(op, &req, state, events).await {
                 reply
+            } else if let Some(reply) = rules::handle(op).await {
+                reply
+            } else if let Some(reply) = overrides::handle(op, &req).await {
+                reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))
             }
@@ -600,6 +645,9 @@ fn with_id(mut reply: Value, req: &Value) -> Value {
 }
 
 async fn set(req: &Value, state: &Shared, events: &Events) -> Value {
+    if safe() {
+        return json!({ "error": "Safe start: settings aren't saved until you log in again" });
+    }
     let Some(key) = req["key"].as_str() else {
         return json!({ "error": "config.set and config.unset need a key" });
     };
