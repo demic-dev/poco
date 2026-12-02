@@ -152,6 +152,8 @@
                   [ -d "$root" ] || { echo "dev: no worktree at $root" >&2; exit 1; }
                 fi
                 cargo build --quiet --manifest-path "$root/daemon/Cargo.toml"
+                # The pointer's SVGs from the tree that runs, so a change to one shows on the next render.
+                export POCO_CURSORS=$root/cursors
 
                 # The installed pocod and shell (home-manager's user services) step aside while this
                 # runs, and come back when it exits.
@@ -194,6 +196,7 @@
                   cp "$POCO_CONFIG" "$run/config/poco/config.toml"
                 fi
                 export XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$run/config XDG_STATE_HOME=$run/state XDG_DATA_HOME=$run/data
+                export POCO_CURSORS=$root/cursors
                 export PATH=$bin:$PATH FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ self.packages.${pkgs.stdenv.hostPlatform.system}.manrope pkgs.jetbrains-mono pkgs.noto-fonts-color-emoji ]; }}
                 # A bus with no activatable services, so nothing of the real session (portals, gvfs) starts.
                 cat > "$run/bus.conf" <<EOF
@@ -261,10 +264,6 @@
           ];
 
           POCO_CHARS = self.packages.${pkgs.stdenv.hostPlatform.system}.chars;
-          # The checkout's own, so a change to an SVG shows on the next render.
-          shellHook = ''
-            export POCO_CURSORS=$(git rev-parse --show-toplevel)/cursors
-          '';
 
           MOTD = ''
             dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones
