@@ -21,6 +21,12 @@ shown = []
 hot_corner = true
 switcher = "alt"
 
+[activity]
+cpu = 80
+cpu_minutes = 2
+heat = 90
+ignore = []
+
 [espresso]
 low_battery = true
 heat = true

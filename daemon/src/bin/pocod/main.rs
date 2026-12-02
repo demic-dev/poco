@@ -1,6 +1,7 @@
 //! pocod: serves JSON lines on $XDG_RUNTIME_DIR/poco.sock, owns poco's config
 //! and is the notification server.
 
+mod activity;
 mod agent;
 mod apply;
 mod bus;
@@ -57,6 +58,9 @@ pub struct State {
     undo: undo::History,
     chars: chars::Chars,
     niri: niri::Niri,
+    activity: activity::Activity,
+    /// Notification id → the group its Force quit or End acts on.
+    activity_force: std::collections::HashMap<u32, Value>,
 }
 
 /// What the empty palette offers first.
@@ -120,6 +124,8 @@ async fn run() -> Result<(), String> {
         undo: undo::History::default(),
         chars: chars::Chars::new(state_dir.join("characters.json")),
         niri: niri::Niri::default(),
+        activity: activity::Activity::default(),
+        activity_force: Default::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -174,6 +180,7 @@ async fn run() -> Result<(), String> {
     let locked = state.lock().await.locked.clone();
     tokio::spawn(session::watch(state.clone(), events.clone(), locked));
     tokio::spawn(niri::watch(state.clone(), events.clone()));
+    tokio::spawn(activity::watch(state.clone(), events.clone()));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -232,14 +239,15 @@ fn notifications_event(st: &State) -> Value {
     json!({ "event": "notifications", "items": st.notifications.items, "dnd": st.dnd, "mutes": st.mutes })
 }
 
-/// Adds a notification of pocod's own and shows it as a toast.
-pub fn post(st: &mut State, events: &Events, n: Notification) {
+/// Adds a notification of pocod's own, shows it as a toast and returns its id.
+pub fn post(st: &mut State, events: &Events, n: Notification) -> u32 {
     let id = st.notifications.add(n.clone(), 0);
     let _ = events.send(
         json!({ "event": "notification", "n": Notification { id, ..n }, "toast": true })
             .to_string(),
     );
     publish(st, events);
+    id
 }
 
 /// Saves the history and sends it to every subscriber, after any change to it or to DND.
@@ -394,6 +402,9 @@ async fn handle(
             let key = req["key"].as_str().unwrap_or("default");
             if key.starts_with("espresso.") {
                 controls::action(key, &mut *state.lock().await, events).await;
+            } else if key.starts_with("activity.") {
+                let (key, state, events) = (key.to_string(), state.clone(), events.clone());
+                tokio::spawn(async move { activity::action(&key, id, &state, &events).await });
             } else if key.starts_with("chars.") {
                 chars::action(key, state, events).await;
             } else if key.starts_with("permanent.") {
@@ -521,6 +532,8 @@ async fn handle(
             } else if let Some(reply) = chars::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = niri::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = activity::handle(op, &req, state, events).await {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))

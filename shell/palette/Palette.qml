@@ -19,6 +19,8 @@ PanelWindow {
     property string target
 
     readonly property bool glass: Theme.skin === "glass"
+    // Modes that draw their own body instead of the list and preview.
+    readonly property bool ownView: mode === "chars" || mode === "activity"
     readonly property var rows: providers.rows
     readonly property var current: rows[selected] ?? null
     readonly property int shownRows: Math.min(8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
@@ -65,6 +67,10 @@ PanelWindow {
             Pocod.call("clip.list", {}, reply => providers.clipboard = reply.items ?? []);
         if (m === "chars")
             chars.reset();
+        if (m === "activity")
+            activity.reset();
+        if (m === "awake")
+            Pocod.call("activity.awake", {}, reply => providers.awake = reply.items ?? []);
         const op = disabledOps[m];
         if (op)
             Pocod.call(op, {}, reply => {
@@ -159,8 +165,11 @@ PanelWindow {
         target: Pocod
 
         function onEvent(msg) {
-            if (msg.event === "ui" && msg.surface === "palette")
+            if (msg.event === "ui" && msg.surface === "palette") {
                 root.show(msg.mode);
+                if (msg.mode === "activity" && (msg.key || msg.pid))
+                    activity.reset(msg.key, msg.pid);
+            }
         }
     }
 
@@ -296,7 +305,7 @@ PanelWindow {
 
                         Item {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.parent.width - x - (mic.visible ? mic.width : into.width) - 22
+                            width: parent.parent.width - x - (mic.visible ? mic.width : root.mode === "activity" ? 250 : into.width) - 22
                             height: 24
 
                             TextInput {
@@ -358,6 +367,10 @@ PanelWindow {
                                         event.accepted = true;
                                         return;
                                     }
+                                    if (root.mode === "activity" && activity.key(event)) {
+                                        event.accepted = true;
+                                        return;
+                                    }
                                     const ctrl = event.modifiers & Qt.ControlModifier;
                                     const shift = event.modifiers & Qt.ShiftModifier;
                                     if (event.key === Qt.Key_Escape) {
@@ -378,6 +391,8 @@ PanelWindow {
                                             providers.enterStep(root.current.argument);
                                     } else if (event.key === Qt.Key_Backspace && input.text === "" && (providers.step || root.mode !== "all")) {
                                         root.back();
+                                    } else if (event.key === Qt.Key_Delete && root.current?.release) {
+                                        root.current.release();
                                     } else if (event.key === Qt.Key_Delete && root.mode === "notif" && root.current) {
                                         Pocod.call(shift ? "notif.clear" : "notif.remove", { n: root.current.id });
                                     } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && shift)) {
@@ -396,7 +411,7 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: input.text === ""
-                                text: root.mode === "voice" ? "Voice is off" : root.mode === "chars" ? "Search characters…" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
+                                text: root.mode === "voice" ? "Voice is off" : root.mode === "chars" ? "Search characters…" : root.mode === "activity" ? "Filter apps and processes" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
                                 font.pixelSize: Theme.tok.fontInput
                                 color: Theme.tok.fgFaint
                             }
@@ -416,11 +431,69 @@ PanelWindow {
                         color: Theme.tok.fgFaint
                     }
 
+                    // Activity's order: Tab cycles it.
+                    Row {
+                        visible: root.mode === "activity"
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: sortRow.implicitWidth + 6
+                            height: 30
+                            radius: 10
+                            color: Theme.tok.bgField
+
+                            Row {
+                                id: sortRow
+
+                                x: 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+
+                                Repeater {
+                                    model: activity.sorts
+
+                                    Rectangle {
+                                        required property string modelData
+                                        required property int index
+                                        readonly property bool on: activity.sort === index
+
+                                        width: sortLabel.implicitWidth + 20
+                                        height: 24
+                                        radius: 7
+                                        color: on ? Theme.tok.segSel : "transparent"
+
+                                        Label {
+                                            id: sortLabel
+
+                                            anchors.centerIn: parent
+                                            text: parent.modelData
+                                            font.pixelSize: 12
+                                            font.weight: parent.on ? Font.Bold : Font.Medium
+                                            color: parent.on ? Theme.tok.fg : Theme.tok.fgMuted
+                                        }
+                                        Hit {
+                                            anchors.fill: parent
+                                            onClicked: activity.sort = parent.index
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Key {
+                            anchors.verticalCenter: parent.verticalCenter
+                            keys: "tab"
+                        }
+                    }
+
                     // Hold mod+v to speak.
                     Rectangle {
                         id: mic
 
-                        visible: root.mode !== "chars"
+                        visible: root.mode !== "chars" && root.mode !== "activity"
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
@@ -533,15 +606,23 @@ PanelWindow {
                 target: root.target
                 onClose: root.open = false
             }
+            Activity {
+                id: activity
+
+                visible: root.mode === "activity"
+                active: root.open && root.mode === "activity"
+                width: parent.width
+                query: root.mode === "activity" ? input.text : ""
+            }
             Rectangle {
-                visible: root.mode !== "chars"
+                visible: !root.ownView
                 width: parent.width
                 height: 1
                 color: Theme.tok.line
             }
 
             Item {
-                visible: root.mode !== "chars"
+                visible: !root.ownView
                 width: parent.width
                 height: root.shownRows * root.rowStep + 16
 
@@ -805,7 +886,7 @@ PanelWindow {
             }
 
             Rectangle {
-                visible: root.mode !== "chars"
+                visible: !root.ownView
                 width: parent.width
                 height: 1
                 color: Theme.tok.line
@@ -813,7 +894,7 @@ PanelWindow {
 
             // What each key does right now.
             Item {
-                visible: root.mode !== "chars"
+                visible: !root.ownView
                 width: parent.width
                 height: 30
 

@@ -18,6 +18,8 @@ Singleton {
     property var mutes: []
     // Espresso, night light and backlight levels: {espresso: {mode, until, last}, nightlight, screen, keyboard}.
     property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null, camera: [] })
+    // The app Activity names in the strip for keeping the CPU busy: {key, name, cpu, minutes, history}.
+    property var hot: null
     // niri's windows and workspaces (its IPC's own fields) and whether the overview is open.
     property var niri: ({ windows: [], workspaces: [], overview: false })
     readonly property int unread: notifications.filter(n => n.unread).length
@@ -49,6 +51,8 @@ Singleton {
             controls = msg;
         } else if (msg.event === "niri") {
             niri = msg;
+        } else if (msg.event === "activity") {
+            hot = msg.hot;
         }
         if (msg.event !== undefined) {
             event(msg);

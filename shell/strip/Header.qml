@@ -211,6 +211,60 @@ Item {
             }
         }
 
+        // An app past the CPU limit for minutes (board HActivity): named here until the load
+        // drops; a click opens Activity on it.
+        Rectangle {
+            id: hotChip
+
+            readonly property var hot: Pocod.hot
+
+            visible: hot !== null
+            implicitWidth: hotRow.implicitWidth + 22
+            implicitHeight: 26
+            radius: 13
+            color: Theme.tok.bgField
+
+            Row {
+                id: hotRow
+
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: Theme.dark ? "#E8A867" : "#B25E12"
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: hotChip.hot ? (DesktopEntries.heuristicLookup(hotChip.hot.name)?.name ?? hotChip.hot.name) : ""
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: hotChip.hot ? `CPU ${Math.round(hotChip.hot.cpu)}% for ${hotChip.hot.minutes} min` : ""
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+                Spark {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 44
+                    height: 14
+                    values: hotChip.hot?.history ?? []
+                    max: 100
+                    fill: "transparent"
+                }
+            }
+            Hit {
+                anchors.fill: parent
+                onClicked: Pocod.call("ui", { surface: "palette", mode: "activity", key: hotChip.hot.key })
+            }
+        }
+
         // While an app captures the screen, a camera or the microphone: their icons in their colours.
         // Clicking lists which app uses what.
         Rectangle {

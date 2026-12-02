@@ -51,6 +51,12 @@ shown = []         # tray item ids in the strip; [] for the first four
 hot_corner = true  # the top-left corner opens niri's overview
 switcher = "alt"   # niri's Alt+Tab switcher: "alt" (Alt+Tab and Mod+Tab), "mod" (Mod+Tab only) or "off"
 
+[activity]
+cpu = 80           # an app past this share of the machine…
+cpu_minutes = 2    # …for this long gets a chip in the strip
+heat = 90          # °C: one notification when the hottest sensor passes it
+ignore = []        # program names the CPU chip leaves alone, e.g. ["makepkg"]
+
 [espresso]
 low_battery = true # Espresso turns off at 15 % on battery
 heat = true        # and above 85 °C
@@ -99,6 +105,12 @@ Tray items show as one-colour icons. Click one to activate it, right-click for i
 Switching workspace shows its number, name and place among the screen's workspaces in the middle of the screen for 600 ms, unless the pointer is on the strip. niri doesn't say what made the switch, so a touchpad swipe shows it too.
 
 The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one. A headset connecting shows there for 3 s, with its name, whether the sound moved to it, and its battery; a headphones icon joins the strip's status while one is connected.
+
+## Activity
+
+`> activity`, or ctrl+shift+esc (`poco ui surface=palette mode=activity`), lists what runs, grouped by app, busiest first, with a row of meters for CPU, memory, disk, network and power over the last minute. pocod reads `/proc` and `/sys` once a second while it shows. A group is a process tree inside one systemd scope or service; apps niri starts sit in their own scope. ↵ shows why the selected app is busy, → its processes, Tab changes the order (CPU, Memory, Energy), del ends it (SIGTERM; after 5 s a notification offers Force quit), shift+del forces (SIGKILL), ctrl+p pauses and resumes (SIGSTOP and SIGCONT, not the board's cgroup freeze). Another user's process asks for administrator access through `pkexec`; niri, Quickshell and pocod can't be ended from here. `sys`, or a click on a meter, shows the whole machine as cards. Energy is a label from the CPU share, not a measurement. GPU use and per-app network traffic aren't read: the GPU card says so.
+
+Closed, pocod samples every 10 s: an app past `activity.cpu` for `activity.cpu_minutes` gets a chip in the strip (a click opens Activity on it), memory pressure (PSI `some avg10` at 10 %) sends one critical notification naming the biggest app, with End and Open Activity, and heat past `activity.heat` sends one. `> awake` lists every sleep and idle inhibitor, Espresso first; del there turns Espresso off. Frozen-window detection isn't there: niri doesn't report unresponsive windows.
 
 ## Menus
 

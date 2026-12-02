@@ -19,6 +19,8 @@ Item {
     property var answer: null
     // What mod+z would undo, newest first, for `> undo`.
     property var undo: []
+    // logind's sleep and idle inhibitors, for `> awake`.
+    property var awake: []
 
     signal say(string text, string icon, bool urgent)
     signal openMode(string mode)
@@ -85,6 +87,8 @@ Item {
             c("voice", "Voice", "mic", "mod+v", () => root.openMode("voice"), { keep: true }),
             c("phone", "Pair a phone", "phone", "", ui({ surface: "pair" })),
             c("ring", "Ring my phone", "bell", "", disabledOp("phone.ring"), { keep: true, note: "Not built yet" }),
+            c("activity", "Activity", "cube", "ctrl+shift+esc", () => root.openMode("activity"), { keep: true, note: "What is running, busiest first" }),
+            c("awake", "Keeping it awake", "espresso", "", () => root.openMode("awake"), { keep: true, note: "Why the computer won't sleep" }),
             c("screenshot", "Screenshot", "region", "", ui({ surface: "capture" }), { note: "Region, window or screen" }),
             c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { note: "With mic and system audio" })
         ];
@@ -221,6 +225,33 @@ Item {
                 }));
     }
 
+    // `> awake`: every sleep and idle inhibitor, the shell's own Espresso first. Del releases
+    // Espresso; another app's inhibitor goes when the app does.
+    function awakeRows() {
+        const e = Pocod.controls.espresso;
+        const mine = e.mode > 0 ? [{
+                key: "",
+                kind: "awake",
+                title: "Espresso",
+                note: (e.mode === 2 ? "Double" : "On") + (e.until === "plugged" ? ", while plugged in" : ""),
+                icon: e.mode === 2 ? "doppio" : "espresso",
+                keyHint: e.mode === 2 ? "sleep, lid" : "sleep",
+                release: () => Pocod.call("espresso.set", { mode: 0, until: e.until }),
+                run: () => Pocod.call("espresso.set", { mode: 0, until: e.until }),
+                actions: [{ label: "Turn it off", key: "↵" }, { label: "Release", key: "del" }]
+            }] : [];
+        return mine.concat(awake.filter(i => i.who !== "poco").map(i => ({
+                        key: "",
+                        kind: "awake",
+                        title: DesktopEntries.heuristicLookup(i.who)?.name ?? i.who,
+                        note: i.why,
+                        app: i.who,
+                        keyHint: i.what.replace(/:/g, ", "),
+                        run: () => root.openMode("activity"),
+                        actions: [{ label: "Show in Activity", key: "↵" }]
+                    })));
+    }
+
     function clipRows(items) {
         return items.map(text => ({
                     key: "",
@@ -279,6 +310,8 @@ Item {
             return ranked(notificationRows(notifications), q, []);
         if (mode === "clip")
             return ranked(clipRows(clipboard), q, []);
+        if (mode === "awake")
+            return ranked(awakeRows(), q, []);
         if (mode === "calc")
             return answer && answer.expr === q ? [answerRow(answer)] : [];
         if (mode === "voice")

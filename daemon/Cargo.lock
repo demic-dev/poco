@@ -469,6 +469,7 @@ version = "0.5.0"
 dependencies = [
  "chrono",
  "futures-util",
+ "libc",
  "notify",
  "serde",
  "serde_json",
