@@ -50,6 +50,7 @@ shown = []         # tray item ids in the strip; [] for the first four
 [espresso]
 low_battery = true # Espresso turns off at 15 % on battery
 heat = true        # and above 85 °C
+lock = true        # the screen still locks when idle while Espresso is on
 
 [idle]
 lock = 300         # seconds idle before the lock screen; 0 for never

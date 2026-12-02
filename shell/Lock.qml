@@ -9,7 +9,8 @@ import qs.kit
 // The lock screen (board HLockGlassAlt): at rest only a clock on the wallpaper; the first
 // key slides a sheet up from the bottom edge and is typed into the field. ↵ unlocks, Esc
 // clears then hides, a second Esc blanks the display. Also the idle timers: lock after
-// idle.lock seconds, suspend after idle.suspend unless Espresso is on.
+// idle.lock seconds unless Espresso is on with espresso.lock off, suspend after idle.suspend
+// unless Espresso is on.
 Scope {
     id: root
 
@@ -118,14 +119,14 @@ Scope {
     }
 
     IdleMonitor {
-        enabled: (Pocod.config.idle?.lock ?? 300) > 0 && !sessionLock.locked
+        enabled: (Pocod.config.idle?.lock ?? 300) > 0 && !sessionLock.locked && (Pocod.controls.espresso.mode === 0 || (Pocod.config.espresso?.lock ?? true))
         timeout: Pocod.config.idle?.lock ?? 300
         respectInhibitors: true
         onIsIdleChanged: if (isIdle)
             root.lock()
     }
 
-    // Espresso keeps the laptop awake: the screen still locks, but it never suspends.
+    // Espresso keeps the laptop awake: it never suspends.
     IdleMonitor {
         enabled: (Pocod.config.idle?.suspend ?? 600) > 0 && Pocod.controls.espresso.mode === 0
         timeout: Pocod.config.idle?.suspend ?? 600

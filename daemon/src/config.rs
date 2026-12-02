@@ -20,6 +20,7 @@ shown = []
 [espresso]
 low_battery = true
 heat = true
+lock = true
 
 [notifications]
 toast = 6
@@ -227,7 +228,7 @@ fn validate(config: &Value) -> Vec<String> {
     if !get(config, "appearance.wallpaper").is_string() {
         problems.push(r#"appearance.wallpaper: expected a path, or "" for blooms"#.into());
     }
-    for key in ["espresso.low_battery", "espresso.heat"] {
+    for key in ["espresso.low_battery", "espresso.heat", "espresso.lock"] {
         if !get(config, key).is_boolean() {
             problems.push(format!("{key}: expected true or false"));
         }
@@ -322,6 +323,15 @@ mod tests {
         assert_eq!(
             problems,
             vec![r#"appearance.motion: expected "full", "reduced" or "off""#]
+        );
+    }
+
+    #[test]
+    fn espresso_lock_is_on_by_default_and_must_be_a_bool() {
+        assert_eq!(load("").unwrap()["espresso"]["lock"], true);
+        assert_eq!(
+            load("[espresso]\nlock = \"no\"\n").unwrap_err(),
+            vec!["espresso.lock: expected true or false"]
         );
     }
 

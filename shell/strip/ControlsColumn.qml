@@ -880,17 +880,19 @@ Item {
         }
     }
 
-    // Espresso: one of three modes, for how long, and the limits that switch it off.
+    // Espresso: one of three modes, for how long, whether the screen locks, and the limits that switch it off.
     SubList {
         id: espressoList
 
         readonly property var modes: [
             { icon: "cupidle", l: "Off", d: "Sleep and lid close work as usual." },
-            { icon: "espresso", l: "Espresso", d: "Stays awake: never sleeps when idle. The screen can still dim and lock. Closing the lid still sleeps." },
+            { icon: "espresso", l: "Espresso", d: "Stays awake: never sleeps when idle. " + ((Pocod.config.espresso?.lock ?? true) ? "The screen can still dim and lock. " : "The screen can still dim, but doesn't lock. ") + "Closing the lid still sleeps." },
             { icon: "doppio", l: "Double espresso", d: "Espresso that also ignores closing the lid, for downloads, builds or music with the lid shut." }
         ]
         readonly property var untils: [["forever", "Until I turn it off"], ["1h", "1 hour"], ["3h", "3 hours"], ["plugged", "While plugged in"]]
+        // Config switches, all true by default.
         readonly property var safety: [
+            { key: "espresso.lock", l: "Lock the screen when idle", d: "Off: it stays unlocked until you lock it" },
             { key: "espresso.low_battery", l: "Turn off at 15% battery", d: "Then it sleeps normally, even with the lid closed" },
             { key: "espresso.heat", l: "Turn off if it gets hot", d: "Above 85 °C inside, e.g. in a closed bag" }
         ]
