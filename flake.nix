@@ -69,9 +69,12 @@
         # With files in ~/.config/poco/override (board HCustomize), the shell runs from a folder
         # of links to its own files with yours linked over them, which pocod keeps in step. If
         # that fails to load, it starts as shipped and says so. POCO_SAFE skips the overrides.
+        # The shell's QML, for poco-shell and poco-greeter.
+        shell-qml = pkgs.runCommand "poco-shell-qml" { } "cp -r ${./shell} $out";
+
         poco-shell =
           let
-            ship = pkgs.runCommand "poco-shell-qml" { } "cp -r ${./shell} $out";
+            ship = self.packages.${pkgs.stdenv.hostPlatform.system}.shell-qml;
           in
           pkgs.writeShellApplication {
             name = "poco-shell";
@@ -92,6 +95,23 @@
                 notify-send -a poco -i dialog-warning "An override didn't load" "poco started with its shipped pieces. The reason is in the shell's log; fix the file in ~/.config/poco/override."
               fi
               exec quickshell -p "$ship"
+            '';
+          };
+
+        # The login screen (board HLogin), for greetd to run in cage: a pocod for the login
+        # screen only, and the greeter's QML.
+        poco-greeter =
+          let
+            sys = self.packages.${pkgs.stdenv.hostPlatform.system};
+          in
+          pkgs.writeShellApplication {
+            name = "poco-greeter";
+            runtimeInputs = [ pkgs.quickshell sys.pocod ];
+            text = ''
+              export POCO_GREETER=1 XCURSOR_THEME=poco
+              pocod &
+              trap 'kill $!' EXIT
+              quickshell -p ${sys.shell-qml}/greeter.qml
             '';
           };
       });

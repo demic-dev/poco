@@ -50,6 +50,16 @@ A provider is one TOML file in `~/.config/poco/providers` (board HProviders). Th
 
 A source runs under bubblewrap: the store and `/etc` read-only, the provider's own folder, the folders under `[permissions]`, and a `PATH` of only `sh`, the basic tools and the commands it lists. The network is off unless `permissions.network` names a host. What can't be enforced: the host itself (the network is on or off), and a command run by its full store path. Commands are split like a shell does but never run by one, so a result's text can't become a command. Describing a provider to an agent (“Describe it”, “Ask Claude Code to fix”) waits for the agents feature.
 
+## Login screen
+
+`poco-greeter` is the login screen (board HLogin): the lock screen's clock and sheet, run by greetd in cage, with a pocod of its own (`POCO_GREETER`) that serves only the look, the people, the modes, the last choices and restart and shut down. It shows the people with an account (uid 1000 and up, a real shell), last first, ← → to switch, and Other… to type a name; the modes from `/etc/poco/modes.toml` or, without one, every Wayland session file (ctrl+1…9); the field with alt+p; restart (mod+r) and shut down (mod+p). Holding shift at ↵ starts a safe session (`POCO_SAFE`, below). A mode with `account = "tv"` logs in as that account, without a password.
+
+The greeter can't read your home, so your pocod copies the look (skin, theme, accent, motion, keycaps, wallpaper) to `/var/lib/poco/greeter` when it changes. Turn it on in NixOS with `programs.poco.greeter = { enable = true; user = "you"; };` from `nixosModules.default`.
+
+`/etc/poco/greeter.toml` takes `users = "type-name"` (list nobody) and `power_buttons = false`.
+
+Not built: Guest (needs a throwaway account with a home in memory), big tiles for a controller, the disk password's look at boot, accessibility in the greeter, and Switch user (greetd runs one session at a time).
+
 ## Customize
 
 Every depth ends in files under `~/.config/poco` (board HCustomize), with mod+z, a reset and Make permanent:

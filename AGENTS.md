@@ -15,6 +15,7 @@ The design canvas "poco: Glass & Calm" is the spec. It is claude.ai artifact `4f
 - niri's IPC has no Quickshell service: pocod follows its event stream and sends it on as the `niri` event (windows, workspaces, the overview, `Pocod.niri` in the shell), and `niri.action` sends one action (focus, float, move a window).
 - One exception: the polkit agent is Quickshell's `PolkitAgent` in the shell, since it wraps polkit's own agent library and its helper.
 - pocod is also the xdg-desktop-portal backend (`daemon/src/bin/pocod/portal.rs`): a request shows a dialog in the shell (the `portal` event) and waits for its `portal.reply`.
+- With `POCO_GREETER` set, pocod serves only the login screen (`shell/greeter.qml`, run by `poco-greeter` under greetd): the look from `/var/lib/poco/greeter`, the people, the modes, restart and shut down.
 - A feature whose backend isn't built yet answers its ops with `{"disabled","why"}`, from the table in `daemon/src/lib.rs`. Its frontend still exists and shows the board's disabled state.
 - Restarting either side loses nothing. The shell resubscribes on reconnect.
 
@@ -23,7 +24,7 @@ The design canvas "poco: Glass & Calm" is the spec. It is claude.ai artifact `4f
 - `shell/Theme.qml` holds the token sheet plus the surface tokens the boards share (surface, shadow, tiles, motion). A value only one surface uses stays in that surface's file.
 - `shell/kit/` holds what several surfaces draw: `Icon` (the canvas's icon set), `Battery` (the battery icon, coloured for Power saver and charging), `Key` (keycaps), `Caps` (a Compose sequence's keycaps), `Label`, `AppIcon`, `Hit` (a click area with the hand cursor and the hover tint), `DevMark`, `Inspectable` (what the mod+shift+i inspector names: a piece, its setting, the file that draws it, its data).
 - Anything clickable uses `Hit`, or sets `cursorShape: Qt.PointingHandCursor` where it draws its own hover.
-- Every surface shows `DevMark` (it shows only when the shell runs from a checkout): the strip, the Controls column, the palette, Settings, the system dialogs, the inspector, and each new one. `kit/icons.js` is generated: run `scripts/icons.py <Icon.dc.html> shell/kit/icons.js` when the canvas's Icon component changes, never edit it by hand.
+- Every surface shows `DevMark` (it shows only when the shell runs from a checkout): the strip, the Controls column, the palette, Settings, the system dialogs, the inspector, the login screen, and each new one. `kit/icons.js` is generated: run `scripts/icons.py <Icon.dc.html> shell/kit/icons.js` when the canvas's Icon component changes, never edit it by hand.
 
 ## Quickshell
 

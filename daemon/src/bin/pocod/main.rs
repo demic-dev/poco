@@ -9,6 +9,7 @@ mod bus;
 mod chars;
 mod controls;
 mod edge;
+mod greeter;
 mod niri;
 mod overrides;
 mod permanent;
@@ -99,8 +100,15 @@ async fn run() -> Result<(), String> {
     let _ = std::fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock).map_err(|e| format!("{}: {e}", sock.display()))?;
 
-    let config_dir = xdg_dir("XDG_CONFIG_HOME", ".config")?;
-    let state_dir = xdg_dir("XDG_STATE_HOME", ".local/state")?;
+    // Under greetd there is no home to keep anything in: the greeter's folder holds both.
+    let (config_dir, state_dir) = if greeter::active() {
+        (greeter::dir(), greeter::dir())
+    } else {
+        (
+            xdg_dir("XDG_CONFIG_HOME", ".config")?,
+            xdg_dir("XDG_STATE_HOME", ".local/state")?,
+        )
+    };
     for dir in [&config_dir, &state_dir] {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -176,6 +184,24 @@ async fn run() -> Result<(), String> {
         }
     });
 
+    if greeter::active() {
+        // Restart and shut down go through logind; nothing else of a session is here.
+        match zbus::Connection::system().await {
+            Ok(bus) => state.lock().await.system = Some(bus),
+            Err(e) => eprintln!("pocod: restart and shut down are off: system bus: {e}"),
+        }
+    } else {
+        session_services(&state, &events).await;
+    }
+
+    loop {
+        let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
+        tokio::spawn(client(stream, state.clone(), events.clone()));
+    }
+}
+
+/// Everything a session's pocod runs besides the socket and the config.
+async fn session_services(state: &Shared, events: &Events) {
     // Without the bus name poco runs on, just without notifications: another server
     // (noctalia, mako) holds it while you try poco next to it.
     match bus::serve(state.clone(), events.clone()).await {
@@ -186,7 +212,7 @@ async fn run() -> Result<(), String> {
     if safe() {
         post(
             &mut *state.lock().await,
-            &events,
+            events,
             Notification {
                 app: "poco".into(),
                 icon: "dialog-information".into(),
@@ -226,11 +252,6 @@ async fn run() -> Result<(), String> {
     tokio::spawn(providers::watch(state.clone(), events.clone()));
     tokio::spawn(rules::watch(state.clone(), events.clone()));
     tokio::spawn(overrides::watch());
-
-    loop {
-        let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
-        tokio::spawn(client(stream, state.clone(), events.clone()));
-    }
 }
 
 /// `$XDG_*`, else `~/<fallback>`, with `poco` appended.
@@ -277,6 +298,7 @@ async fn reload(state: &Shared, events: &Events) {
     let good = match loaded {
         Ok(mut config) => {
             rules::overlay(&mut config, &st.rules);
+            greeter::share(&config);
             st.config = config;
             st.problems.clear();
             text.ok()
@@ -642,6 +664,8 @@ async fn handle(
             } else if let Some(reply) = overrides::handle(op, &req).await {
                 reply
             } else if let Some(reply) = accounts::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = greeter::handle(op, &req) {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))
