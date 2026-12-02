@@ -71,9 +71,9 @@ Item {
     function commands() {
         const c = (id, title, icon, keyHint, run, extra) => Object.assign({ key: "cmd:" + id, kind: "cmd", title: title, icon: icon, keyHint: keyHint, run: run, note: "" }, extra);
         return [
-            c("settings", "Settings", "sliders", "", ui({ surface: "settings" }), { note: "Every setting, in one window" }),
+            c("settings", "Settings", "sliders", "", ui({ surface: "settings" }), { words: "preferences" }),
             c("undo", "Undo", "restart", "mod+z", () => Pocod.call("undo", {}), { note: undo.length > 0 ? undo[0].label : "Nothing to undo" }),
-            c("permanent", "Make permanent", "check", "", ui({ surface: "settings", do: "permanent" }), { note: "Commit your settings to git" }),
+            c("permanent", "Make permanent", "check", "", ui({ surface: "settings", do: "permanent" }), { words: "git commit" }),
             c("push", "Push settings", "upload", "", () => Pocod.call("permanent.push", {})),
             c("notifications", "Notifications", "bell", "mod+n", ui({ surface: "panel", column: "notifications" }), { note: Pocod.unread + " unread" }),
             c("calendar", "Calendar", "calendar", "", ui({ surface: "panel", column: "calendar" })),
@@ -82,16 +82,16 @@ Item {
             c("clear", "Clear notifications", "trash", "", () => Pocod.call("notif.clear", {})),
             c("lock", "Lock", "lock", "mod+l", () => Pocod.call("session.lock", {})),
             c("suspend", "Suspend", "moon", "", () => Pocod.call("session.suspend", {})),
-            c("session", "Session menu", "power", "mod+esc", ui({ surface: "session" }), { note: "Log out, restart, shut down" }),
+            c("session", "Session menu", "power", "mod+esc", ui({ surface: "session" }), { words: "log out restart reboot shut down power off" }),
             c("player", "Player", "music", "mod+.", ui({ surface: "player" }), { note: Media.active ? (Media.active.trackTitle || Media.active.identity) : "Nothing is playing" }),
             c("voice", "Voice", "mic", "mod+v", () => root.openMode("voice"), { keep: true }),
             c("phone", "Pair a phone", "phone", "", ui({ surface: "pair" })),
             c("ring", "Ring my phone", "bell", "", disabledOp("phone.ring"), { keep: true, note: "Not built yet" }),
-            c("activity", "Activity", "cube", "ctrl+shift+esc", () => root.openMode("activity"), { keep: true, note: "What is running, busiest first" }),
-            c("services", "Scripts & services", "terminal", "", () => root.openMode("services"), { keep: true, note: "What runs in the background" }),
-            c("awake", "Keeping it awake", "espresso", "", () => root.openMode("awake"), { keep: true, note: "Why the computer won't sleep" }),
-            c("screenshot", "Screenshot", "region", "", ui({ surface: "capture" }), { note: "Region, window or screen" }),
-            c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { note: "With mic and system audio" })
+            c("activity", "Activity", "cube", "ctrl+shift+esc", () => root.openMode("activity"), { keep: true, words: "task manager processes cpu memory" }),
+            c("services", "Scripts & services", "terminal", "", () => root.openMode("services"), { keep: true, words: "systemd scripts timers autostart login" }),
+            c("awake", "Keeping it awake", "espresso", "", () => root.openMode("awake"), { keep: true, words: "inhibitors sleep idle" }),
+            c("screenshot", "Screenshot", "region", "", ui({ surface: "capture" }), { words: "capture region window screen" }),
+            c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { words: "video screencast capture" })
         ];
     }
 
