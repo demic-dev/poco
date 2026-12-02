@@ -81,6 +81,18 @@ QtObject {
         return note("alert", `${what} isn't built yet.`, "");
     }
 
+    // Settings › Scripts & services (board HServices): one switch per row. For a script it
+    // pauses the schedule; for a service or a login app it means start with the session.
+    function serviceRows(kind) {
+        return (Pocod.services.items ?? []).filter(i => i.kind === kind).map(i => ({
+                    t: "toggle",
+                    l: i.name,
+                    sub: [i.when, i.status].filter(x => x).join(", "),
+                    get: () => i.enabled,
+                    set: on => Pocod.call(kind === "service" || kind === "login" ? "services.enable" : "services.pause", { unit: i.unit, kind: i.kind, enabled: i.enabled, file: i.file, on: on })
+                }));
+    }
+
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco"
     readonly property var niriNote: note("region", "niri owns these settings, in its own config file.", "", "Open niri config", () => open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/niri/config.kdl"))
 
@@ -293,6 +305,13 @@ QtObject {
                     off(sw("Stop charging at 80%", "", "Better for long-term battery health"), false),
                     off(seg("Warn at", "", ["10%", "15%", "20%"]), "10%")
                 ])
+            ]] },
+        { group: "SYSTEM", icon: "terminal", title: "Scripts & services", cap: "What runs without a window: on a schedule, in the background, or when you log in.", cols: [[
+                grp("Scripts", root.serviceRows("script").concat([{ t: "btn", l: "Add a script", btn: "Open folder", sub: "A TOML file in ~/.config/poco/scripts: run, when (daily 02:00, every 10m, login, path:~/Downloads), catch_up, keep_awake", act: () => root.open(root.configDir + "/scripts") }])),
+                grp("At login", root.serviceRows("login"))
+            ], [
+                grp("Background services", root.serviceRows("service")),
+                note("server", `${Pocod.services.system ?? 0} system parts (PipeWire, D-Bus, portals, poco's own) stay out of this list.`, "")
             ]] },
         { group: "SYSTEM", icon: "lock", title: "Lock & session", cols: [[
                 grp("Locking", [

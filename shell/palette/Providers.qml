@@ -88,6 +88,7 @@ Item {
             c("phone", "Pair a phone", "phone", "", ui({ surface: "pair" })),
             c("ring", "Ring my phone", "bell", "", disabledOp("phone.ring"), { keep: true, note: "Not built yet" }),
             c("activity", "Activity", "cube", "ctrl+shift+esc", () => root.openMode("activity"), { keep: true, note: "What is running, busiest first" }),
+            c("services", "Scripts & services", "terminal", "", () => root.openMode("services"), { keep: true, note: "What runs in the background" }),
             c("awake", "Keeping it awake", "espresso", "", () => root.openMode("awake"), { keep: true, note: "Why the computer won't sleep" }),
             c("screenshot", "Screenshot", "region", "", ui({ surface: "capture" }), { note: "Region, window or screen" }),
             c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { note: "With mic and system audio" })

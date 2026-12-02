@@ -10,6 +10,7 @@ mod controls;
 mod niri;
 mod permanent;
 mod run;
+mod services;
 mod session;
 mod sound;
 mod system;
@@ -59,6 +60,7 @@ pub struct State {
     chars: chars::Chars,
     niri: niri::Niri,
     activity: activity::Activity,
+    services: services::Services,
     /// Notification id → the group its Force quit or End acts on.
     activity_force: std::collections::HashMap<u32, Value>,
 }
@@ -125,6 +127,7 @@ async fn run() -> Result<(), String> {
         chars: chars::Chars::new(state_dir.join("characters.json")),
         niri: niri::Niri::default(),
         activity: activity::Activity::default(),
+        services: services::Services::default(),
         activity_force: Default::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
@@ -181,6 +184,7 @@ async fn run() -> Result<(), String> {
     tokio::spawn(session::watch(state.clone(), events.clone(), locked));
     tokio::spawn(niri::watch(state.clone(), events.clone()));
     tokio::spawn(activity::watch(state.clone(), events.clone()));
+    tokio::spawn(services::watch(state.clone(), events.clone()));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -352,6 +356,10 @@ async fn handle(
                 let _ = out.send(notifications_event(&st).to_string());
                 let _ = out.send(controls::event(&st).to_string());
                 let _ = out.send(st.niri.event().to_string());
+                if !st.services.last.is_null() {
+                    let l = &st.services.last;
+                    let _ = out.send(json!({ "event": "services", "items": l["items"], "system": l["system"], "problems": l["problems"] }).to_string());
+                }
                 // A shell restarted under a lock screen must put it back up.
                 if st.is_locked {
                     let _ = out.send(json!({ "event": "ui", "surface": "lock" }).to_string());
@@ -405,6 +413,9 @@ async fn handle(
             } else if key.starts_with("activity.") {
                 let (key, state, events) = (key.to_string(), state.clone(), events.clone());
                 tokio::spawn(async move { activity::action(&key, id, &state, &events).await });
+            } else if key.starts_with("services.") {
+                let (key, state, events) = (key.to_string(), state.clone(), events.clone());
+                tokio::spawn(async move { services::action(&key, &state, &events).await });
             } else if key.starts_with("chars.") {
                 chars::action(key, state, events).await;
             } else if key.starts_with("permanent.") {
@@ -534,6 +545,8 @@ async fn handle(
             } else if let Some(reply) = niri::handle(op, &req).await {
                 reply
             } else if let Some(reply) = activity::handle(op, &req, state, events).await {
+                reply
+            } else if let Some(reply) = services::handle(op, &req, state, events).await {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))

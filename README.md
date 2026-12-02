@@ -112,6 +112,28 @@ The OSD shows volume changes at the bottom centre and goes 1.2 s after the last 
 
 Closed, pocod samples every 10 s: an app past `activity.cpu` for `activity.cpu_minutes` gets a chip in the strip (a click opens Activity on it), memory pressure (PSI `some avg10` at 10 %) sends one critical notification naming the biggest app, with End and Open Activity, and heat past `activity.heat` sends one. `> awake` lists every sleep and idle inhibitor, Espresso first; del there turns Espresso off. Frozen-window detection isn't there: niri doesn't report unresponsive windows.
 
+## Scripts and services
+
+`> services` (or "services" typed anywhere in the palette) lists what runs without a window, problems first: scripts, background services and login apps, each with its trigger and its state in words. The selected one shows its last 12 runs, the output of the last run, and its actions: ↵ runs a script now or restarts a service, space pauses or resumes, l shows the log since the last start with warnings tinted, e opens the script's file (a service's or login app's unit or `.desktop` file), ctrl+k lists them all in a menu, Tab changes the filter (All, Scripts, Services, At login). Space, l and e type into the filter once it holds text. Settings › Scripts & services has one switch per row: it pauses a script's schedule, and for a service or a login app it means starting with the session.
+
+Everything here is systemd user units, read with `systemctl --user` and `journalctl --user`:
+
+- A script is `~/.config/poco/scripts/<name>.toml`. pocod writes it as `poco-<name>.service` plus a `.timer` or `.path` in `~/.config/systemd/user`, each marked "Managed by poco", reloads systemd and enables the trigger; removing the TOML file removes them.
+
+  ```toml
+  run = "~/bin/backup-photos.sh"
+  when = "daily 02:00"   # "every 10m", "every 2h", "login" or "path:~/Downloads"
+  catch_up = true        # a missed daily run catches up after the laptop wakes
+  keep_awake = false     # true wraps the run in systemd-inhibit --what=sleep
+  only_if = ["ac-power"] # the only condition built
+  ```
+
+  The board's `access` sandboxing, `wifi:home`, `notify` and the schedule form in Settings aren't built.
+- Services are the user units whose file is under `~/.config/systemd/user`, which is where Home Manager puts them; poco's and niri's own are left out. The rest count as system parts.
+- Login apps are the units systemd's XDG autostart generator makes. Switching one off writes a copy of its `.desktop` file with `Hidden=true` to `~/.config/autostart`.
+
+pocod checks every 30 s, not through an `OnFailure` hook: one notification when a unit starts failing (its last line of output, with Show log and Pause), one when it works again. A service stuck restarting gets a chip in the strip until it settles.
+
 ## Menus
 
 Every menu poco draws is the same one: tray menus, the strip's chips, notifications (a right click on a toast, a card in the panel or a row of `!`), palette rows and the window menu. It opens beside the pointer and flips near the screen's edges; the Menu key or shift+F10 opens it at the selected row instead. Tiles on top hold the common actions, Close and Trash in the warm colour. Any letter filters the menu, submenus included, and ↵ runs the first match; a row's own one-character key (Espresso's 0 1 2) runs it. A submenu slides in place with a back row on top: → or ↵ opens it, ← or ⌫ comes back. Esc backs out, then closes; so does a click outside. A filter on a tray menu searches only the level you are on, since an app sends its submenus only when they open.

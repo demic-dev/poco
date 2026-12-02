@@ -20,7 +20,7 @@ PanelWindow {
 
     readonly property bool glass: Theme.skin === "glass"
     // Modes that draw their own body instead of the list and preview.
-    readonly property bool ownView: mode === "chars" || mode === "activity"
+    readonly property bool ownView: mode === "chars" || mode === "activity" || mode === "services"
     readonly property var rows: providers.rows
     readonly property var current: rows[selected] ?? null
     readonly property int shownRows: Math.min(8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
@@ -69,6 +69,8 @@ PanelWindow {
             chars.reset();
         if (m === "activity")
             activity.reset();
+        if (m === "services")
+            services.reset();
         if (m === "awake")
             Pocod.call("activity.awake", {}, reply => providers.awake = reply.items ?? []);
         const op = disabledOps[m];
@@ -169,6 +171,8 @@ PanelWindow {
                 root.show(msg.mode);
                 if (msg.mode === "activity" && (msg.key || msg.pid))
                     activity.reset(msg.key, msg.pid);
+                if (msg.mode === "services" && msg.unit)
+                    services.reset(msg.unit);
             }
         }
     }
@@ -305,7 +309,7 @@ PanelWindow {
 
                         Item {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.parent.width - x - (mic.visible ? mic.width : root.mode === "activity" ? 250 : into.width) - 22
+                            width: parent.parent.width - x - (mic.visible ? mic.width : root.mode === "activity" ? 250 : root.mode === "services" ? 330 : into.width) - 22
                             height: 24
 
                             TextInput {
@@ -371,6 +375,10 @@ PanelWindow {
                                         event.accepted = true;
                                         return;
                                     }
+                                    if (root.mode === "services" && services.key(event, input.text)) {
+                                        event.accepted = true;
+                                        return;
+                                    }
                                     const ctrl = event.modifiers & Qt.ControlModifier;
                                     const shift = event.modifiers & Qt.ShiftModifier;
                                     if (event.key === Qt.Key_Escape) {
@@ -411,7 +419,7 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: input.text === ""
-                                text: root.mode === "voice" ? "Voice is off" : root.mode === "chars" ? "Search characters…" : root.mode === "activity" ? "Filter apps and processes" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
+                                text: root.mode === "voice" ? "Voice is off" : root.mode === "chars" ? "Search characters…" : root.mode === "activity" ? "Filter apps and processes" : root.mode === "services" ? "Scripts, services and login apps" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
                                 font.pixelSize: Theme.tok.fontInput
                                 color: Theme.tok.fgFaint
                             }
@@ -431,9 +439,9 @@ PanelWindow {
                         color: Theme.tok.fgFaint
                     }
 
-                    // Activity's order: Tab cycles it.
+                    // Activity's order or the services' filter: Tab cycles it.
                     Row {
-                        visible: root.mode === "activity"
+                        visible: root.mode === "activity" || root.mode === "services"
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
@@ -454,12 +462,12 @@ PanelWindow {
                                 spacing: 2
 
                                 Repeater {
-                                    model: activity.sorts
+                                    model: root.mode === "services" ? services.filters : activity.sorts
 
                                     Rectangle {
                                         required property string modelData
                                         required property int index
-                                        readonly property bool on: activity.sort === index
+                                        readonly property bool on: (root.mode === "services" ? services.filter : activity.sort) === index
 
                                         width: sortLabel.implicitWidth + 20
                                         height: 24
@@ -477,7 +485,12 @@ PanelWindow {
                                         }
                                         Hit {
                                             anchors.fill: parent
-                                            onClicked: activity.sort = parent.index
+                                            onClicked: {
+                                                if (root.mode === "services")
+                                                    services.filter = parent.index;
+                                                else
+                                                    activity.sort = parent.index;
+                                            }
                                         }
                                     }
                                 }
@@ -493,7 +506,7 @@ PanelWindow {
                     Rectangle {
                         id: mic
 
-                        visible: root.mode !== "chars" && root.mode !== "activity"
+                        visible: !root.ownView
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
@@ -613,6 +626,14 @@ PanelWindow {
                 active: root.open && root.mode === "activity"
                 width: parent.width
                 query: root.mode === "activity" ? input.text : ""
+            }
+            Services {
+                id: services
+
+                visible: root.mode === "services"
+                active: root.open && root.mode === "services"
+                width: parent.width
+                query: root.mode === "services" ? input.text : ""
             }
             Rectangle {
                 visible: !root.ownView

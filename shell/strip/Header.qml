@@ -265,6 +265,50 @@ Item {
             }
         }
 
+        // A service stuck restarting (board HServices), until it settles or you stop it.
+        Rectangle {
+            id: restartChip
+
+            readonly property var item: (Pocod.services.items ?? []).find(i => i.state === "restart") ?? null
+
+            visible: item !== null
+            implicitWidth: restartRow.implicitWidth + 22
+            implicitHeight: 26
+            radius: 13
+            color: Theme.tok.bgField
+
+            Row {
+                id: restartRow
+
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "restart"
+                    size: 13
+                    color: Theme.dark ? "#E8A867" : "#B25E12"
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: restartChip.item?.name ?? ""
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: restartChip.item?.status ?? ""
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+            }
+            Hit {
+                anchors.fill: parent
+                onClicked: Pocod.call("ui", { surface: "palette", mode: "services", unit: restartChip.item.unit })
+            }
+        }
+
         // While an app captures the screen, a camera or the microphone: their icons in their colours.
         // Clicking lists which app uses what.
         Rectangle {
