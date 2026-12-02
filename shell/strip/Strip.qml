@@ -161,17 +161,12 @@ PanelWindow {
             root.peeking = false
     }
 
-    Rectangle {
+    // The whole screen, clear: while something is open, a click outside it closes it. The
+    // board's veil dimmed the screen here, which washed out every colour behind the panel.
+    Item {
         id: veil
 
         anchors.fill: parent
-        color: root.panelOpen ? Theme.tok.veil : "transparent"
-
-        Behavior on color {
-            ColorAnimation {
-                duration: Theme.ms("slow")
-            }
-        }
 
         MouseArea {
             anchors.fill: parent
