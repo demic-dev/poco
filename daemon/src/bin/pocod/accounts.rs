@@ -24,6 +24,19 @@ async fn bus() -> Result<zbus::Connection, String> {
     zbus::Connection::session().await.map_err(|e| e.to_string())
 }
 
+/// A D-Bus error in words: a service that isn't there says which and how to get it.
+fn why(e: zbus::Error) -> String {
+    let text = e.to_string();
+    let missing = text.contains("ServiceUnknown")
+        || text.contains("not activatable")
+        || text.contains("NameHasNoOwner");
+    match () {
+        _ if missing && text.contains("evolution") => "Evolution Data Server isn't running. In NixOS: services.gnome.evolution-data-server.enable".into(),
+        _ if missing && text.contains("OnlineAccounts") => "GNOME Online Accounts isn't running. In NixOS: services.gnome.gnome-online-accounts.enable".into(),
+        _ => text,
+    }
+}
+
 async fn objects(conn: &zbus::Connection, dest: &str, path: &str) -> Result<Objects, String> {
     let reply = conn
         .call_method(
@@ -34,7 +47,7 @@ async fn objects(conn: &zbus::Connection, dest: &str, path: &str) -> Result<Obje
             &(),
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(why)?;
     reply.body().deserialize().map_err(|e| e.to_string())
 }
 
@@ -153,7 +166,7 @@ async fn add(req: &Value) -> Result<String, String> {
             &(provider, &identity, &identity, credentials, details),
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(why)?;
     let path: OwnedObjectPath = reply.body().deserialize().map_err(|e| e.to_string())?;
     Ok(path.to_string())
 }
@@ -343,6 +356,88 @@ async fn contacts(q: &str) -> Value {
     json!({ "items": items })
 }
 
+/// An EDS calendar source for an .ics link (https://, webcal://) or a local file: the
+/// key-file EDS keeps in ~/.config/evolution/sources. EDS refreshes a link every 30 minutes.
+fn calendar_source(at: &str, name: &str) -> Result<String, String> {
+    let name = if name.trim().is_empty() {
+        let link = at.split('?').next().unwrap_or(at);
+        link.rsplit('/')
+            .next()
+            .unwrap_or(link)
+            .trim_end_matches(".ics")
+            .to_string()
+    } else {
+        name.trim().to_string()
+    };
+    if let Some(rest) = at
+        .strip_prefix("https://")
+        .or(at.strip_prefix("webcal://"))
+        .map(|r| ("tls", 443, r))
+        .or(at.strip_prefix("http://").map(|r| ("none", 80, r)))
+    {
+        let (security, default_port, rest) = rest;
+        let (hostport, path) = rest
+            .split_once('/')
+            .map_or((rest, "/".to_string()), |(h, p)| (h, format!("/{p}")));
+        let (path, query) = path
+            .split_once('?')
+            .map_or((path.clone(), String::new()), |(p, q)| {
+                (p.to_string(), q.to_string())
+            });
+        let (host, port) = match hostport.rsplit_once(':') {
+            Some((h, p)) => (h, p.parse().map_err(|_| format!("{p}: not a port"))?),
+            None => (hostport, default_port),
+        };
+        if host.is_empty() {
+            return Err("The link has no host".into());
+        }
+        return Ok(format!(
+            "[Data Source]\nDisplayName={name}\nEnabled=true\nParent=webcal-stub\n\n[Calendar]\nBackendName=webcal\nColor=#9DB4FF\nSelected=true\n\n[Security]\nMethod={security}\n\n[Authentication]\nHost={host}\nMethod=none\nPort={port}\nUser=\n\n[WebDAV Backend]\nResourcePath={path}\nResourceQuery={query}\n\n[Refresh]\nEnabled=true\nIntervalMinutes=30\n\n[Offline]\nStaySynchronized=true\n"
+        ));
+    }
+    let file = pocod::providers::expand(at);
+    if !file.is_file() {
+        return Err(format!(
+            "{at}: expected an https:// or webcal:// link, or an .ics file"
+        ));
+    }
+    Ok(format!(
+        "[Data Source]\nDisplayName={name}\nEnabled=true\nParent=local-stub\n\n[Calendar]\nBackendName=local\nColor=#9DB4FF\nSelected=true\n\n[Local Backend]\nCustomFile={}\n",
+        file.display()
+    ))
+}
+
+/// The calendars EDS knows, by name, and whether one can be removed here.
+async fn calendars() -> Value {
+    let Ok(conn) = bus().await else {
+        return json!({ "running": false, "items": [] });
+    };
+    let Ok(objs) = objects(
+        &conn,
+        SOURCES,
+        "/org/gnome/evolution/dataserver/SourceManager",
+    )
+    .await
+    else {
+        return json!({ "running": false, "items": [] });
+    };
+    let mut items: Vec<Value> = objs
+        .iter()
+        .filter_map(|(path, ifaces)| {
+            let data = text(ifaces.get("org.gnome.evolution.dataserver.Source")?, "Data");
+            if !data.contains("[Calendar]") {
+                return None;
+            }
+            let get = |k: &str| data.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).unwrap_or_default().to_string();
+            let host = get("Host");
+            let from = if !host.is_empty() { format!("{host}{}", get("ResourcePath")) } else if !get("CustomFile").is_empty() { get("CustomFile") } else { get("BackendName") };
+            Some(json!({ "path": path.as_str(), "name": get("DisplayName"), "from": from, "removable": ifaces.contains_key("org.gnome.evolution.dataserver.Source.Removable") }))
+        })
+        .collect();
+    items.sort_by_key(|i| i["name"].as_str().unwrap_or_default().to_string());
+    json!({ "running": true, "items": items })
+}
+
 pub async fn handle(op: &str, req: &Value) -> Option<Value> {
     Some(match op {
         "accounts.list" => list().await,
@@ -368,7 +463,7 @@ pub async fn handle(op: &str, req: &Value) -> Option<Value> {
                     ),
                 )
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(why)
             };
             match set.await {
                 Ok(_) => json!({ "ok": true }),
@@ -388,7 +483,7 @@ pub async fn handle(op: &str, req: &Value) -> Option<Value> {
                         &(),
                     )
                     .await
-                    .map_err(|e| e.to_string())
+                    .map_err(why)
             };
             match removed.await {
                 Ok(_) => json!({ "ok": true }),
@@ -400,6 +495,53 @@ pub async fn handle(op: &str, req: &Value) -> Option<Value> {
             Err(e) => json!({ "error": e }),
         },
         "calendar.today" => today().await,
+        "calendar.list" => calendars().await,
+        "calendar.add" => {
+            let added = async {
+                let data = calendar_source(
+                    req["at"].as_str().unwrap_or_default().trim(),
+                    req["name"].as_str().unwrap_or_default(),
+                )?;
+                let uid = format!("poco-{}", crate::now());
+                let mut sources: HashMap<String, String> = HashMap::new();
+                sources.insert(uid, data);
+                bus()
+                    .await?
+                    .call_method(
+                        Some(SOURCES),
+                        "/org/gnome/evolution/dataserver/SourceManager",
+                        Some("org.gnome.evolution.dataserver.SourceManager"),
+                        "CreateSources",
+                        &(sources,),
+                    )
+                    .await
+                    .map_err(why)
+            };
+            match added.await {
+                Ok(_) => json!({ "ok": true }),
+                Err(e) => json!({ "error": e }),
+            }
+        }
+        "calendar.remove" => {
+            let path = req["path"].as_str().unwrap_or_default();
+            let removed = async {
+                bus()
+                    .await?
+                    .call_method(
+                        Some(SOURCES),
+                        path,
+                        Some("org.gnome.evolution.dataserver.Source.Removable"),
+                        "Remove",
+                        &(),
+                    )
+                    .await
+                    .map_err(why)
+            };
+            match removed.await {
+                Ok(_) => json!({ "ok": true }),
+                Err(e) => json!({ "error": e }),
+            }
+        }
         "contacts.search" => contacts(req["query"].as_str().unwrap_or_default()).await,
         _ => return None,
     })
@@ -413,6 +555,22 @@ mod tests {
     fn an_event_s_start_reads_as_a_clock() {
         assert_eq!(clock("20261202T150000"), "15:00");
         assert_eq!(clock("20261202"), "All day");
+    }
+
+    #[test]
+    fn a_calendar_link_becomes_a_web_source() {
+        let s = calendar_source("webcal://example.org:8443/cal/holidays.ics?key=1", "").unwrap();
+        assert!(s.contains("DisplayName=holidays\n"));
+        assert!(s.contains("Host=example.org\nMethod=none\nPort=8443\n"));
+        assert!(s.contains("ResourcePath=/cal/holidays.ics\nResourceQuery=key=1\n"));
+        assert!(s.contains("[Security]\nMethod=tls\n"));
+        assert!(calendar_source("ftp://x", "").is_err());
+    }
+
+    #[test]
+    fn a_missing_service_says_how_to_get_it() {
+        let e = zbus::Error::Failure("org.freedesktop.DBus.Error.ServiceUnknown: The name org.gnome.evolution.dataserver.Sources5 was not provided by any .service files".into());
+        assert!(why(e).starts_with("Evolution Data Server isn't running"));
     }
 
     #[test]

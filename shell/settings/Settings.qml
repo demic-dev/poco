@@ -83,6 +83,10 @@ Scope {
             if (JSON.stringify(r.items ?? []) !== JSON.stringify(sections.allowed))
                 sections.allowed = r.items ?? [];
         });
+        Pocod.call("calendar.list", {}, r => {
+            if (JSON.stringify(r) !== JSON.stringify(sections.calendars))
+                sections.calendars = r;
+        });
         Pocod.call("accounts.list", {}, r => {
             if (JSON.stringify(r) !== JSON.stringify(sections.goa))
                 sections.goa = r;
@@ -183,6 +187,7 @@ Scope {
 
         function onEvent(msg) {
             if (msg.event === "ui" && msg.surface === "settings") {
+                sections.linkError = "";
                 if (msg.section)
                     root.go(msg.section);
                 root.open = true;

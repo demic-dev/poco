@@ -40,6 +40,8 @@ What doesn't work: a dialog can't attach to the app's window (layer shell has no
 
 Settings › Online accounts is a face for GNOME Online Accounts (board HAccounts): goa-daemon keeps the accounts and their secrets, so Evolution, Calendar, Contacts and the file chooser use them unchanged. It lists the accounts with a switch per service, removes them, and adds the ones that sign in with a password: Nextcloud (an app password), WebDAV, and IMAP and SMTP. Google, Microsoft, Exchange and Kerberos sign in through GNOME Online Accounts' own dialog, which poco can't open; add them there and they show up here.
 
+A calendar from an .ics link (`https://`, `webcal://`) or file needs no account: Settings › Online accounts › Calendars by link adds it to Evolution Data Server, which refreshes a link every 30 minutes.
+
 Today's events (under the month in the panel) and the palette's contacts (`people mar`) come from Evolution Data Server. Both need the services: `services.gnome.gnome-online-accounts.enable` and `services.gnome.evolution-data-server.enable` in NixOS.
 
 ## Providers

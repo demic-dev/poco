@@ -19,6 +19,10 @@ QtObject {
     // the field doesn't lose the keyboard) on every key; only an error rebuilds it.
     readonly property var form: ({ server: "", user: "", password: "" })
     property string formError: ""
+    // Calendars in Evolution Data Server, and the link being added (changed in place, like `form`).
+    property var calendars: ({ running: false, items: [] })
+    readonly property var link: ({ at: "", name: "" })
+    property string linkError: ""
     // Providers goa-daemon syncs for, with what each can do; the browser sign-ins it drives
     // itself through its own dialog, which poco can't open.
     readonly property var goaProviders: [
@@ -360,6 +364,17 @@ QtObject {
         { group: "HARDWARE", icon: "globe", title: "Online accounts", cap: "Each account says what it's used for. Mail, calendars, contacts and files show up in every app that uses GNOME Online Accounts: Evolution, Calendar, Contacts and the file chooser.", cols: [[
                 grp("Your accounts", [{ t: "devices", list: () => (root.goa.running ? [] : [{ icon: "alert", l: "GNOME Online Accounts isn't running", sub: "In NixOS: services.gnome.gnome-online-accounts.enable, and services.gnome.evolution-data-server.enable for calendars and contacts" }]).concat(root.goa.items.map(a => ({ icon: "globe", l: a.name, sub: a.who + (a.attention ? "  ·  sign in again" : ""), state: Object.keys(a.services).filter(k => a.services[k]).map(k => k[0].toUpperCase() + k.slice(1)).join(", "), chev: true, act: () => root.win.device = { goa: a } }))) }])
             ], [
+                // An .ics link or file needs no account: Evolution Data Server keeps it and
+                // refreshes a link every 30 minutes.
+                grp("Calendars by link", !root.calendars.running ? [{ t: "ro", l: "Needs Evolution Data Server", sub: "In NixOS: services.gnome.evolution-data-server.enable", v: "" }] : [
+                    { t: "devices", list: () => root.calendars.items.filter(c => c.removable).map(c => ({ icon: "calendar", l: c.name, sub: c.from, state: "Remove", act: () => Pocod.call("calendar.remove", { path: c.path }, () => root.win.refresh()) })) },
+                    { t: "field", l: "Link or file", v: "", hint: "https://…/calendar.ics", set: v => root.link.at = v },
+                    { t: "field", l: "Name", v: "", hint: "Optional", set: v => root.link.name = v },
+                    { t: "btn", l: root.linkError || "Add the calendar", btn: "Add", danger: root.linkError !== "", act: () => Pocod.call("calendar.add", { at: root.link.at, name: root.link.name }, r => {
+                                root.linkError = r.error ?? "";
+                                root.win.refresh();
+                            }) }
+                ]),
                 grp("Add an account", root.goaProviders.map(p => ({ t: "value", l: p.name, sub: p.what, v: "", chev: true, act: () => {
                             Object.assign(root.form, { server: "", user: "", password: "" });
                             root.formError = "";
