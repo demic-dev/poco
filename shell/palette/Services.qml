@@ -391,6 +391,8 @@ Item {
 
             // Why the selected one failed: its last runs and output, and the fixes one key away.
             Item {
+                id: detailPane
+
                 visible: root.current !== null
                 x: parent.width - 330
                 width: 330
@@ -511,6 +513,8 @@ Item {
                     }
 
                     Column {
+                        id: logColumn
+
                         visible: root.detail.log.length > 0
                         width: parent.width
                         spacing: 4
@@ -523,7 +527,9 @@ Item {
                         }
                         Rectangle {
                             width: parent.width
-                            height: Math.min(logText.implicitHeight + 20, root.longLog ? 300 : 130)
+                            // The full log takes the room the pane has left and scrolls; it never
+                            // pushes the actions out of the palette.
+                            height: Math.min(logText.implicitHeight + 20, root.longLog ? detailPane.height - 14 - logColumn.y - 18 - 4 - 12 - actionsGrid.height - 14 : 130)
                             radius: 10
                             color: Theme.dark ? Qt.rgba(0, 0, 0, .2) : Theme.rgba(20, 22, 28, .03)
                             clip: true
@@ -557,6 +563,8 @@ Item {
                     }
 
                     Grid {
+                        id: actionsGrid
+
                         width: parent.width
                         columns: 2
                         spacing: 6
