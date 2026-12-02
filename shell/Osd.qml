@@ -21,8 +21,8 @@ PanelWindow {
     property string media: ""
     // The headset that just connected, shown for 3 s.
     property var headset: null
-    // The level pill's width (icon 22, track 200, value 30, gaps 14, padding 16), which the
-    // headset's pill shares.
+    // The level pill's width (icon 22, track 200, value 30, gaps 14, padding 16), which every
+    // OSD shares.
     readonly property int pillWidth: 312
     // While the Controls column is open its slider shows the volume already.
     property bool quiet: false
@@ -126,9 +126,9 @@ PanelWindow {
 
         x: (parent.width - width) / 2
         y: parent.height - 22 - height
-        width: root.media !== "" ? mediaRow.implicitWidth + 24 : root.pillWidth
-        height: root.media !== "" ? mediaRow.implicitHeight + 20 : 52
-        radius: root.media !== "" ? 18 : 26
+        width: root.pillWidth
+        height: root.media !== "" ? mediaRow.implicitHeight + 24 : 52
+        radius: root.media !== "" ? 20 : 26
         opacity: root.showing ? 1 : 0
 
         Behavior on opacity {
@@ -144,14 +144,14 @@ PanelWindow {
             id: mediaRow
 
             visible: root.media !== ""
-            x: 10
+            x: 12
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12
 
             // A Rectangle's clip is square: this one cuts the art to its rounded corners.
             ClippingRectangle {
-                width: 40
-                height: 40
+                width: 48
+                height: 48
                 radius: 4
                 color: "transparent"
 
@@ -173,7 +173,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     visible: osdArt.status !== Image.Ready
                     icon: "music"
-                    size: 18
+                    size: 22
                     color: "#FFFFFF"
                 }
                 Image {
@@ -182,12 +182,12 @@ PanelWindow {
                     anchors.fill: parent
                     source: Media.active?.trackArtUrl ?? ""
                     fillMode: Image.PreserveAspectCrop
-                    sourceSize: Qt.size(80, 80)
+                    sourceSize: Qt.size(96, 96)
                 }
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 215
+                width: root.pillWidth - 12 - 48 - 12 - 16
                 spacing: 8
 
                 Row {
@@ -196,27 +196,27 @@ PanelWindow {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 25
+                        width: parent.width - 28
                         spacing: 0
 
                         Label {
                             width: parent.width
                             text: Media.active?.trackTitle ?? ""
-                            font.pixelSize: 12
+                            font.pixelSize: 14
                             font.weight: Font.Bold
                         }
                         Label {
                             width: parent.width
                             visible: text !== ""
                             text: Media.active?.trackArtist ?? ""
-                            font.pixelSize: 11
+                            font.pixelSize: 12
                             color: Theme.tok.fgMuted
                         }
                     }
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         icon: root.media === "next" ? "next" : root.media === "prev" ? "prev" : Media.active?.isPlaying ? "play" : "pause"
-                        size: 13
+                        size: 16
                         color: Theme.tok.accent
                     }
                 }
