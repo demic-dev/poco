@@ -92,8 +92,6 @@ PanelWindow {
             input.text = "";
         } else if (input.text !== "") {
             input.text = "";
-        } else if (mode === "chars" && chars.picked.length > 0) {
-            chars.picked = [];
         } else if (mode !== "all") {
             setMode("all");
         } else {
@@ -113,7 +111,7 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "poco-palette"
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: open && !chars.typing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     mask: Region {
         item: root.open ? catcher : null
     }
@@ -303,6 +301,11 @@ PanelWindow {
                                     visible: input.cursorVisible
                                 }
 
+                                // niri has moved the keyboard to the window behind: `;` can type.
+                                // activeFocus stays true when the window loses the keyboard.
+                                readonly property bool windowActive: Window.active
+                                onWindowActiveChanged: if (!windowActive)
+                                    chars.send()
                                 onTextChanged: {
                                     root.selected = 0;
                                     if (root.mode === "all" && !providers.step) {
@@ -329,6 +332,10 @@ PanelWindow {
                                         Pocod.call("words.query", { text: q });
                                 }
 
+                                Keys.onReleased: event => {
+                                    if (root.mode === "chars")
+                                        chars.release(event);
+                                }
                                 Keys.onPressed: event => {
                                     if (root.mode === "chars" && event.key !== Qt.Key_Escape && chars.key(event)) {
                                         event.accepted = true;
@@ -375,7 +382,7 @@ PanelWindow {
                         }
                     }
 
-                    // Where `;` types: what you picked so far, then the app.
+                    // Where `;` types.
                     Label {
                         id: into
 
@@ -383,7 +390,7 @@ PanelWindow {
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
                         visible: root.mode === "chars" && text !== ""
-                        text: chars.picked.map(p => p.g).join("") + (chars.picked.length > 0 && root.target !== "" ? "  " : "") + (root.target !== "" ? "into " + root.target : "")
+                        text: root.target !== "" ? "into " + root.target : ""
                         font.pixelSize: 12
                         color: Theme.tok.fgFaint
                     }

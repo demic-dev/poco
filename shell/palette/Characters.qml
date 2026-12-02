@@ -12,8 +12,10 @@ Item {
     property string target
     property int cat: 0
     property int selected: 0
-    // What shift+↵ has collected, typed together with the next ↵.
-    property var picked: []
+    // pocod is typing a shift+↵ into the window behind, which needs the keyboard meanwhile.
+    property bool typing: false
+    // What ↵ and shift+↵ picked and pocod hasn't typed yet, as [glyph, base].
+    property var burst: []
     property var result: ({ chars: [], emoji: [] })
     // What pocod said instead of a result, such as the data not being there.
     property string problem
@@ -39,7 +41,6 @@ Item {
         return rows;
     }
 
-
     function search() {
         const q = query, c = cats[cat];
         Pocod.call("chars.search", { q: q, cat: c }, reply => {
@@ -52,7 +53,10 @@ Item {
     }
 
     function reset() {
-        picked = [];
+        typing = false;
+        burst = [];
+        burstTimer.stop();
+        held.stop();
         search();
     }
 
@@ -63,12 +67,62 @@ Item {
         return heads + chars.length + 1 + Math.floor((i - chars.length) / cols);
     }
 
-    function insert(copy) {
-        if (!current)
+    // ↵ closes the palette; shift+↵ adds to a burst, typed once the presses pause. Either way
+    // `send` types once the window behind has the keyboard, since pocod's keys go to whatever
+    // has it. The palette keeps the keyboard through a burst, so a fast or held shift+↵ never
+    // reaches the app, where it might send a message.
+    function insert(copy, keep) {
+        if (!current || typing)
             return;
-        const text = picked.map(p => p.g).join("") + current.g;
-        close();
-        Pocod.call(copy ? "chars.copy" : "chars.insert", { g: copy ? current.g : text, base: current.base });
+        const part = [current.g, current.base];
+        if (copy) {
+            close();
+            Pocod.call("chars.copy", { g: part[0], base: part[1] });
+        } else if (keep) {
+            burst = burst.concat([part]);
+            burstTimer.restart();
+        } else {
+            burstTimer.stop();
+            burst = burst.concat([part]);
+            close();
+        }
+    }
+
+    // Called when the palette has lost the keyboard: types the burst, then takes it back.
+    function send() {
+        burstTimer.stop();
+        if (burst.length === 0)
+            return;
+        const parts = burst;
+        burst = [];
+        Pocod.call("chars.insert", { g: parts.map(p => p[0]).join(""), parts: parts }, () => root.typing = false);
+    }
+
+    function release(event) {
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            held.stop();
+            held.interval = 600;
+        }
+    }
+
+    // Qt sends this window no key repeats (none reached it in nested niri 26.04), so a held
+    // shift+↵ repeats here on niri's default timing: after 600 ms, 25 a second.
+    Timer {
+        id: held
+
+        interval: 600
+        repeat: true
+        onTriggered: {
+            interval = 40;
+            root.insert(false, true);
+        }
+    }
+
+    Timer {
+        id: burstTimer
+
+        interval: 300
+        onTriggered: root.typing = true
     }
 
     // The keys the list takes from the input; false leaves the key to the input.
@@ -89,13 +143,12 @@ Item {
             cat = (cat + cats.length - 1) % cats.length;
         } else if (event.key === Qt.Key_Tab) {
             cat = (cat + 1) % cats.length;
-        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && shift) {
-            if (current)
-                picked = picked.concat([current]);
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            insert(false);
+            insert(false, shift);
+            if (shift)
+                held.start();
         } else if (ctrl && event.key === Qt.Key_C) {
-            insert(true);
+            insert(true, false);
         } else {
             return false;
         }
@@ -243,7 +296,7 @@ Item {
                             anchors.fill: parent
                             onClicked: {
                                 root.selected = row.r.char;
-                                root.insert(false);
+                                root.insert(false, false);
                             }
                         }
                     }
@@ -279,7 +332,7 @@ Item {
                                     anchors.fill: parent
                                     onClicked: {
                                         root.selected = parent.at;
-                                        root.insert(false);
+                                        root.insert(false, false);
                                     }
                                 }
                             }
@@ -438,7 +491,7 @@ Item {
                         }
                         Hit {
                             anchors.fill: parent
-                            onClicked: root.insert(false)
+                            onClicked: root.insert(false, false)
                         }
                     }
                     Rectangle {
@@ -464,7 +517,7 @@ Item {
                         }
                         Hit {
                             anchors.fill: parent
-                            onClicked: root.insert(true)
+                            onClicked: root.insert(true, false)
                         }
                     }
                 }

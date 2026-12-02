@@ -11,8 +11,9 @@ use tokio::process::Command;
 const RECENT_MAX: usize = 40;
 /// The tip comes on this insert of one character in a day.
 const TIP_AFTER: u32 = 3;
-/// Before wtype types, niri must have given the keyboard back to the window the palette
-/// covered; 150 ms does in nested niri 26.04, where foot gets the character.
+/// The shell asks only once niri has moved the keyboard to the window behind, yet a key
+/// typed at once is lost: in nested niri 26.04 foot got nothing at 0 ms and every character
+/// at 50 ms. 150 leaves a margin.
 const TYPE_DELAY_MS: &str = "150";
 
 #[derive(Default)]
@@ -144,13 +145,19 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             let base = req["base"]
                 .as_str()
                 .map_or_else(|| text.clone(), String::from);
-            used(
-                &mut *state.lock().await,
-                events,
-                &base,
-                &text,
-                op == "chars.insert",
-            );
+            // A burst of shift+↵ is typed as one text but counts as each [glyph, base] in it.
+            let parts: Vec<(String, String)> = match req["parts"].as_array() {
+                Some(parts) => parts
+                    .iter()
+                    .filter_map(|p| Some((p[0].as_str()?.into(), p[1].as_str()?.into())))
+                    .collect(),
+                None => vec![(text.clone(), base)],
+            };
+            let mut st = state.lock().await;
+            for (glyph, base) in &parts {
+                used(&mut st, events, base, glyph, op == "chars.insert");
+            }
+            drop(st);
             let typed = if op == "chars.insert" {
                 wtype(&text).await
             } else {
