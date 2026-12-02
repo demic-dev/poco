@@ -198,6 +198,24 @@ PanelWindow {
         }
     }
 
+    // Asks provider files a little after the last key: the one the prefix chose, or in mixed
+    // results every one that takes part in them.
+    Timer {
+        id: askTimer
+
+        interval: 120
+        onTriggered: {
+            const q = input.text.trim();
+            const asked = root.mode.startsWith("prov:") ? providers.files.filter(p => "prov:" + p.file === root.mode) : providers.files.filter(p => p.mixed !== "prefix");
+            for (const p of asked)
+                Pocod.call("providers.query", { file: p.file, query: q }, reply => {
+                    const a = Object.assign({}, providers.answers);
+                    a[p.file] = { query: q, rows: reply.rows ?? [] };
+                    providers.answers = a;
+                });
+        }
+    }
+
     MouseArea {
         id: catcher
 
@@ -301,7 +319,7 @@ PanelWindow {
                                 id: chip
 
                                 anchors.centerIn: parent
-                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode
+                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode.startsWith("prov:") ? (providers.files.find(p => "prov:" + p.file === root.mode)?.prefix ?? "") : root.mode
                                 font.family: root.mode === "chars" ? Theme.tok.fontMono : Theme.tok.fontUi
                                 font.pixelSize: root.mode === "chars" ? 13 : 12
                                 font.weight: Font.Bold
@@ -341,14 +359,22 @@ PanelWindow {
                                 onTextChanged: {
                                     root.selected = 0;
                                     if (root.mode === "all" && !providers.step) {
-                                        const m = root.prefixes[text[0]];
-                                        const word = /^(\w+) $/.exec(text);
+                                        const m = providers.off.includes(text[0]) ? null : root.prefixes[text[0]];
+                                        const word = /^(\S+) $/.exec(text);
+                                        // A provider file's prefix: a word and a space, or a symbol alone.
+                                        const file = m ? null : providers.files.find(p => p.prefix && (/^\w/.test(p.prefix) ? word?.[1] === p.prefix : text.startsWith(p.prefix)));
+                                        if (file) {
+                                            text = text.slice(file.prefix.length).replace(/^\s+/, "");
+                                            root.setMode("prov:" + file.file);
+                                            askTimer.restart();
+                                            return;
+                                        }
                                         if (m) {
                                             text = text.slice(1).replace(/^\s+/, "");
                                             root.setMode(m);
                                             return;
                                         }
-                                        if (word && root.words[word[1]]) {
+                                        if (word && root.words[word[1]] && !providers.off.includes(word[1])) {
                                             text = "";
                                             root.setMode(root.words[word[1]]);
                                             return;
@@ -360,6 +386,8 @@ PanelWindow {
                                     const q = text.trim();
                                     if (root.mode === "calc" || (root.mode === "all" && /^[\d(.\-][\d\s.,+\-*/^()%a-zA-Z]*[\d)a-zA-Z]$/.test(q) && /[+\-*/^%]|\sin\s|\sto\s/.test(q)) || (root.mode === "all" && root.amount.test(q)))
                                         calcTimer.restart();
+                                    if (root.mode.startsWith("prov:") || (root.mode === "all" && q !== ""))
+                                        askTimer.restart();
                                     if (root.mode === "all" && q.split(/\s+/).length >= 3)
                                         Pocod.call("words.query", { text: q });
                                 }
@@ -401,6 +429,9 @@ PanelWindow {
                                             providers.enterStep(root.current.argument);
                                     } else if (event.key === Qt.Key_Backspace && input.text === "" && (providers.step || root.mode !== "all")) {
                                         root.back();
+                                    } else if (event.key === Qt.Key_C && ctrl && root.current?.copy && input.selectedText === "") {
+                                        root.current.copy();
+                                        root.open = false;
                                     } else if (event.key === Qt.Key_Delete && root.current?.release) {
                                         root.current.release();
                                     } else if (event.key === Qt.Key_Delete && root.mode === "notif" && root.current) {

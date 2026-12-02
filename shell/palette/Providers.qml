@@ -21,12 +21,47 @@ Item {
     property var undo: []
     // logind's sleep and idle inhibitors, for `> awake`.
     property var awake: []
+    // What each provider file answered: file → {query, rows}.
+    property var answers: ({})
 
     signal say(string text, string icon, bool urgent)
     signal openMode(string mode)
     signal enterStep(var setting)
 
-    readonly property var rows: build(query.trim(), mode, step, clipboard, recent, answer, Pocod.notifications, Pocod.config, Pocod.dnd, Pocod.unread)
+    readonly property var rows: build(query.trim(), mode, step, clipboard, recent, answer, Pocod.notifications, Pocod.config, Pocod.dnd, Pocod.unread, answers)
+    // Provider files that work and are on (board HProviders).
+    readonly property var files: Pocod.providers.filter(p => p.enabled && !p.draft && p.problems.length === 0)
+    // Built-in providers turned off in Settings › Providers, by prefix.
+    readonly property var off: Pocod.config.palette?.off ?? []
+
+    // A provider file's result as a row; its actions are on ↵, ctrl+↵ and ctrl+c.
+    function fileRow(p, r, score) {
+        const run = key => () => Pocod.call("providers.run", { file: p.file, key: key, item: r.item }, reply => {
+                if (reply.error)
+                    root.say(reply.error, "alert", true);
+            });
+        const has = key => p.type === "actions" ? key === "enter" : !!p.actions?.[key];
+        const label = key => p.type === "actions" ? "Run" : ({ open: "Open", copy: "Copy" })[(p.actions[key] ?? "").split(" ")[0]] ?? "Run";
+        return {
+            key: "",
+            kind: "prov",
+            title: r.title,
+            note: [r.note, p.name].filter(x => x).join("  "),
+            icon: r.icon || p.icon,
+            score: score,
+            m: { score: score, at: -1, len: 0 },
+            run: has("enter") ? run("enter") : null,
+            second: has("ctrl+enter") ? { label: label("ctrl+enter"), run: run("ctrl+enter") } : null,
+            copy: has("ctrl+c") ? run("ctrl+c") : null,
+            actions: (has("enter") ? [{ label: label("enter"), key: "↵" }] : []).concat(has("ctrl+enter") ? [{ label: label("ctrl+enter"), key: "ctrl+↵" }] : [], has("ctrl+c") ? [{ label: label("ctrl+c"), key: "ctrl+c" }] : [])
+        };
+    }
+
+    // The rows `file` answered for `q`, if its answer is for this query.
+    function answered(file, q) {
+        const a = answers[file];
+        return a && a.query === q ? a.rows : [];
+    }
 
     // Settings `> theme dark` sets without a window (board HSettingsGlass).
     readonly property var settings: [
@@ -293,7 +328,7 @@ Item {
         }).filter(r => r).sort((a, b) => b.score - a.score || a.order - b.order);
     }
 
-    function build(q, mode, step, clipboard, recent, answer, notifications) {
+    function build(q, mode, step, clipboard, recent, answer, notifications, config_, dnd, unread, answers_) {
         const config = Pocod.config;
         if (step) {
             const current = get(config, step.key);
@@ -315,17 +350,23 @@ Item {
             return ranked(awakeRows(), q, []);
         if (mode === "calc")
             return answer && answer.expr === q ? [answerRow(answer)] : [];
+        if (mode.startsWith("prov:")) {
+            const p = files.find(f => f.file === mode.slice(5));
+            return p ? answered(p.file, q).map(r => fileRow(p, r, 0)) : [];
+        }
         if (mode === "voice")
             return [{ key: "", kind: "cmd", title: "Just type instead", icon: "keyboard", m: { score: 0, at: -1, len: 0 }, keep: true, run: () => root.openMode("all") }];
         if (mode !== "all")
             return [];
-        const all = commands().concat(windowRows(), appRows());
+        const all = (off.includes(">") ? [] : commands()).concat(off.includes("/") ? [] : windowRows(), off.includes(".") ? [] : appRows());
         if (q === "") {
             // Recent things first, as the board's empty palette shows, then every app.
             const known = recent.map(r => all.find(row => row.key === r.key)).filter(r => r).slice(0, 4);
             return known.concat(byName(appRows().filter(a => !known.some(r => r.key === a.key)))).map(r => Object.assign(r, { m: { score: 0, at: -1, len: 0 } }));
         }
-        const rows = ranked(all.concat(settingRows(q, config)), q, recent);
-        return (answer && answer.expr === q ? [answerRow(answer)] : []).concat(rows).slice(0, 50);
+        // Provider files in mixed results: "top" ones above everything, "normal" ones ranked.
+        const mixed = [].concat(...files.filter(p => p.mixed !== "prefix").map(p => answered(p.file, q).map(r => fileRow(p, r, p.mixed === "top" ? 3.5 : match(r.title, q)?.score ?? 0.6))));
+        const rows = ranked(all.concat(settingRows(q, config), mixed), q, recent);
+        return (answer && answer.expr === q && !off.includes("=") ? [answerRow(answer)] : []).concat(rows).slice(0, 50);
     }
 }

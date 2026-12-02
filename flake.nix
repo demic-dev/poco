@@ -39,7 +39,7 @@
           nativeBuildInputs = [ pkgs.makeWrapper ];
           # The calculator, clipboard history, night light, volume, shell sounds, themes and typing characters.
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype pkgs.bubblewrap pkgs.curl self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
               --set-default POCO_CURSORS ${./cursors} \
               --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo \
               --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars}
@@ -91,6 +91,7 @@
             pkgs.wl-clipboard
             pkgs.wlsunset
             pkgs.wtype
+            pkgs.bubblewrap
             self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors
 
             (pkgs.writeShellApplication {
@@ -149,7 +150,7 @@
                 if [ -n "''${POCO_CONFIG:-}" ]; then
                   cp "$POCO_CONFIG" "$run/config/poco/config.toml"
                 fi
-                export XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$run/config XDG_STATE_HOME=$run/state
+                export XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$run/config XDG_STATE_HOME=$run/state XDG_DATA_HOME=$run/data
                 export PATH=$bin:$PATH FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ self.packages.${pkgs.stdenv.hostPlatform.system}.manrope pkgs.jetbrains-mono pkgs.noto-fonts-color-emoji ]; }}
                 # A bus with no activatable services, so nothing of the real session (portals, gvfs) starts.
                 cat > "$run/bus.conf" <<EOF

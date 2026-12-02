@@ -139,6 +139,16 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
                 format!("Brought back {back}"),
             )
         }
+        _ if op.starts_with("providers.") => {
+            let (label, undo) = crate::providers::before(req)?;
+            step(
+                "grid",
+                label,
+                "Providers",
+                undo,
+                "The provider is back as it was".into(),
+            )
+        }
         _ => return None,
     })
 }

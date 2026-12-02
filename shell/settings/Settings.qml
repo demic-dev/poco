@@ -891,9 +891,25 @@ Scope {
                             }
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
+                                visible: root.section.page !== "providers"
                                 icon: "code"
                                 text: "Edit as file"
                                 onClicked: sections.open(root.configFile)
+                            }
+                            TextButton {
+                                Layout.alignment: Qt.AlignBottom
+                                visible: root.section.page === "providers" && root.search === ""
+                                icon: "folder"
+                                text: "Open folder"
+                                onClicked: sections.open(Pocod.providersDir)
+                            }
+                            TextButton {
+                                Layout.alignment: Qt.AlignBottom
+                                visible: root.section.page === "providers" && root.search === ""
+                                icon: "plus"
+                                text: "Add"
+                                go: true
+                                onClicked: root.providersView = "add"
                             }
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
@@ -1013,7 +1029,7 @@ Scope {
                         Loader {
                             width: parent.width
                             visible: root.search === ""
-                            sourceComponent: root.section.page === "usage" ? usagePage : columns
+                            sourceComponent: root.section.page === "usage" ? usagePage : root.section.page === "providers" ? providersPage : columns
                         }
 
                         Label {
@@ -1029,6 +1045,18 @@ Scope {
                     }
                 }
             }
+        }
+    }
+
+    // Settings › Providers: what the header's Add button opens.
+    property string providersView: "detail"
+
+    Component {
+        id: providersPage
+
+        ProvidersPage {
+            view: root.providersView
+            onViewChanged: root.providersView = view
         }
     }
 
@@ -1863,46 +1891,6 @@ Scope {
         }
     }
 
-    component TextButton: Rectangle {
-        id: button
-
-        property string icon: ""
-        property string text
-        property bool flat: false
-        property bool small: false
-        signal clicked
-
-        implicitWidth: buttonRow.implicitWidth + 24
-        implicitHeight: small ? 28 : 34
-        radius: small ? 8 : 10
-        color: flat ? "transparent" : Theme.tok.bgField
-
-        Hit {
-            anchors.fill: parent
-            onClicked: button.clicked()
-        }
-        Row {
-            id: buttonRow
-
-            anchors.centerIn: parent
-            spacing: 8
-
-            Icon {
-                visible: button.icon !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                icon: button.icon || "code"
-                size: 15
-                color: Theme.tok.fgMuted
-            }
-            Label {
-                text: button.text
-                font.pixelSize: button.small ? 12 : 13
-                font.weight: Font.DemiBold
-                color: button.flat ? Theme.tok.fgMuted : Theme.tok.fg
-            }
-        }
-    }
-
     component RoundButton: Rectangle {
         id: round
 
@@ -1924,60 +1912,6 @@ Scope {
             icon: round.icon
             size: round.size
             color: Theme.tok.fgMuted
-        }
-    }
-
-    component Segmented: Rectangle {
-        id: seg
-
-        property var options: []
-        property var value
-        property bool dim: false
-        signal picked(var value)
-
-        implicitWidth: segRow.implicitWidth + 6
-        implicitHeight: 32
-        radius: 10
-        color: Theme.tok.bgField
-        opacity: dim ? .45 : 1
-
-        Row {
-            id: segRow
-
-            x: 3
-            y: 3
-            spacing: 2
-
-            Repeater {
-                model: seg.options
-
-                Rectangle {
-                    id: option
-
-                    required property var modelData
-                    readonly property bool on: modelData[1] === seg.value
-
-                    width: optionLabel.implicitWidth + 18
-                    height: 26
-                    radius: 7
-                    color: on ? Theme.tok.segSel : "transparent"
-
-                    Hit {
-                        anchors.fill: parent
-                        enabled: !seg.dim
-                        onClicked: seg.picked(option.modelData[1])
-                    }
-                    Label {
-                        id: optionLabel
-
-                        anchors.centerIn: parent
-                        text: option.modelData[0]
-                        font.pixelSize: 12
-                        font.weight: option.on ? Font.Bold : Font.Medium
-                        color: option.on ? Theme.tok.fg : Theme.tok.fgMuted
-                    }
-                }
-            }
         }
     }
 

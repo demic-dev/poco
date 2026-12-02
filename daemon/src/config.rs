@@ -11,6 +11,9 @@ motion = "full"
 wallpaper = ""
 keys = "pc"
 
+[palette]
+off = []
+
 [strip]
 mode = "hidden"
 
@@ -97,15 +100,24 @@ pub fn load(user: &str) -> Result<Value, Vec<String>> {
 /// Sets `key` (dotted, as in `appearance.skin`) in `user` and returns the new text.
 /// Comments, order and the value's own trailing comment survive.
 pub fn set(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> {
+    if !key.contains('.') {
+        return Err(vec![format!("{key}: expected section.key")]);
+    }
+    let text = edit(user, key, value)?;
+    load(&text)?;
+    Ok(text)
+}
+
+/// `set` on any TOML file, without checking the result against config.toml's rules. A key
+/// without a dot is a top-level one.
+pub fn edit(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> {
     let mut doc: DocumentMut = user
         .parse()
         .map_err(|e: toml_edit::TomlError| vec![e.to_string()])?;
-    let Some((path, name)) = key.rsplit_once('.') else {
-        return Err(vec![format!("{key}: expected section.key")]);
-    };
+    let (path, name) = key.rsplit_once('.').unwrap_or(("", key));
     let empty = doc.as_table().is_empty();
     let mut table = doc.as_table_mut();
-    for part in path.split('.') {
+    for part in path.split('.').filter(|p| !p.is_empty()) {
         table = table
             .entry(part)
             .or_insert(toml_edit::table())
@@ -131,9 +143,7 @@ pub fn set(user: &str, key: &str, value: &Value) -> Result<String, Vec<String>> 
             t.decor_mut().set_prefix(comments);
         }
     }
-    let text = doc.to_string();
-    load(&text)?;
-    Ok(text)
+    Ok(doc.to_string())
 }
 
 /// Removes `key` from `user`, so it falls back to its default. Comments elsewhere survive.
@@ -326,6 +336,12 @@ fn validate(config: &Value) -> Vec<String> {
         {
             problems.push(format!("{key}: expected a list like {example}"));
         }
+    }
+    if !get(config, "palette.off")
+        .as_array()
+        .is_some_and(|items| items.iter().all(Value::is_string))
+    {
+        problems.push(r#"palette.off: expected a list of built-in providers, like ["cb"]"#.into());
     }
     let shown = get(config, "strip.tray.shown").as_array();
     if !shown.is_some_and(|items| items.iter().all(Value::is_string)) {

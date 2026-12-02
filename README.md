@@ -28,6 +28,14 @@ A shell run from a checkout instead of the Nix store marks itself: a red dot and
 
 The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`), `.#cursors` (the pointer theme, named `poco`, in calm's colours), `.#poco-cursors` (the script that renders it from `cursors/` in any colours) and `.#manrope`, the interface font, which nixpkgs no longer ships.
 
+## Providers
+
+A provider is one TOML file in `~/.config/poco/providers` (board HProviders). The palette asks it when you type its prefix (a word and a space, or a symbol), and in results without a prefix unless `mixed = "prefix"`. Settings › Providers lists them with the built-in ones, shows how each answered, and edits the files. Files in `providers/drafts/` wait there until you review them and turn them on.
+
+`poco provider brief` prints the format. `poco provider check FILE` checks a file and `poco provider try FILE QUERY` runs it, both through pocod.
+
+A source runs under bubblewrap: the store and `/etc` read-only, the provider's own folder, the folders under `[permissions]`, and a `PATH` of only `sh`, the basic tools and the commands it lists. The network is off unless `permissions.network` names a host. What can't be enforced: the host itself (the network is on or off), and a command run by its full store path. Commands are split like a shell does but never run by one, so a result's text can't become a command. Describing a provider to an agent (“Describe it”, “Ask Claude Code to fix”) waits for the agents feature.
+
 ## Pointer
 
 `cursors/` holds the pointer's 24 shapes from board HCursor, as SVG on a 32-unit grid with `@fill@`, `@line@`, `@accent@`, `@shadow@` and `@spin@` (the busy ring's angle) in place of values. pocod renders them with `poco-cursors` into `~/.local/share/icons/poco` whenever the style or the accent changes, and points niri (`cursor` in `poco.kdl`) and GTK (`cursor-theme` in dconf) at the theme `poco`. Shake to find isn't possible: niri offers no hook for it.
@@ -44,6 +52,9 @@ accent = ""        # "#RRGGBB", or "" for the skin's own
 motion = "full"    # "full", "reduced" or "off"
 wallpaper = ""     # a path, or "" for blooms
 keys = "pc"        # keycaps: "pc" (Super, Alt, Ctrl) or "mac" (⌘ ⌥ ⌃)
+
+[palette]
+off = []           # built-in providers to leave out, by prefix: ["cb", "!"]
 
 [strip]
 mode = "hidden"    # "hidden", "events" or "always"

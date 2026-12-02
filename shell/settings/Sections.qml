@@ -153,7 +153,10 @@ QtObject {
                     { t: "btn", l: "History", btn: "Clear", sub: "Recent items and learned ranking", danger: true, act: () => Pocod.call("recent.clear", {}) }
                 ])
             ]] },
-        { group: "SHELL", icon: "grid", title: "Providers", cols: [[root.notBuilt("Providers from files")]] },
+        { group: "SHELL", icon: "grid", title: "Providers", page: "providers", sub: (() => {
+                    const p = Pocod.providers, n = f => p.filter(f).length;
+                    return `~/.config/poco/providers: ${n(x => !x.draft && x.enabled)} on, ${n(x => !x.draft && !x.enabled)} off, ${n(x => x.draft) === 1 ? "1 draft" : n(x => x.draft) + " drafts"}`;
+                })(), cols: [[]] },
         { group: "SHELL", icon: "bell", title: "Notifications", cap: "Apps appear in the list the first time they notify.", cols: [[
                 grp("", [
                     off(sw("Do not disturb on a schedule", "", "22:00 to 07:00 every day"), false),

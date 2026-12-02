@@ -1,6 +1,7 @@
 pub mod chars;
 pub mod config;
 pub mod notifications;
+pub mod providers;
 pub mod themes;
 
 use serde_json::{Value, json};

@@ -10,6 +10,7 @@ mod controls;
 mod edge;
 mod niri;
 mod permanent;
+mod providers;
 mod run;
 mod services;
 mod session;
@@ -63,6 +64,7 @@ pub struct State {
     activity: activity::Activity,
     services: services::Services,
     edge: edge::Edge,
+    providers: providers::Providers,
     /// Notification id → the group its Force quit or End acts on.
     activity_force: std::collections::HashMap<u32, Value>,
 }
@@ -131,6 +133,7 @@ async fn run() -> Result<(), String> {
         activity: activity::Activity::default(),
         services: services::Services::default(),
         edge: edge::Edge::default(),
+        providers: providers::Providers::default(),
         activity_force: Default::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
@@ -189,6 +192,7 @@ async fn run() -> Result<(), String> {
     tokio::spawn(activity::watch(state.clone(), events.clone()));
     tokio::spawn(services::watch(state.clone(), events.clone()));
     tokio::spawn(edge::watch(state.clone(), events.clone()));
+    tokio::spawn(providers::watch(state.clone(), events.clone()));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -367,6 +371,7 @@ async fn handle(
                 let _ = out.send(notifications_event(&st).to_string());
                 let _ = out.send(controls::event(&st).to_string());
                 let _ = out.send(st.niri.event().to_string());
+                let _ = out.send(providers::event(&st).to_string());
                 if !st.services.last.is_null() {
                     let l = &st.services.last;
                     let _ = out.send(json!({ "event": "services", "items": l["items"], "system": l["system"], "problems": l["problems"] }).to_string());
@@ -432,6 +437,11 @@ async fn handle(
                 tokio::spawn(async move { services::action(&key, &state, &events).await });
             } else if key.starts_with("chars.") {
                 chars::action(key, state, events).await;
+            } else if key == "providers.logs" {
+                let _ = events.send(
+                    json!({ "event": "ui", "surface": "settings", "section": "Providers" })
+                        .to_string(),
+                );
             } else if key.starts_with("permanent.") {
                 let (key, state, events) = (key.to_string(), state.clone(), events.clone());
                 tokio::spawn(async move { permanent::action(&key, &state, &events).await });
@@ -565,6 +575,8 @@ async fn handle(
             } else if let Some(reply) = activity::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = services::handle(op, &req, state, events).await {
+                reply
+            } else if let Some(reply) = providers::handle(op, &req, state, events).await {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))

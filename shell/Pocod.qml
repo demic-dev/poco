@@ -24,6 +24,9 @@ Singleton {
     property var services: ({ items: [], system: 0, problems: [] })
     // niri's windows and workspaces (its IPC's own fields) and whether the overview is open.
     property var niri: ({ windows: [], workspaces: [], overview: false })
+    // Provider files (board HProviders): each file's fields, status and recent errors.
+    property var providers: []
+    readonly property string providersDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco/providers"
     readonly property int unread: notifications.filter(n => n.unread).length
     readonly property bool connected: socket.connected
 
@@ -57,6 +60,8 @@ Singleton {
             hot = msg.hot;
         } else if (msg.event === "services") {
             services = msg;
+        } else if (msg.event === "providers") {
+            providers = msg.items;
         }
         if (msg.event !== undefined) {
             event(msg);
