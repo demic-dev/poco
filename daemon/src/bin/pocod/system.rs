@@ -124,6 +124,10 @@ pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Re
         .ok_or("no Wi-Fi device")?;
     let nm = proxy(bus, NM, NM_PATH, NM).await?;
     let root = ObjectPath::try_from("/").map_err(err)?;
+    // A new password replaces the saved one, which was wrong.
+    if psk.is_some() {
+        wifi_forget(bus, ssid).await?;
+    }
     if let (Some(conn), None) = (saved(bus, ssid).await?.into_iter().next(), psk) {
         nm.call::<_, _, OwnedObjectPath>("ActivateConnection", &(conn, device, root))
             .await
@@ -155,15 +159,16 @@ pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Re
             break;
         }
     }
-    // ponytail: WPA2 personal only; WPA3 (sae) and enterprise networks come from NetworkManager's own tools.
-    let mut settings: HashMap<&str, HashMap<&str, Value>> = HashMap::new();
+    // NetworkManager picks key-mgmt (wpa-psk or WPA3's sae) from the access point when it is
+    // left out, as Quickshell's connectWithPsk does. Enterprise networks need nmcli.
+    let mut settings: HashMap<&str, HashMap<&str, Value>> = HashMap::from([(
+        "802-11-wireless",
+        HashMap::from([("ssid", Value::from(ssid.as_bytes().to_vec()))]),
+    )]);
     if let Some(psk) = psk {
         settings.insert(
             "802-11-wireless-security",
-            HashMap::from([
-                ("key-mgmt", Value::from("wpa-psk")),
-                ("psk", Value::from(psk)),
-            ]),
+            HashMap::from([("psk", Value::from(psk))]),
         );
     }
     nm.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>(
