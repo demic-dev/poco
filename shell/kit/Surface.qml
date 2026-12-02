@@ -26,7 +26,7 @@ Item {
 
         anchors.fill: parent
         radius: root.radius
-        color: Theme.tok.surface
+        color: Theme.tok.frost
         border.width: 1
         border.color: Theme.tok.line
     }
