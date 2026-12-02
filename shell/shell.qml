@@ -15,12 +15,16 @@ ShellRoot {
     }
     Strip {
         id: strip
+
+        held: player.anchored
     }
     PrivacyDot {
         hidden: strip.shown
     }
     Palette {}
-    Player {}
+    Player {
+        id: player
+    }
     SessionMenu {}
     Lock {}
     Auth {}

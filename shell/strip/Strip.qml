@@ -22,7 +22,9 @@ PanelWindow {
     // Where the pointer last was over the panel's columns.
     property point pointer: Qt.point(-1, -1)
     readonly property bool panelOpen: columns.includes(open)
-    readonly property bool shown: mode === "always" || peeking || open !== ""
+    // Kept shown while a window that opened from it is open (the player, from its chip).
+    property bool held: false
+    readonly property bool shown: mode === "always" || peeking || held || open !== ""
     // The panel's columns share its width in these parts, notifications widest.
     readonly property var weights: [1.6, 0.95, 0.9]
     readonly property real weightSum: weights[0] + weights[1] + weights[2]

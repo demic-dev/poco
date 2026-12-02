@@ -114,7 +114,7 @@ poco is the polkit agent: the administrator dialog dims the whole screen, the st
 
 ## Media
 
-One player for every app that plays, over MPRIS; the active one is the one that played last. A chip beside the clock shows the track while something plays or is paused; clicking it, `poco ui surface=player` (mod+.) or "Player" in the palette opens the full player: Space plays or pauses, ←→ seek 5 s, shift+←→ change track, ↑↓ change the app's own volume, `s` shuffles, `r` repeats, Tab moves to the next player. Media keys run `poco ui surface=media do=toggle|next|prev`, and the OSD says what happened. These are requests to the app, so they go straight to it, not through pocod.
+One player for every app that plays, over MPRIS; the active one is the one that played last. A chip beside the clock shows the track while something plays or is paused; clicking it opens the full player under the chip, and `poco ui surface=player` (mod+.) or "Player" in the palette opens it centred at the top. Space plays or pauses, ←→ seek 5 s, shift+←→ change track, ↑↓ change the app's own volume, `s` shuffles, `r` repeats, Tab moves to the next player. ↵, a click on the app's name, or Go to app on the player in Controls goes to the app: its window when one matches the player's desktop entry or name, otherwise MPRIS Raise, which the compositor may refuse to focus. Media keys run `poco ui surface=media do=toggle|next|prev`, and the OSD says what happened. These are requests to the app, so they go straight to it, not through pocod.
 
 ## Sounds
 

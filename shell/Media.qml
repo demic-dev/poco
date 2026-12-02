@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.Mpris
+import Quickshell.Wayland
 
 // Every app that plays, over MPRIS (board HMedia). `active` is the one that played last;
 // Tab in the player moves to the next. Playing and seeking are requests to the app, so
@@ -31,6 +32,22 @@ Singleton {
             active.previous();
         else if (what === "toggle" && active.canTogglePlaying)
             active.togglePlaying();
+    }
+
+    // Focuses the active player's app: its window, matched on the desktop entry or name, or
+    // MPRIS Raise when no window matches, which compositors may refuse. False if neither applies.
+    function showApp() {
+        if (!active)
+            return false;
+        const ids = [active.desktopEntry, active.identity].filter(s => s).map(s => s.toLowerCase());
+        const window = ToplevelManager.toplevels.values.find(t => ids.includes(t.appId.toLowerCase()));
+        if (window)
+            window.activate();
+        else if (active.canRaise)
+            active.raise();
+        else
+            return false;
+        return true;
     }
 
     function time(seconds) {

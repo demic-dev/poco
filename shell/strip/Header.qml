@@ -452,7 +452,7 @@ Item {
         }
         Hit {
             anchors.fill: parent
-            onClicked: Pocod.call("ui", { surface: "player" })
+            onClicked: Pocod.call("ui", { surface: "player", x: parent.mapToItem(null, parent.width / 2, 0).x })
         }
     }
 

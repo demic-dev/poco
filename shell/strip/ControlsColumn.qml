@@ -190,6 +190,11 @@ Item {
             return outputList.key(k);
         if (view === "input")
             return inputList.key(k);
+        if (view === "media" && (k === Qt.Key_Return || k === Qt.Key_Enter)) {
+            if (Media.showApp())
+                close();
+            return true;
+        }
         if (view === "media")
             return playerBody.key(event);
         const id = rows[selected];
@@ -1300,7 +1305,10 @@ Item {
 
         visible: root.view === "media"
         title: root.player?.identity ?? "Player"
-        keys: [["space", "play"], ["←→", "seek"], ["tab", "next player"]]
+        action: root.player ? "Go to app" : ""
+        keys: [["space", "play"], ["←→", "seek"], ["↵", "go to app"], ["tab", "next player"]]
+        onActed: if (Media.showApp())
+            root.close()
 
         PlayerBody {
             id: playerBody

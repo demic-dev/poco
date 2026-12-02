@@ -4,12 +4,16 @@ import Quickshell.Wayland
 import qs.kit
 
 // The full player (board HMedia): `poco ui surface=player` (mod+.), the chip or "> player".
+// From the chip it opens under it (the event carries the chip's x); otherwise centred.
 // Space plays or pauses, ←→ seek 5 s, shift+←→ change track, ↑↓ the app's own volume,
-// s shuffle, r repeat, Tab the next player, Esc closes.
+// s shuffle, r repeat, ↵ or the app's name goes to the app, Tab the next player, Esc closes.
 PanelWindow {
     id: root
 
     property bool open: false
+    // The chip's centre, or -1 when opened by a key.
+    property real anchorX: -1
+    readonly property bool anchored: open && anchorX >= 0
 
     readonly property var p: Media.active
     readonly property bool glass: Theme.skin === "glass"
@@ -17,9 +21,12 @@ PanelWindow {
     function key(event) {
         if (event.key === Qt.Key_Escape)
             open = false;
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            open = !Media.showApp();
         else
             body.key(event);
     }
+
 
     screen: Quickshell.screens[0]
     anchors {
@@ -48,8 +55,10 @@ PanelWindow {
         function onEvent(msg) {
             if (msg.event === "ui" && msg.surface === "player") {
                 root.open = !root.open;
-                if (root.open)
-                    keys.forceActiveFocus();
+                if (!root.open)
+                    return;
+                root.anchorX = msg.x ?? -1;
+                keys.forceActiveFocus();
             }
         }
     }
@@ -64,8 +73,9 @@ PanelWindow {
     Surface {
         id: card
 
-        x: (parent.width - width) / 2
-        y: 12 + (root.open ? 0 : -Theme.px(12))
+        x: root.anchorX < 0 ? (parent.width - width) / 2 : Math.max(12, Math.min(root.anchorX - width / 2, parent.width - 12 - width))
+        // Under the strip, like the status icons' popups, when it opened from the chip.
+        y: (root.anchorX < 0 ? 12 : 12 + 40 + 8) + (root.open ? 0 : -Theme.px(12))
         width: 520
         height: column.implicitHeight
         radius: root.glass ? 22 : 24
@@ -109,21 +119,50 @@ PanelWindow {
                 height: 40
 
                 Row {
-                    x: 14
+                    x: 6
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
 
-                    Icon {
+                    // The app's name goes to its window.
+                    Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "speaker"
-                        size: 16
-                        color: Theme.tok.fgMuted
-                    }
-                    Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.p?.identity ?? "Player"
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
+                        width: appRow.implicitWidth + 16
+                        height: 28
+                        radius: 14
+                        color: "transparent"
+
+                        Row {
+                            id: appRow
+
+                            x: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10
+
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: "speaker"
+                                size: 16
+                                color: Theme.tok.fgMuted
+                            }
+                            Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.p?.identity ?? "Player"
+                                font.pixelSize: 13
+                                font.weight: Font.Bold
+                            }
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: root.p !== null
+                                icon: "chevron"
+                                size: 14
+                                color: Theme.tok.fgFaint
+                            }
+                        }
+                        Hit {
+                            anchors.fill: parent
+                            enabled: root.p !== null
+                            onClicked: root.open = !Media.showApp()
+                        }
                     }
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
@@ -174,7 +213,7 @@ PanelWindow {
                 spacing: 12
 
                 Repeater {
-                    model: [["←→", "seek 5 s"], ["tab", "next player"]]
+                    model: [["←→", "seek 5 s"], ["↵", "go to app"], ["tab", "next player"]]
 
                     Row {
                         required property var modelData
