@@ -5,7 +5,7 @@ import qs
 import qs.kit
 
 // The palette's Activity (board HActivity): the machine in one row of meters, then what runs,
-// grouped by app, busiest first. shift+↑↓ jumps 5 rows, PgUp/PgDn 8. ↵ shows why the selected app is busy, → its processes, del
+// grouped by app, busiest first. shift+↑↓ jumps 10 rows, PgUp/PgDn 8. ↵ shows why the selected app is busy, → its processes, del
 // ends it politely, shift+del forces, ctrl+p pauses and resumes, Tab sorts. `sys`, or a click
 // on a meter, shows the whole machine as cards. pocod samples once a second while it shows.
 Item {
@@ -156,8 +156,8 @@ Item {
             sort = (sort + sorts.length - 1) % sorts.length;
             selected = 0;
         } else if (k === Qt.Key_Down || k === Qt.Key_Up || k === Qt.Key_PageDown || k === Qt.Key_PageUp) {
-            // shift+↑↓ jumps 5 rows, PgUp/PgDn a page: the 8 that show.
-            const step = k === Qt.Key_PageDown || k === Qt.Key_PageUp ? 8 : shift ? 5 : 1;
+            // shift+↑↓ jumps 10 rows, PgUp/PgDn a page: the 8 that show.
+            const step = k === Qt.Key_PageDown || k === Qt.Key_PageUp ? 8 : shift ? 10 : 1;
             const by = k === Qt.Key_Down || k === Qt.Key_PageDown ? step : -step;
             holdUntil = Date.now() + 3000;
             selected = Math.max(0, Math.min(rows.length - 1, selected + by));
