@@ -5,7 +5,7 @@ import qs
 import qs.kit
 
 // The palette's Activity (board HActivity): the machine in one row of meters, then what runs,
-// grouped by app, busiest first. ↵ shows why the selected app is busy, → its processes, del
+// grouped by app, busiest first. shift+↑↓ jumps 5 rows, PgUp/PgDn 8. ↵ shows why the selected app is busy, → its processes, del
 // ends it politely, shift+del forces, ctrl+p pauses and resumes, Tab sorts. `sys`, or a click
 // on a meter, shows the whole machine as cards. pocod samples once a second while it shows.
 Item {
@@ -41,12 +41,15 @@ Item {
         }
         return out;
     }
+    // The order rows show in, as keys: it holds still while you move through the list, so
+    // rows don't slide away under the keys, and catches up 3 s after the last one.
+    property var order: []
+    property double holdUntil: 0
     readonly property var apps: {
         const q = query.trim().toLowerCase();
         const list = (snap.apps ?? []).map(a => Object.assign({}, a, look(a))).filter(a => q === "" || q === "sys" || a.title.toLowerCase().includes(q) || a.cmd.toLowerCase().includes(q) || a.pids.some(p => String(p) === q));
-        const energy = { High: 2, Medium: 1, Low: 0 };
-        const by = [(a, b) => b.cpu - a.cpu, (a, b) => b.mem - a.mem, (a, b) => energy[b.energy] - energy[a.energy] || b.cpu - a.cpu][sort];
-        return list.sort(by);
+        const at = new Map(order.map((k, i) => [k, i]));
+        return list.sort((a, b) => (at.get(a.key) ?? 1e9) - (at.get(b.key) ?? 1e9) || compare(a, b));
     }
     readonly property var rows: {
         const out = [];
@@ -59,6 +62,19 @@ Item {
         return out;
     }
     readonly property var current: rows[selected]?.app ?? null
+
+    // By the value as shown, then memory, then a fixed key, so ties keep their places.
+    function compare(a, b) {
+        const energy = { High: 2, Medium: 1, Low: 0 };
+        const cpu = x => Math.round(x.cpu * 10);
+        const mb = x => Math.round(x.mem / 1e6);
+        const by = [cpu(b) - cpu(a) || mb(b) - mb(a), mb(b) - mb(a) || cpu(b) - cpu(a), energy[b.energy] - energy[a.energy] || cpu(b) - cpu(a) || mb(b) - mb(a)][sort];
+        return by || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    }
+
+    function reorder() {
+        order = (snap.apps ?? []).slice().sort(compare).map(a => a.key);
+    }
 
     // How an app shows: its desktop entry's name and icon, else its command; a job inside a
     // terminal's scope says which terminal.
@@ -103,6 +119,8 @@ Item {
             }
             const key = root.current?.key;
             root.snap = reply;
+            if (Date.now() >= root.holdUntil)
+                root.reorder();
             // Keep the selection on the same app as the order changes.
             const want = root.wantKey !== "" ? root.rows.findIndex(r => !r.kid && r.app.key === root.wantKey) : root.wantPid > 0 ? root.rows.findIndex(r => !r.kid && r.app.pids.includes(root.wantPid)) : key ? root.rows.findIndex(r => !r.kid && r.app.key === key) : -1;
             if (want >= 0) {
@@ -137,10 +155,12 @@ Item {
         } else if (k === Qt.Key_Backtab || (k === Qt.Key_Tab && shift)) {
             sort = (sort + sorts.length - 1) % sorts.length;
             selected = 0;
-        } else if (k === Qt.Key_Down) {
-            selected = Math.min(rows.length - 1, selected + 1);
-        } else if (k === Qt.Key_Up) {
-            selected = Math.max(0, selected - 1);
+        } else if (k === Qt.Key_Down || k === Qt.Key_Up || k === Qt.Key_PageDown || k === Qt.Key_PageUp) {
+            // shift+↑↓ jumps 5 rows, PgUp/PgDn a page: the 8 that show.
+            const step = k === Qt.Key_PageDown || k === Qt.Key_PageUp ? 8 : shift ? 5 : 1;
+            const by = k === Qt.Key_Down || k === Qt.Key_PageDown ? step : -step;
+            holdUntil = Date.now() + 3000;
+            selected = Math.max(0, Math.min(rows.length - 1, selected + by));
         } else if (k === Qt.Key_Right && current) {
             expanded = expanded === current.key ? "" : current.key;
         } else if (k === Qt.Key_Left && expanded !== "") {
@@ -161,6 +181,7 @@ Item {
 
     // A new order starts at its top: the busiest app by it.
     onSortChanged: {
+        reorder();
         selected = 0;
         list.positionViewAtBeginning();
     }
@@ -1047,7 +1068,7 @@ Item {
             spacing: 16
 
             Repeater {
-                model: root.sys ? [["esc", "back"]] : [["↵", "details"], ["→", "expand"], ["del", "end"], ["shift+del", "force quit"], ["ctrl+p", "pause"], ["tab", "sort"]]
+                model: root.sys ? [["esc", "back"]] : [["↵", "details"], ["shift+↑↓", "jump"], ["→", "expand"], ["del", "end"], ["shift+del", "force quit"], ["ctrl+p", "pause"], ["tab", "sort"]]
 
                 Row {
                     required property var modelData
