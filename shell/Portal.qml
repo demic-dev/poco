@@ -18,7 +18,7 @@ PanelWindow {
     readonly property string kind: req?.kind ?? ""
     readonly property bool glass: Theme.skin === "glass"
     readonly property string home: Quickshell.env("HOME")
-    readonly property string appName: !req ? "" : (DesktopEntries.heuristicLookup(req.app ?? "")?.name ?? (req.app || "An app"))
+    readonly property string appName: !req ? "" : req.who ?? DesktopEntries.heuristicLookup(req.app ?? "")?.name ?? (req.app || "An app")
     readonly property color input: Theme.dark ? Qt.rgba(0, 0, 0, glass ? .18 : .14) : Qt.rgba(1, 1, 1, glass ? .7 : .75)
     readonly property color tint: glass ? Qt.alpha(Theme.tok.accent, Theme.dark ? .2 : .12) : (Theme.dark ? Qt.rgba(1, 1, 1, .07) : Theme.rgba(20, 22, 28, .05))
     readonly property color warn: Theme.dark ? (glass ? "#F2C27B" : "#E3C38E") : (glass ? "#9A5B00" : "#8A5A12")
@@ -27,13 +27,17 @@ PanelWindow {
     function answer(fields) {
         if (!req)
             return;
-        Pocod.call("portal.reply", Object.assign({ pid: req.id, response: 0 }, fields));
+        if (req.done)
+            req.done(fields.uris ?? []);
+        else
+            Pocod.call("portal.reply", Object.assign({ pid: req.id, response: 0 }, fields));
         req = null;
     }
     function cancel() {
         if (!req)
             return;
-        Pocod.call("portal.reply", { pid: req.id, response: 1 });
+        if (!req.done)
+            Pocod.call("portal.reply", { pid: req.id, response: 1 });
         req = null;
     }
     function tilde(path) {
@@ -55,6 +59,14 @@ PanelWindow {
     BackgroundEffect.blurRegion: Region {
         item: card.body
         radius: card.radius
+    }
+
+    Connections {
+        target: Dialogs
+
+        function onAsked(req) {
+            root.req = req;
+        }
     }
 
     Connections {
@@ -82,7 +94,7 @@ PanelWindow {
 
         x: (parent.width - width) / 2
         y: Math.max(40, (parent.height - height) / 2 - 40)
-        width: ({ open: 920, save: 560, apps: 480, cast: 780, print: 720 })[root.kind] ?? 440
+        width: ({ open: 920, save: 920, apps: 480, cast: 780, print: 720 })[root.kind] ?? 440
         height: column.implicitHeight
         radius: root.glass ? 18 : 22
 
@@ -150,28 +162,42 @@ PanelWindow {
 
                 width: parent.width
                 active: root.req !== null
-                sourceComponent: ({ open: openDialog, save: saveDialog, apps: appsDialog, access: askDialog, background: askDialog, account: askDialog, print: printDialog, cast: castDialog })[root.kind] ?? null
+                sourceComponent: ({ open: fileDialog, save: fileDialog, apps: appsDialog, access: askDialog, background: askDialog, account: askDialog, print: printDialog, cast: castDialog })[root.kind] ?? null
                 onLoaded: item.forceActiveFocus()
             }
         }
     }
 
-    // FileChooser.OpenFile: places, the folder, the selection, the app's filter.
+    // FileChooser, open and save in one dialog: places, the folder, and on top the search (to
+    // open) or the name (to save). Tab moves between the top field, the files and the places;
+    // ↓ goes from the field to the files. Saving selects only the name, never the extension,
+    // and a clash turns the button into Replace with Keep both beside it.
     Component {
-        id: openDialog
+        id: fileDialog
 
         FocusScope {
             id: op
 
-            property string folder: root.req.folder || root.home
+            readonly property bool saving: root.kind === "save"
+            property string folder: root.req.folder || (saving ? root.req.recent?.[0] : "") || (saving ? root.home + "/Documents" : root.home)
             property var picked: []
             property int at: 0
+            property int place: 0
+            // Where the keys go: "field" (search or name), "list" or "places".
+            property string pane: "field"
             property int filter: Math.max(0, (root.req.filters ?? []).findIndex(f => f.name === root.req.filter))
             readonly property var filters: root.req.filters ?? []
-            readonly property bool pathMode: query.text.startsWith("~") || query.text.startsWith("/")
-            readonly property var places: [["timer", "Recent", ""], ["home", "Home", root.home], ["folder", "Documents", root.home + "/Documents"], ["download", "Downloads", root.home + "/Downloads"], ["image", "Pictures", root.home + "/Pictures"], ["music", "Music", root.home + "/Music"], ["video", "Videos", root.home + "/Videos"]]
+            readonly property bool pathMode: !saving && (field.text.startsWith("~") || field.text.startsWith("/"))
+            // Only the folders that exist: Qt lists its own working folder for a missing one.
+            readonly property var homeDirs: {
+                const out = [];
+                for (let i = 0; i < homeModel.count; i++)
+                    out.push(homeModel.get(i, "fileName"));
+                return out;
+            }
+            readonly property var places: [["home", "Home", root.home]].concat([["folder", "Documents"], ["download", "Downloads"], ["image", "Pictures"], ["music", "Music"], ["video", "Videos"]].filter(p => homeDirs.includes(p[1])).map(p => [p[0], p[1], root.home + "/" + p[1]])).concat((saving ? root.req.recent ?? [] : []).map(r => ["timer", root.tilde(r).replace(/^.*\//, ""), r]))
             readonly property var rows: {
-                const q = pathMode ? "" : query.text.toLowerCase();
+                const q = saving || pathMode ? "" : field.text.toLowerCase();
                 const out = [];
                 for (let i = 0; i < folderModel.count; i++) {
                     const name = folderModel.get(i, "fileName");
@@ -181,11 +207,16 @@ PanelWindow {
                 return out;
             }
             readonly property var current: rows[at] ?? null
+            readonly property bool clash: saving && field.text !== "" && rows.some(r => !r.dir && r.name === field.text)
 
             function go(path) {
                 folder = path;
                 at = 0;
-                query.text = "";
+                if (!saving)
+                    field.text = "";
+            }
+            function up() {
+                go(folder.replace(/\/[^/]*$/, "") || "/");
             }
             function size(b) {
                 return b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : b > 1e3 ? Math.round(b / 1e3) + " KB" : b + " B";
@@ -195,15 +226,30 @@ PanelWindow {
                 return days < 1 ? Qt.formatTime(d, "hh:mm") : days < 2 ? "Yesterday" : days < 300 ? Qt.formatDate(d, "d MMM") : Qt.formatDate(d, "yyyy");
             }
             function toggle(r) {
-                if (!r || (r.dir && !root.req.directory))
+                if (!r || saving || (r.dir && !root.req.directory))
                     return;
                 const p = "file://" + r.path;
                 picked = picked.includes(p) ? picked.filter(x => x !== p) : root.req.multiple ? picked.concat([p]) : [p];
             }
+            function keepBoth() {
+                const name = field.text, dot = name.lastIndexOf(".");
+                const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+                let n = 2;
+                while (rows.some(r => r.name === stem + ` (${n})` + ext))
+                    n++;
+                field.text = stem + ` (${n})` + ext;
+            }
             function accept() {
+                if (saving) {
+                    if (pane === "list" && current?.dir)
+                        return go(current.path);
+                    if (field.text !== "")
+                        root.answer({ uris: ["file://" + folder + "/" + field.text], folder: folder });
+                    return;
+                }
                 if (pathMode) {
-                    const path = query.text.replace(/^~/, root.home);
-                    query.text = "";
+                    const path = field.text.replace(/^~/, root.home);
+                    field.text = "";
                     if (path.endsWith("/"))
                         go(path.replace(/\/$/, "") || "/");
                     else
@@ -218,26 +264,40 @@ PanelWindow {
                 if (uris.length > 0)
                     root.answer({ uris: uris });
             }
-
-            implicitHeight: 560
-            Keys.onPressed: e => {
-                if (e.key === Qt.Key_Escape)
-                    root.cancel();
-                else if (e.key === Qt.Key_Down)
-                    at = Math.min(rows.length - 1, at + 1);
-                else if (e.key === Qt.Key_Up)
-                    at = Math.max(0, at - 1);
-                else if (e.key === Qt.Key_Space && !pathMode && query.text === "")
-                    toggle(current);
-                else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
-                    accept();
-                else if (e.key === Qt.Key_Backspace && query.text === "")
-                    go(folder.replace(/\/[^/]*$/, "") || "/");
+            function focusPane(p) {
+                pane = p;
+                if (p === "field")
+                    field.forceActiveFocus();
                 else
-                    return;
-                e.accepted = true;
+                    nav.forceActiveFocus();
+            }
+            // The keys every pane shares; true when one was used.
+            function key(e) {
+                const shift = e.modifiers & Qt.ShiftModifier;
+                if (e.key === Qt.Key_Escape) {
+                    root.cancel();
+                } else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {
+                    const order = ["field", "list", "places"];
+                    focusPane(order[(order.indexOf(pane) + (shift || e.key === Qt.Key_Backtab ? 2 : 1)) % 3]);
+                } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    if (pane === "places")
+                        go(places[place][2]), focusPane("list");
+                    else
+                        accept();
+                } else {
+                    return false;
+                }
+                return true;
             }
 
+            implicitHeight: 560
+
+            FolderListModel {
+                id: homeModel
+
+                folder: "file://" + root.home
+                showFiles: false
+            }
             FolderListModel {
                 id: folderModel
 
@@ -250,7 +310,43 @@ PanelWindow {
                 sortCaseSensitive: false
             }
 
-            // The search, which is also the path: ~ or / switches to typing one.
+            // The files and the places take keys through this; the field takes its own.
+            Item {
+                id: nav
+
+                Keys.onPressed: e => {
+                    if (op.key(e)) {
+                        e.accepted = true;
+                        return;
+                    }
+                    const list = op.pane === "list";
+                    if (e.key === Qt.Key_Down)
+                        list ? op.at = Math.min(op.rows.length - 1, op.at + 1) : op.place = Math.min(op.places.length - 1, op.place + 1);
+                    else if (e.key === Qt.Key_Up && list && op.at === 0)
+                        op.focusPane("field");
+                    else if (e.key === Qt.Key_Up)
+                        list ? op.at = Math.max(0, op.at - 1) : op.place = Math.max(0, op.place - 1);
+                    else if (e.key === Qt.Key_Left && list)
+                        op.focusPane("places");
+                    else if (e.key === Qt.Key_Right && !list)
+                        op.focusPane("list");
+                    else if (e.key === Qt.Key_Space && list && !op.saving)
+                        op.toggle(op.current);
+                    else if (e.key === Qt.Key_Space && list && op.current && !op.current.dir)
+                        field.text = op.current.name;
+                    else if (e.key === Qt.Key_Backspace)
+                        op.up();
+                    else if (e.text !== "" && !(e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && !op.saving) {
+                        // Typing in the files goes back to searching.
+                        op.focusPane("field");
+                        field.insert(field.length, e.text);
+                    } else
+                        return;
+                    e.accepted = true;
+                }
+            }
+
+            // The top field: search and paths to open, the name to save.
             RowLayout {
                 id: searchRow
 
@@ -259,13 +355,26 @@ PanelWindow {
                 width: parent.width - 32
                 spacing: 10
 
+                Label {
+                    visible: op.saving
+                    text: "Name"
+                    font.pixelSize: 13
+                    color: Theme.tok.fgMuted
+                }
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 38
                     radius: 12
-                    color: Theme.tok.bgField
+                    color: op.saving ? root.input : Theme.tok.bgField
+                    border.width: op.pane === "field" ? 1.5 : 0
+                    border.color: Qt.alpha(Theme.tok.accent, .6)
 
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: op.focusPane("field")
+                    }
                     Icon {
+                        visible: !op.saving
                         x: 12
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "search"
@@ -277,22 +386,50 @@ PanelWindow {
 
                         x: 38
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: !op.pathMode
+                        visible: !op.saving && !op.pathMode
                         text: root.tilde(op.folder).split("/").filter(s => s).join(" › ") || "/"
                         font.pixelSize: 13
                         color: Theme.tok.fgMuted
                     }
                     TextInput {
-                        id: query
+                        id: field
 
-                        x: op.pathMode ? 38 : crumbs.x + crumbs.implicitWidth + 10
+                        x: op.saving ? 12 : op.pathMode ? 38 : crumbs.x + crumbs.implicitWidth + 10
                         width: parent.width - x - 12
                         anchors.verticalCenter: parent.verticalCenter
                         focus: true
+                        text: op.saving ? (root.req.name ?? "Untitled") : ""
                         font.family: op.pathMode ? Theme.tok.fontMono : Theme.tok.fontUi
                         font.pixelSize: 14
                         color: Theme.tok.fg
-                        onTextChanged: op.at = 0
+                        selectionColor: Qt.alpha(Theme.tok.accent, root.glass ? .4 : .3)
+                        selectedTextColor: Theme.tok.fg
+                        selectByMouse: true
+                        clip: true
+                        onTextChanged: if (!op.saving)
+                            op.at = 0
+                        onActiveFocusChanged: if (activeFocus)
+                            op.pane = "field"
+                        Component.onCompleted: if (op.saving) {
+                            const dot = text.lastIndexOf(".");
+                            select(0, dot > 0 ? dot : text.length);
+                        }
+                        // Before the field's own handling, so Space and the arrows reach the files.
+                        Keys.priority: Keys.BeforeItem
+                        Keys.onPressed: e => {
+                            if (op.key(e))
+                                e.accepted = true;
+                            else if (e.key === Qt.Key_Down) {
+                                op.focusPane("list");
+                                e.accepted = true;
+                            } else if (e.key === Qt.Key_Space && !op.saving && text === "") {
+                                op.toggle(op.current);
+                                e.accepted = true;
+                            } else if (e.key === Qt.Key_Backspace && !op.saving && text === "") {
+                                op.up();
+                                e.accepted = true;
+                            }
+                        }
                     }
                 }
                 Rectangle {
@@ -334,7 +471,7 @@ PanelWindow {
                 }
             }
 
-            // Places.
+            // Places, and the folders this app saved in last.
             Column {
                 id: placesCol
 
@@ -344,22 +481,27 @@ PanelWindow {
                 spacing: 2
 
                 Repeater {
-                    model: op.places.filter(p => p[2] !== "")
+                    model: op.places
 
                     Rectangle {
                         required property var modelData
-                        readonly property bool on: op.folder === modelData[2]
+                        required property int index
+                        readonly property bool here: op.folder === modelData[2]
+                        readonly property bool keyed: op.pane === "places" && index === op.place
 
                         width: placesCol.width
                         height: 32
                         radius: 10
-                        color: on ? Theme.tok.selectBg : "transparent"
-                        border.width: on ? 1 : 0
+                        color: here || keyed ? Theme.tok.selectBg : "transparent"
+                        border.width: keyed ? 1 : 0
                         border.color: Theme.tok.selRing
 
                         Hit {
                             anchors.fill: parent
-                            onClicked: op.go(parent.modelData[2])
+                            onClicked: {
+                                op.place = parent.index;
+                                op.go(parent.modelData[2]);
+                            }
                         }
                         Row {
                             x: 10
@@ -370,13 +512,14 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 icon: parent.parent.modelData[0]
                                 size: 15
-                                color: parent.parent.on ? (root.glass ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.fgMuted
+                                color: parent.parent.here ? (root.glass ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.fgMuted
                             }
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
+                                width: placesCol.width - 45
                                 text: parent.parent.modelData[1]
                                 font.pixelSize: 13
-                                font.weight: parent.parent.on ? Font.Bold : Font.Medium
+                                font.weight: parent.parent.here ? Font.Bold : Font.Medium
                             }
                         }
                     }
@@ -390,7 +533,7 @@ PanelWindow {
                 x: placesCol.x + placesCol.width + 12
                 y: placesCol.y
                 width: parent.width - x - 16 - details.width - 12
-                height: op.implicitHeight - y - 60
+                height: op.implicitHeight - y - 60 - (op.clash ? 48 : 0)
 
                 Row {
                     id: head
@@ -401,7 +544,7 @@ PanelWindow {
 
                     Label {
                         width: parent.width - 200
-                        text: "Name"
+                        text: op.saving ? "Save in " + (root.tilde(op.folder).split("/").filter(s => s).join(" › ") || "/") : "Name"
                         font.pixelSize: 11
                         font.weight: Font.Bold
                         color: Theme.tok.fgFaint
@@ -439,24 +582,35 @@ PanelWindow {
                         required property var modelData
                         required property int index
                         readonly property bool sel: op.picked.includes("file://" + modelData.path)
+                        readonly property bool keyed: index === op.at && op.pane !== "places"
 
                         width: list.width
                         height: 36
                         radius: 10
-                        color: sel || index === op.at ? Theme.tok.selectBg : "transparent"
-                        border.width: index === op.at ? 1 : 0
+                        color: sel || keyed ? Theme.tok.selectBg : "transparent"
+                        border.width: keyed && op.pane === "list" ? 1 : 0
                         border.color: Theme.tok.selRing
+                        // Saving: files are there to see what's taken, and to borrow a name.
+                        opacity: op.saving && !modelData.dir ? .55 : 1
 
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 op.at = fileRow.index;
-                                op.toggle(fileRow.modelData);
+                                op.pane = "list";
+                                nav.forceActiveFocus();
+                                if (op.saving && !fileRow.modelData.dir)
+                                    field.text = fileRow.modelData.name;
+                                else
+                                    op.toggle(fileRow.modelData);
                             }
                             onDoubleClicked: {
                                 op.at = fileRow.index;
-                                op.accept();
+                                if (fileRow.modelData.dir)
+                                    op.go(fileRow.modelData.path);
+                                else
+                                    op.accept();
                             }
                         }
                         Row {
@@ -506,9 +660,42 @@ PanelWindow {
                 Label {
                     visible: op.rows.length === 0
                     anchors.centerIn: parent
-                    text: query.text !== "" && !op.pathMode ? `Nothing here matches “${query.text}”` : "This folder is empty"
+                    text: field.text !== "" && !op.pathMode && !op.saving ? `Nothing here matches “${field.text}”` : "This folder is empty"
                     font.pixelSize: 13
                     color: Theme.tok.fgFaint
+                }
+            }
+
+            // A clash: the name is taken here.
+            Rectangle {
+                visible: op.clash
+                x: listBox.x
+                y: listBox.y + listBox.height + 6
+                width: listBox.width
+                height: 40
+                radius: 10
+                color: Qt.alpha(root.warn, Theme.dark ? .14 : .12)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 6
+                    spacing: 8
+
+                    Icon {
+                        icon: "alert"
+                        size: 15
+                        color: root.warn
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "A file with this name is already there."
+                        font.pixelSize: 13
+                    }
+                    SmallButton {
+                        text: "Keep both"
+                        onClicked: op.keepBoth()
+                    }
                 }
             }
 
@@ -519,7 +706,7 @@ PanelWindow {
                 x: parent.width - width - 16
                 y: placesCol.y
                 width: 220
-                height: listBox.height
+                height: op.implicitHeight - y - 60
                 radius: 14
                 color: Theme.tok.bgField
 
@@ -537,6 +724,8 @@ PanelWindow {
                         clip: true
 
                         Image {
+                            id: preview
+
                             anchors.fill: parent
                             visible: status === Image.Ready
                             source: op.current && /\.(png|jpe?g|webp|gif|svg)$/i.test(op.current.name) ? "file://" + op.current.path : ""
@@ -546,7 +735,7 @@ PanelWindow {
                         }
                         Icon {
                             anchors.centerIn: parent
-                            visible: !parent.children[0].visible
+                            visible: !preview.visible
                             icon: op.current?.dir ? "folder" : "file"
                             size: 36
                             color: Theme.tok.fgFaint
@@ -568,7 +757,7 @@ PanelWindow {
                     }
                     Label {
                         visible: !!op.current
-                        text: !op.current ? "" : "Modified " + (/^\d/.test(op.when(op.current.modified)) && op.when(op.current.modified).includes(":") ? "today" : op.when(op.current.modified).toLowerCase()) + ", " + Qt.formatTime(op.current.modified, "hh:mm")
+                        text: !op.current ? "" : "Modified " + (op.when(op.current.modified).includes(":") ? "today" : op.when(op.current.modified).toLowerCase()) + ", " + Qt.formatTime(op.current.modified, "hh:mm")
                         font.pixelSize: 12
                         color: Theme.tok.fgFaint
                     }
@@ -578,262 +767,11 @@ PanelWindow {
             Footer {
                 y: op.implicitHeight - height
                 note: op.picked.length > 0 ? `${op.picked.length} selected` : ""
-                hintKey: root.req.multiple ? "space" : ""
-                hint: "select"
-                label: root.req.accept || (root.req.directory ? "Select folder" : op.picked.length > 1 ? `Open ${op.picked.length} files` : "Open")
-                onGo: op.accept()
-            }
-        }
-    }
-
-    // FileChooser.SaveFile: the name (without its extension selected), where, and a clash.
-    Component {
-        id: saveDialog
-
-        FocusScope {
-            id: sv
-
-            property string folder: root.req.folder || root.req.recent?.[0] || root.home + "/Documents"
-            property bool browsing: false
-            readonly property string name: nameField.text
-            readonly property bool clash: name !== "" && existing.count >= 0 && existing.status === FolderListModel.Ready && existing.indexOf("file://" + folder + "/" + name) >= 0
-
-            function save() {
-                if (name === "")
-                    return;
-                root.answer({ uris: ["file://" + folder + "/" + name], folder: folder });
-            }
-            function keepBoth() {
-                const dot = name.lastIndexOf(".");
-                const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
-                let n = 2;
-                while (existing.indexOf("file://" + folder + "/" + stem + ` (${n})` + ext) >= 0)
-                    n++;
-                nameField.text = stem + ` (${n})` + ext;
-            }
-
-            implicitHeight: saveCol.implicitHeight + 32 + 60
-            Keys.onEscapePressed: root.cancel()
-
-            FolderListModel {
-                id: existing
-
-                folder: "file://" + sv.folder
-                showDirs: true
-                showHidden: true
-            }
-
-            Column {
-                id: saveCol
-
-                x: 18
-                y: 16
-                width: parent.width - 36
-                spacing: 12
-
-                RowLayout {
-                    width: parent.width
-                    spacing: 12
-
-                    Label {
-                        Layout.preferredWidth: 64
-                        text: "Name"
-                        font.pixelSize: 13
-                        color: Theme.tok.fgMuted
-                    }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 38
-                        radius: 10
-                        color: root.input
-                        border.width: 1.5
-                        border.color: Qt.alpha(Theme.tok.accent, .6)
-
-                        TextInput {
-                            id: nameField
-
-                            x: 12
-                            width: parent.width - 24
-                            anchors.verticalCenter: parent.verticalCenter
-                            focus: true
-                            text: root.req.name ?? "Untitled"
-                            font.pixelSize: 14
-                            color: Theme.tok.fg
-                            selectionColor: Qt.alpha(Theme.tok.accent, root.glass ? .4 : .3)
-                            selectedTextColor: Theme.tok.fg
-                            selectByMouse: true
-                            Component.onCompleted: {
-                                const dot = text.lastIndexOf(".");
-                                select(0, dot > 0 ? dot : text.length);
-                            }
-                            onAccepted: sv.save()
-                        }
-                    }
-                }
-                RowLayout {
-                    width: parent.width
-                    spacing: 12
-
-                    Label {
-                        Layout.preferredWidth: 64
-                        text: "Save in"
-                        font.pixelSize: 13
-                        color: Theme.tok.fgMuted
-                    }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 38
-                        radius: 10
-                        color: Theme.tok.bgField
-
-                        Hit {
-                            anchors.fill: parent
-                            onClicked: sv.browsing = !sv.browsing
-                        }
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 10
-
-                            Icon {
-                                icon: "folder"
-                                size: 16
-                                color: Theme.tok.fgMuted
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.tilde(sv.folder).split("/").filter(s => s && s !== "~").join(" › ") || "Home"
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold
-                            }
-                            Icon {
-                                icon: "chevron"
-                                size: 13
-                                color: Theme.tok.fgFaint
-                                rotation: sv.browsing ? 90 : 0
-                            }
-                        }
-                    }
-                }
-                // Subfolders of where it goes, one click deeper; .. goes up.
-                Rectangle {
-                    visible: sv.browsing
-                    x: 76
-                    width: parent.width - 76
-                    height: Math.min(200, folders.contentHeight + 8)
-                    radius: 10
-                    color: Theme.tok.bgField
-
-                    ListView {
-                        id: folders
-
-                        anchors.fill: parent
-                        anchors.margins: 4
-                        clip: true
-                        model: FolderListModel {
-                            folder: "file://" + sv.folder
-                            showFiles: false
-                            showDotAndDotDot: true
-                        }
-                        delegate: Rectangle {
-                            required property string fileName
-                            required property string filePath
-
-                            width: folders.width
-                            height: 30
-                            radius: 8
-                            color: "transparent"
-                            visible: fileName !== "."
-                            Hit {
-                                anchors.fill: parent
-                                onClicked: sv.folder = fileName === ".." ? (sv.folder.replace(/\/[^/]*$/, "") || "/") : filePath
-                            }
-                            Label {
-                                x: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: parent.fileName === ".." ? "Up one folder" : parent.fileName
-                                font.pixelSize: 13
-                            }
-                        }
-                    }
-                }
-                Row {
-                    x: 76
-                    spacing: 6
-                    visible: (root.req.recent ?? []).length > 0
-
-                    Repeater {
-                        model: root.req.recent ?? []
-
-                        Rectangle {
-                            required property string modelData
-
-                            width: recentRow.implicitWidth + 16
-                            height: 26
-                            radius: 8
-                            color: Theme.tok.bgField
-
-                            Hit {
-                                anchors.fill: parent
-                                onClicked: sv.folder = parent.modelData
-                            }
-                            Row {
-                                id: recentRow
-
-                                anchors.centerIn: parent
-                                spacing: 6
-
-                                Icon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    icon: "folder"
-                                    size: 13
-                                    color: Theme.tok.fgFaint
-                                }
-                                Label {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: parent.parent.modelData.replace(/^.*\//, "")
-                                    font.pixelSize: 12
-                                }
-                            }
-                        }
-                    }
-                }
-                Rectangle {
-                    visible: sv.clash
-                    width: parent.width
-                    height: 40
-                    radius: 10
-                    color: Qt.alpha(root.warn, Theme.dark ? .14 : .12)
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 6
-                        spacing: 8
-
-                        Icon {
-                            icon: "alert"
-                            size: 15
-                            color: root.warn
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: "A file with this name is already there."
-                            font.pixelSize: 13
-                        }
-                        SmallButton {
-                            text: "Keep both"
-                            onClicked: sv.keepBoth()
-                        }
-                    }
-                }
-            }
-            Footer {
-                y: sv.implicitHeight - height
-                label: sv.clash ? "Replace" : (root.req.accept || "Save")
-                danger: sv.clash
-                onGo: sv.save()
+                hintKey: "tab"
+                hint: op.saving ? "files, places" : root.req.multiple ? "files, places   space select" : "files, places"
+                label: op.saving ? (op.clash ? "Replace" : root.req.accept || "Save") : root.req.accept || (root.req.directory ? "Select folder" : op.picked.length > 1 ? `Open ${op.picked.length} files` : "Open")
+                danger: op.clash
+                onGo: op.saving ? (field.text !== "" && root.answer({ uris: ["file://" + op.folder + "/" + field.text], folder: op.folder })) : op.accept()
             }
         }
     }
@@ -1177,7 +1115,7 @@ PanelWindow {
         }
     }
 
-    // Print: the four choices people change; paper and margins behind More options.
+    // Print: the four choices people change; paper, orientation and scale behind More options.
     Component {
         id: printDialog
 
@@ -1190,15 +1128,20 @@ PanelWindow {
             property bool duplex: false
             property int copies: 1
             property bool choosing: false
+            // More options: the paper, which way round, and the scale.
+            property bool more: false
+            property string paper: "A4"
+            property bool landscape: false
+            property bool fit: true
             readonly property var list: root.req.printers ?? []
 
             function send() {
                 if (list.length === 0)
                     return;
-                root.answer({ printer: list[printer].name, pages: pages === "all" ? "all" : "ranges", ranges: rangeField.text, color: color, duplex: duplex, copies: copies });
+                root.answer({ printer: list[printer].name, pages: pages === "all" ? "all" : "ranges", ranges: rangeField.text, color: color, duplex: duplex, copies: copies, paper: paper, landscape: landscape, fit: fit });
             }
 
-            implicitHeight: 360
+            implicitHeight: Math.max(360, printCol.implicitHeight + 18 + 76)
             Keys.onPressed: e => {
                 if (e.key === Qt.Key_Escape)
                     root.cancel();
@@ -1213,8 +1156,8 @@ PanelWindow {
             Rectangle {
                 x: 20
                 y: 18
-                width: 190
-                height: 250
+                width: pr.landscape ? 200 : 190
+                height: pr.landscape ? 150 : 250
                 radius: 6
                 color: "#FAFAF7"
                 border.color: Theme.tok.line
@@ -1225,7 +1168,7 @@ PanelWindow {
                     spacing: 9
 
                     Repeater {
-                        model: [130, 150, 110, 150, 140, 90, 150, 120]
+                        model: (pr.landscape ? [150, 160, 120, 160, 140] : [130, 150, 110, 150, 140, 90, 150, 120])
 
                         Rectangle {
                             required property int modelData
@@ -1239,6 +1182,8 @@ PanelWindow {
                 }
             }
             Column {
+                id: printCol
+
                 x: 232
                 y: 18
                 width: parent.width - x - 20
@@ -1388,11 +1333,32 @@ PanelWindow {
                         onClicked: pr.copies += 1
                     }
                 }
+                Choice {
+                    visible: pr.more
+                    label: "Paper"
+                    options: [["A4", "A4"], ["Letter", "Letter"], ["A5", "A5"]]
+                    value: pr.paper
+                    onPicked: v => pr.paper = v
+                }
+                Choice {
+                    visible: pr.more
+                    label: "Orientation"
+                    options: [["Portrait", false], ["Landscape", true]]
+                    value: pr.landscape
+                    onPicked: v => pr.landscape = v
+                }
+                Choice {
+                    visible: pr.more
+                    label: "Scale"
+                    options: [["Fit to page", true], ["Actual size", false]]
+                    value: pr.fit
+                    onPicked: v => pr.fit = v
+                }
             }
             Footer {
                 y: pr.implicitHeight - height
-                note: "More options"
-                noteDim: true
+                note: pr.more ? "Fewer options" : "More options"
+                onNoteClicked: pr.more = !pr.more
                 label: "Print"
                 enabled_: pr.list.length > 0
                 onGo: pr.send()
@@ -1630,6 +1596,7 @@ PanelWindow {
         property bool danger: false
         property bool enabled_: true
         signal go
+        signal noteClicked
 
         width: parent?.width ?? 0
         height: 60
@@ -1650,6 +1617,13 @@ PanelWindow {
                 font.pixelSize: 13
                 color: footer.noteDim ? Theme.tok.fgFaint : Theme.tok.fgMuted
                 opacity: footer.noteDim ? .6 : 1
+
+                Hit {
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    enabled: footer.note !== ""
+                    onClicked: footer.noteClicked()
+                }
             }
             Row {
                 visible: footer.hintKey !== ""

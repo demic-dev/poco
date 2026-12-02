@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.Pipewire
@@ -250,12 +249,16 @@ Scope {
                     onActivated: root.current = (root.current + sections.all.length - 1) % sections.all.length
                 }
 
-                FileDialog {
+                // poco's own file chooser, the one apps get through the portal.
+                QtObject {
                     id: picker
 
-                    title: "Choose a wallpaper"
-                    nameFilters: ["Images (*.png *.jpg *.jpeg *.webp)"]
-                    onAccepted: root.set("appearance.wallpaper", decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, "")))
+                    function open() {
+                        Dialogs.open({ who: "Settings", filters: [{ name: "Images", globs: ["*.png", "*.jpg", "*.jpeg", "*.webp"] }] }, uris => {
+                            if (uris.length > 0)
+                                root.set("appearance.wallpaper", decodeURIComponent(uris[0].replace(/^file:\/\//, "")));
+                        });
+                    }
                 }
 
                 // The title bar.

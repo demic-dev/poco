@@ -716,6 +716,15 @@ fn lp_args(a: &Value) -> Vec<String> {
         }
         .into(),
     ]);
+    if let Some(paper) = a["paper"].as_str() {
+        args.extend(["-o".into(), format!("media={paper}")]);
+    }
+    if a["landscape"] == true {
+        args.extend(["-o".into(), "landscape".into()]);
+    }
+    if a["fit"] != false {
+        args.extend(["-o".into(), "fit-to-page".into()]);
+    }
     if let Some(r) = a["ranges"]
         .as_str()
         .filter(|r| !r.is_empty() && a["pages"] == "ranges")
@@ -1237,7 +1246,7 @@ mod tests {
 
     #[test]
     fn print_options_become_lp_arguments() {
-        let a = json!({ "printer": "Brother", "copies": 2, "duplex": true, "color": false, "pages": "ranges", "ranges": "1–3" });
+        let a = json!({ "printer": "Brother", "copies": 2, "duplex": true, "color": false, "pages": "ranges", "ranges": "1–3", "paper": "A4", "landscape": true, "fit": false });
         assert_eq!(
             lp_args(&a),
             [
@@ -1249,6 +1258,10 @@ mod tests {
                 "sides=two-sided-long-edge",
                 "-o",
                 "print-color-mode=monochrome",
+                "-o",
+                "media=A4",
+                "-o",
+                "landscape",
                 "-P",
                 "1-3"
             ]
