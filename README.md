@@ -211,7 +211,7 @@ Voice, plain words, chats, agents and Bitwarden have their frontend and their op
 
 ↵ closes the palette and pocod types the character into the window you were in ("into Mail" names it) with `wtype`, which needs the compositor's virtual-keyboard protocol. shift+↵ collects one and keeps the palette open; the next ↵ types them all. ctrl+c copies instead. Without `wtype` the character lands on the clipboard. Esc clears the query, then what you collected, then leaves `;`.
 
-Each character shows its Compose sequence (◆ is the Compose key) from `~/.XCompose`, or `$XCOMPOSEFILE`, else the system table, and its `ctrl+shift+u` code. Which key is Compose is niri's `xkb` option (`compose:ralt` and the like) in your `config.kdl`; poco doesn't set it.
+Each character shows its Compose sequence (◆ is the Compose key) from `~/.XCompose`, or `$XCOMPOSEFILE`, else the system table, and its `ctrl+shift+u` code. Settings › Keyboard has the board's cheat sheet of the most asked-for sequences, read from the same tables, and the switch for the tips. A tip comes once per character, ever, and only for one that has a Compose sequence: most emoji have none. Which key is Compose is niri's `xkb` option (`compose:ralt` and the like) in your `config.kdl`; poco doesn't set it.
 
 The data is Unicode 17's emoji list and character names, CLDR's annotations, libX11's `en_US.UTF-8/Compose` and HTML's entity names, all from nixpkgs (`.#chars`). Activities, travel, objects and flags have no tab on the board: they show in All and in search. Emoji newer than your emoji font show as boxes.
 

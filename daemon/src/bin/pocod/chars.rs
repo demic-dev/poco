@@ -100,6 +100,23 @@ async fn off(state: &Shared, why: String) {
 pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> Option<Value> {
     let str_arg = |k: &str| req[k].as_str().unwrap_or_default().to_string();
     Some(match op {
+        // The Compose keys of each glyph in `g`, [] for one without: Settings' cheat sheet.
+        "chars.compose" => {
+            let st = state.lock().await;
+            let table = st.chars.table.clone();
+            let keys: Vec<Value> = req["g"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|g| {
+                    let keys = table
+                        .as_ref()
+                        .and_then(|t| t.compose_keys(g.as_str()?).cloned());
+                    json!(keys.unwrap_or_default())
+                })
+                .collect();
+            json!({ "items": keys })
+        }
         "chars.search" => {
             let st = state.lock().await;
             let Some(table) = st.chars.table.clone() else {

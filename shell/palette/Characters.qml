@@ -39,9 +39,6 @@ Item {
         return rows;
     }
 
-    readonly property bool glass: Theme.skin === "glass"
-    readonly property color goBg: glass ? Theme.tok.accent : Theme.tok.fg
-    readonly property color goFg: Theme.tok.onAccent
 
     function search() {
         const q = query, c = cats[cat];
@@ -107,44 +104,6 @@ Item {
 
     onQueryChanged: search()
     onCatChanged: search()
-
-    // A keycap of a Compose sequence: ◆ is the Compose key, a code is faint.
-    component Cap: Rectangle {
-        required property string k
-        readonly property bool compose: k === "◆"
-
-        width: Math.max(22, capText.implicitWidth + 12)
-        height: 22
-        radius: 6
-        color: compose ? root.goBg : Theme.tok.surface
-
-        Text {
-            id: capText
-
-            anchors.centerIn: parent
-            text: parent.k
-            font.family: Theme.tok.fontMono
-            font.pixelSize: 12
-            font.weight: Font.Bold
-            color: parent.compose ? root.goFg : parent.k.startsWith("U+") ? Theme.tok.fgFaint : Theme.tok.fg
-        }
-    }
-
-    component Caps: Row {
-        property var keys: []
-
-        spacing: 4
-
-        Repeater {
-            model: parent.keys
-
-            Cap {
-                required property string modelData
-
-                k: modelData
-            }
-        }
-    }
 
     implicitHeight: column.implicitHeight
 
@@ -458,7 +417,7 @@ Item {
                         width: (parent.width - 6) / 2
                         height: 32
                         radius: 16
-                        color: root.goBg
+                        color: Theme.tok.goBg
 
                         Row {
                             anchors.centerIn: parent
@@ -469,12 +428,12 @@ Item {
                                 text: "Insert"
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
-                                color: root.goFg
+                                color: Theme.tok.onAccent
                             }
                             Key {
                                 anchors.verticalCenter: parent.verticalCenter
                                 keys: "↵"
-                                color: root.goFg
+                                color: Theme.tok.onAccent
                             }
                         }
                         Hit {

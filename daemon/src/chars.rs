@@ -179,7 +179,7 @@ impl Table {
         })
     }
 
-    /// The Compose keys for `glyph`, for the tip after the third insert.
+    /// The Compose keys for `glyph`.
     pub fn compose_keys(&self, glyph: &str) -> Option<&Vec<String>> {
         self.compose.get(glyph)
     }

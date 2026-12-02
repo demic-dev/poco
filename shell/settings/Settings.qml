@@ -1073,7 +1073,7 @@ Scope {
 
         required property var modelData
 
-        sourceComponent: ({ group: group, note: note, skins: skins, preview: preview, strip: strip, battery: battery, about: about })[modelData.t]
+        sourceComponent: ({ group: group, note: note, skins: skins, preview: preview, strip: strip, battery: battery, about: about, compose: compose })[modelData.t]
 
         Component {
             id: group
@@ -1161,6 +1161,74 @@ Scope {
 
             Note {
                 block: blockLoader.modelData
+            }
+        }
+        // Compose key cheat sheet: each character with the keys pocod reads from your tables.
+        Component {
+            id: compose
+
+            Column {
+                id: sheet
+
+                readonly property var items: blockLoader.modelData.items
+                property var keys: []
+
+                spacing: 8
+                Component.onCompleted: Pocod.call("chars.compose", { g: items.map(i => i[0]) }, reply => sheet.keys = reply.items ?? [])
+
+                Label {
+                    text: "Compose key cheat sheet"
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                    color: Theme.tok.fgFaint
+                }
+                Grid {
+                    width: parent.width
+                    columns: 2
+                    spacing: 8
+
+                    Repeater {
+                        model: sheet.items
+
+                        Rectangle {
+                            required property var modelData
+                            required property int index
+                            readonly property var seq: sheet.keys[index] ?? []
+
+                            width: (sheet.width - 8) / 2
+                            height: 50
+                            radius: 12
+                            color: Theme.tok.bgField
+
+                            Text {
+                                x: 12
+                                width: 28
+                                anchors.verticalCenter: parent.verticalCenter
+                                horizontalAlignment: Text.AlignHCenter
+                                text: parent.modelData[0]
+                                font.family: Theme.tok.fontUi
+                                font.pixelSize: 20
+                                color: Theme.tok.fg
+                            }
+                            Label {
+                                x: 50
+                                width: parent.width - x - caps.width - 22
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.modelData[1]
+                                font.pixelSize: 12
+                                color: Theme.tok.fgMuted
+                            }
+                            Caps {
+                                id: caps
+
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                keys: parent.seq.length > 0 ? ["◆"].concat(parent.seq) : ["U+" + parent.modelData[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")]
+                            }
+                        }
+                    }
+                }
             }
         }
         Component {

@@ -183,7 +183,18 @@ QtObject {
                     { t: "key", l: "Stop recording", k: "mod+shift+r" }
                 ])
             ]] },
-        { group: "INPUT", icon: "keyboard", title: "Keyboard", cols: [[root.niriNote]] },
+        { group: "INPUT", icon: "keyboard", title: "Keyboard", cols: [[
+                root.niriNote,
+                grp("Emoji and characters", [
+                    sw("Compose tips", "characters.tips", "After the third insert of a character in a day, one tip says its Compose keys."),
+                    seg("Skin tone", "characters.skin_tone", [["✋", "none"], ["✋🏻", "light"], ["✋🏼", "medium-light"], ["✋🏽", "medium"], ["✋🏾", "medium-dark"], ["✋🏿", "dark"]]),
+                    { t: "value", l: "Search languages", sub: "characters.languages in config.toml", v: (Pocod.config.characters?.languages ?? ["en"]).join(", ") }
+                ])
+            ], [
+                // The sequences people ask for most (board HEmoji), with your keyboard's keys.
+                { t: "compose", items: [["é", "e acute"], ["è", "e grave"], ["ñ", "n tilde"], ["ü", "u umlaut"], ["ç", "c cedilla"], ["ß", "sharp s"], ["€", "euro"], ["£", "pound"], ["°", "degree"], ["—", "em dash"], ["–", "en dash"], ["…", "ellipsis"], ["×", "times"], ["÷", "divide"], ["≠", "not equal"], ["≤", "less or equal"], ["→", "arrow right"], ["←", "arrow left"], ["«", "guillemet"], ["±", "plus-minus"], ["©", "copyright"], ["™", "trademark"], ["½", "one half"], ["¿", "inverted question"]] },
+                note("keyboard", "◆ is the Compose key. Press and release it, then type the keys one after another; no holding. niri's config picks which key it is; every character's sequence shows in the palette's ;.", "", "Open niri config", () => open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/niri/config.kdl"))
+            ]] },
         { group: "INPUT", icon: "key", title: "Shortcuts", cols: [[
                 note("key", "poco's keys are in niri/poco.kdl, which pocod writes. Recording new keys here isn't built yet.", ""),
                 grp("", [seg("Keycaps", "appearance.keys", [["Super Alt Ctrl", "pc"], ["⌘ ⌥ ⌃", "mac"]], "Symbols as on a Mac keyboard")]),
