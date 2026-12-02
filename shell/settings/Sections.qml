@@ -217,10 +217,10 @@ QtObject {
                     { t: "btn", l: "History", btn: "Clear", sub: "Recent items and learned ranking", danger: true, act: () => Pocod.call("recent.clear", {}) }
                 ])
             ]] },
-        { group: "SHELL", icon: "grid", title: "Providers", page: "providers", sub: (() => {
-                    const p = Pocod.providers, n = f => p.filter(f).length;
-                    return `~/.config/poco/providers: ${n(x => !x.draft && x.enabled)} on, ${n(x => !x.draft && !x.enabled)} off, ${n(x => x.draft) === 1 ? "1 draft" : n(x => x.draft) + " drafts"}`;
-                })(), cols: [[]] },
+        { group: "SHELL", icon: "grid", title: "Providers", page: "providers", sub: () => {
+                const p = Pocod.providers, n = f => p.filter(f).length;
+                return `~/.config/poco/providers: ${n(x => !x.draft && x.enabled)} on, ${n(x => !x.draft && !x.enabled)} off, ${n(x => x.draft) === 1 ? "1 draft" : n(x => x.draft) + " drafts"}`;
+            }, cols: [[]] },
         { group: "SHELL", icon: "bell", title: "Notifications", cap: "Apps appear in the list the first time they notify.", cols: [[
                 grp("", [
                     off(sw("Do not disturb on a schedule", "", "22:00 to 07:00 every day"), false),
@@ -355,11 +355,11 @@ QtObject {
                     { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: root.iconOf(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
                 ])
             ]] },
-        // Board HAccounts: a face for GNOME Online Accounts.
+        // Board HAccounts: a face for GNOME Online Accounts. The accounts are read in their own
+        // rows, so goa-daemon's answer doesn't rebuild the page.
         { group: "HARDWARE", icon: "globe", title: "Online accounts", cap: "Each account says what it's used for. Mail, calendars, contacts and files show up in every app that uses GNOME Online Accounts: Evolution, Calendar, Contacts and the file chooser.", cols: [[
-                root.goa.running ? null : note("alert", "GNOME Online Accounts isn't running. In NixOS: services.gnome.gnome-online-accounts.enable, and services.gnome.evolution-data-server.enable for calendars and contacts.", "warn"),
-                grp("Your accounts", root.goa.items.length === 0 ? [{ t: "ro", l: "No accounts yet", v: "" }] : root.goa.items.map(a => ({ t: "value", l: a.name, sub: a.who + (a.attention ? "  ·  sign in again" : ""), v: Object.keys(a.services).filter(k => a.services[k]).map(k => k[0].toUpperCase() + k.slice(1)).join(", "), chev: true, act: () => root.win.device = { goa: a } })))
-            ].filter(x => x), [
+                grp("Your accounts", [{ t: "devices", list: () => (root.goa.running ? [] : [{ icon: "alert", l: "GNOME Online Accounts isn't running", sub: "In NixOS: services.gnome.gnome-online-accounts.enable, and services.gnome.evolution-data-server.enable for calendars and contacts" }]).concat(root.goa.items.map(a => ({ icon: "globe", l: a.name, sub: a.who + (a.attention ? "  ·  sign in again" : ""), state: Object.keys(a.services).filter(k => a.services[k]).map(k => k[0].toUpperCase() + k.slice(1)).join(", "), chev: true, act: () => root.win.device = { goa: a } }))) }])
+            ], [
                 grp("Add an account", root.goaProviders.map(p => ({ t: "value", l: p.name, sub: p.what, v: "", chev: true, act: () => {
                             Object.assign(root.form, { server: "", user: "", password: "" });
                             root.formError = "";
@@ -405,12 +405,14 @@ QtObject {
                 grp("Background services", root.serviceRows("service")),
                 note("server", `${Pocod.services.system ?? 0} system parts (PipeWire, D-Bus, portals, poco's own) stay out of this list.`, "")
             ]] },
-        // Board HCustomize: when this, then that, from rules.toml.
+        // Board HCustomize: when this, then that, from rules.toml. The rules are read in their
+        // own rows, so a change to them doesn't rebuild the page.
         { group: "SYSTEM", icon: "swap", title: "Rules", cap: "A rule's look and strip settings apply while it holds and go back by themselves. Do not disturb and night light are put back when it stops.", cols: [[
-                (Pocod.rules.problems ?? []).length > 0 ? note("alert", "rules.toml has a problem, so no rule runs: " + Pocod.rules.problems.join("; "), "urgent") : note("swap", "Conditions: battery, charging, wifi, output, days, after, before. Outcomes: theme, skin, accent, motion, strip, dnd, nightlight, espresso.", ""),
-                grp("When, then", (Pocod.rules.items ?? []).map(r => ({ t: "value", l: r.when, sub: r.then, v: r.active ? "Holds now" : "", dot: r.active ? "ok" : "" })).concat([
+                note("swap", "Conditions: battery, charging, wifi, output, days, after, before. Outcomes: theme, skin, accent, motion, strip, dnd, nightlight, espresso.", ""),
+                grp("When, then", [
+                    { t: "devices", list: () => (Pocod.rules.problems ?? []).map(p => ({ icon: "alert", l: "rules.toml has a problem, so no rule runs", sub: p })).concat((Pocod.rules.items ?? []).map(r => ({ icon: "swap", l: r.when, sub: r.then, state: r.active ? "holds now" : "", dot: r.active ? "ok" : "" }))) },
                     { t: "btn", l: "Rules", btn: "Open rules.toml", sub: "~/.config/poco/rules.toml", act: () => Pocod.call("rules.edit", {}) }
-                ]))
+                ])
             ]] },
         { group: "SYSTEM", icon: "lock", title: "Lock & session", cols: [[
                 grp("Locking", [
@@ -437,14 +439,7 @@ QtObject {
                     { t: "btn", l: "Recent items", btn: "Clear", danger: true, act: () => Pocod.call("recent.clear", {}) }
                 ])
             ], [
-                grp("Always allowed", root.allowed.length === 0 ? [{ t: "ro", l: "No app is allowed for good", v: "" }] : root.allowed.map(a => ({
-                            t: "btn",
-                            l: DesktopEntries.heuristicLookup(a.app)?.name ?? a.app,
-                            sub: a.what,
-                            btn: "Revoke",
-                            danger: true,
-                            act: () => Pocod.call("portal.revoke", a, () => root.win.refresh())
-                        }))),
+                grp("Always allowed", [{ t: "devices", list: () => root.allowed.map(a => ({ icon: "eye", l: DesktopEntries.heuristicLookup(a.app)?.name ?? a.app, sub: a.what, state: "Revoke", act: () => Pocod.call("portal.revoke", a, () => root.win.refresh()) })) }]),
                 grp("Indicators", [
                     off(sw("Mic, camera and screen dot", "", "Shown in the strip while in use"), false),
                     off(sw("Name the app", "", "The dot expands to show who is using it"), false)

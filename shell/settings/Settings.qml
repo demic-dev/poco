@@ -79,8 +79,15 @@ Scope {
     }
 
     function refresh() {
-        Pocod.call("portal.allowed", {}, r => sections.allowed = r.items ?? []);
-        Pocod.call("accounts.list", {}, r => sections.goa = r);
+        // Only a different answer reaches the rows that show it.
+        Pocod.call("portal.allowed", {}, r => {
+            if (JSON.stringify(r.items ?? []) !== JSON.stringify(sections.allowed))
+                sections.allowed = r.items ?? [];
+        });
+        Pocod.call("accounts.list", {}, r => {
+            if (JSON.stringify(r) !== JSON.stringify(sections.goa))
+                sections.goa = r;
+        });
         Pocod.call("permanent.status", {}, r => {
             root.git = r;
             if (!root.reworded)
@@ -879,7 +886,7 @@ Scope {
                                 }
                                 Label {
                                     visible: text !== ""
-                                    text: root.search === "" ? root.section.sub ?? "" : ""
+                                    text: root.search !== "" ? "" : typeof root.section.sub === "function" ? root.section.sub() : root.section.sub ?? ""
                                     font.pixelSize: 13
                                     color: Theme.tok.fgFaint
                                 }
