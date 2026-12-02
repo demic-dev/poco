@@ -134,6 +134,20 @@ Everything here is systemd user units, read with `systemctl --user` and `journal
 
 pocod checks every 30 s, not through an `OnFailure` hook: one notification when a unit starts failing (its last line of output, with Show log and Pause), one when it works again. A service stuck restarting gets a chip in the strip until it settles.
 
+## When things go wrong
+
+Each problem gets one notification, which updates in place and goes away by itself when the problem does (board HEdge):
+
+- **Battery.** On battery, the strip's percentage turns the urgent colour at 10 % and says how many minutes are left. One notification at 10 % (with Battery saver) dims the screen a step; it updates at 5 %; at 3 % pocod hibernates through logind, or suspends where hibernation isn't set up. Espresso already turns itself off at 15 %. Only pocod in a niri session does this, never the headless checks, which share the laptop's battery.
+- **A sign-in page.** When NetworkManager's connectivity check finds a captive portal, one notification offers to open it: `http://neverssl.com/` in your browser, which the portal redirects. The board's separate cookie-less window isn't built.
+- **An app crashes.** pocod follows the journal for systemd-coredump's message about your programs: Reopen runs its command line again, Details opens `coredumpctl info` in a terminal. Reading it needs access to the journal's coredump entries.
+- **Disk almost full.** One notification below 10 GB free on `/`, updated below 4 GB, cleared above 12 GB. See what's big opens your home folder, Empty trash empties `~/.local/share/Trash` and says how much it holds.
+- **A broken config.toml.** The shell keeps the last good config, as before, and a notification names the line when TOML says it: Open at line N opens it in `$VISUAL` or `$EDITOR` in a terminal (else with `xdg-open`), Undo the change writes back the last version that loaded. Fixing the file clears it.
+- **A monitor is unplugged.** A card in the middle of the screen for 3 seconds says how many workspaces moved; niri moves them back when it returns. No history entry.
+- **Headphones drop.** Whatever plays pauses the moment a Bluetooth headset disconnects, instead of moving to the speakers, and a notification offers Play on speakers and Reconnect.
+
+No network shows only in the strip's Wi-Fi icon: nothing in poco needs the internet yet, so there is nothing to queue.
+
 ## Menus
 
 Every menu poco draws is the same one: tray menus, the strip's chips, notifications (a right click on a toast, a card in the panel or a row of `!`), palette rows and the window menu. It opens beside the pointer and flips near the screen's edges; the Menu key or shift+F10 opens it at the selected row instead. Tiles on top hold the common actions, Close and Trash in the warm colour. Any letter filters the menu, submenus included, and ↵ runs the first match; a row's own one-character key (Espresso's 0 1 2) runs it. A submenu slides in place with a back row on top: → or ↵ opens it, ← or ⌫ comes back. Esc backs out, then closes; so does a click outside. A filter on a tray menu searches only the level you are on, since an app sends its submenus only when they open.

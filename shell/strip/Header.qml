@@ -410,12 +410,17 @@ Item {
                         size: 21
                         color: Theme.tok.fg
                     }
-                    // Kept when the strip expands, so the row doesn't shift under the pointer.
+                    // Kept when the strip expands, so the row doesn't shift under the pointer. At 10%
+                    // and below on battery it turns urgent and says how long is left (board HEdge).
                     Label {
+                        readonly property bool low: root.battery.percentage <= 0.1 && root.battery.state === UPowerDeviceState.Discharging
+                        readonly property int minutes: Math.round(root.battery.timeToEmpty / 60)
+
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Math.round(root.battery.percentage * 100) + "%"
+                        text: Math.round(root.battery.percentage * 100) + "%" + (low && minutes > 0 ? `  about ${minutes} min` : "")
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
+                        color: low ? Theme.tok.urgent : Theme.tok.fg
                     }
                 }
             }

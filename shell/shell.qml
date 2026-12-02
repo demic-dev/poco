@@ -18,6 +18,7 @@ ShellRoot {
 
         held: player.anchored || Menus.from === "strip"
     }
+    Card {}
     Landed {
         quiet: strip.pointed
     }

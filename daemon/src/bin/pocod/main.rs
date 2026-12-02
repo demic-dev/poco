@@ -7,6 +7,7 @@ mod apply;
 mod bus;
 mod chars;
 mod controls;
+mod edge;
 mod niri;
 mod permanent;
 mod run;
@@ -61,6 +62,7 @@ pub struct State {
     niri: niri::Niri,
     activity: activity::Activity,
     services: services::Services,
+    edge: edge::Edge,
     /// Notification id → the group its Force quit or End acts on.
     activity_force: std::collections::HashMap<u32, Value>,
 }
@@ -128,6 +130,7 @@ async fn run() -> Result<(), String> {
         niri: niri::Niri::default(),
         activity: activity::Activity::default(),
         services: services::Services::default(),
+        edge: edge::Edge::default(),
         activity_force: Default::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
@@ -185,6 +188,7 @@ async fn run() -> Result<(), String> {
     tokio::spawn(niri::watch(state.clone(), events.clone()));
     tokio::spawn(activity::watch(state.clone(), events.clone()));
     tokio::spawn(services::watch(state.clone(), events.clone()));
+    tokio::spawn(edge::watch(state.clone(), events.clone()));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -218,19 +222,26 @@ pub fn now() -> u64 {
 /// Keeps the last good config when the file has problems, and tells every subscriber.
 async fn reload(state: &Shared, events: &Events) {
     let mut st = state.lock().await;
-    match read(&st.config_path)
+    let text = read(&st.config_path);
+    let loaded = text
+        .clone()
         .map_err(|e| vec![e])
-        .and_then(|text| config::load(&text))
-    {
+        .and_then(|text| config::load(&text));
+    let good = match loaded {
         Ok(config) => {
             st.config = config;
             st.problems.clear();
+            text.ok()
         }
-        Err(problems) => st.problems = problems,
-    }
+        Err(problems) => {
+            st.problems = problems;
+            None
+        }
+    };
     for p in &st.problems {
         eprintln!("pocod: config: {p}");
     }
+    edge::config(&mut st, events, good.as_deref());
     st.themes.notify_one();
     let _ = events.send(config_event(&st).to_string());
 }
@@ -413,6 +424,9 @@ async fn handle(
             } else if key.starts_with("activity.") {
                 let (key, state, events) = (key.to_string(), state.clone(), events.clone());
                 tokio::spawn(async move { activity::action(&key, id, &state, &events).await });
+            } else if key.starts_with("edge.") {
+                let (key, state, events) = (key.to_string(), state.clone(), events.clone());
+                tokio::spawn(async move { edge::action(&key, id, &state, &events).await });
             } else if key.starts_with("services.") {
                 let (key, state, events) = (key.to_string(), state.clone(), events.clone());
                 tokio::spawn(async move { services::action(&key, &state, &events).await });
@@ -521,6 +535,10 @@ async fn handle(
                 eprintln!("pocod: {}: {e}", st.mutes_path.display());
             }
             publish(&st, events);
+            json!({ "ok": true })
+        }
+        "edge.headset" => {
+            edge::headset(&mut *state.lock().await, events, &req);
             json!({ "ok": true })
         }
         "dnd.set" | "dnd.toggle" => {

@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Bluetooth
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
 
@@ -66,6 +67,30 @@ Singleton {
             function onIsPlayingChanged() {
                 if (modelData.isPlaying)
                     root.last = modelData;
+            }
+        }
+    }
+
+    // A headset dropping mid-song (board HEdge): playback pauses at once instead of moving to
+    // the speakers, and pocod says so. Coming back by itself, it stays paused.
+    Instantiator {
+        model: Bluetooth.devices
+
+        Connections {
+            required property var modelData
+
+            target: modelData
+
+            function onConnectedChanged() {
+                if (modelData.connected || !(modelData.icon ?? "").startsWith("audio"))
+                    return;
+                const playing = root.players.filter(p => p.isPlaying);
+                if (playing.length === 0)
+                    return;
+                for (const p of playing)
+                    if (p.canPause)
+                        p.pause();
+                Pocod.call("edge.headset", { name: modelData.name, title: playing[0].trackTitle ?? "", device: modelData.dbusPath });
             }
         }
     }
