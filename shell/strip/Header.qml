@@ -13,7 +13,7 @@ import qs.kit
 
 // The strip's segments (board HBarExpand): workspaces, the focused window, the clock, the
 // tray, status and the unread count. The same row heads the expanded panel. Each status icon
-// and the Espresso chip open their own part of Controls, as the media chip opens the player.
+// opens its own part of Controls, as the media chip opens the player.
 Item {
     id: root
 
@@ -209,42 +209,6 @@ Item {
             }
         }
 
-        // A chip while Espresso is on, so you never forget the laptop won't sleep.
-        Rectangle {
-            id: espressoChip
-
-            visible: Pocod.controls.espresso.mode > 0
-            implicitWidth: espressoRow.implicitWidth + 18
-            implicitHeight: 26
-            radius: 13
-            color: Theme.tok.bgField
-
-            Row {
-                id: espressoRow
-
-                x: 8
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-
-                Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: Pocod.controls.espresso.mode === 2 ? "doppio" : "espresso"
-                    size: 15
-                    color: Theme.tok.fg
-                }
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Pocod.controls.espresso.mode === 2 ? "Double espresso" : "Espresso"
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                }
-            }
-            Hit {
-                anchors.fill: parent
-                onClicked: root.section("espresso", espressoChip.mapToItem(null, espressoChip.width / 2, 0).x)
-            }
-        }
-
         // While an app captures the screen, a camera or the microphone: their icons in their colours.
         // Clicking lists which app uses what.
         Rectangle {
@@ -283,6 +247,18 @@ Item {
         }
 
         Row {
+            // While Espresso is on, so you never forget the laptop won't sleep.
+            StatusIcon {
+                visible: Pocod.controls.espresso.mode > 0
+                view: "espresso"
+
+                Icon {
+                    anchors.centerIn: parent
+                    icon: Pocod.controls.espresso.mode === 2 ? "doppio" : "espresso"
+                    size: 19
+                    color: Theme.tok.fg
+                }
+            }
             // A connected headset (HHeadphones): its peek folds into this icon.
             StatusIcon {
                 visible: (Bluetooth.devices.values ?? []).some(d => d.connected && (d.icon ?? "").startsWith("audio"))
