@@ -104,8 +104,6 @@ While an app captures the screen, a camera or the microphone, the strip shows th
 
 Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. Right-click a status icon, the media chip or the unread count for its quick choices: Espresso's modes and how long, the headset's disconnect, Wi-Fi on or off, mute and the output, the power profile, Do not disturb and clear all, play and skip. "+N" lists every item; `h` there moves the selected one in or out of the strip and writes `strip.tray.shown`.
 
-Switching workspace shows its number, name and place among the screen's workspaces in the middle of the screen for 600 ms, unless the pointer is on the strip. niri doesn't say what made the switch, so a touchpad swipe shows it too.
-
 The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one. A headset connecting shows there for 3 s, with its name, whether the sound moved to it, and its battery; a headphones icon joins the strip's status while one is connected.
 
 ## Activity
