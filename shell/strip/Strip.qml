@@ -90,7 +90,8 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "poco-strip"
-    WlrLayershell.keyboardFocus: open !== "" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    // A menu opened from the strip takes the keyboard while it shows (see Palette.qml).
+    WlrLayershell.keyboardFocus: open !== "" && Menus.from !== "strip" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Hidden, only the top edge takes the pointer; open, everything does, so a click outside closes.
     mask: Region {

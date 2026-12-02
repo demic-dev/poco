@@ -136,7 +136,9 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "poco-palette"
-    WlrLayershell.keyboardFocus: open && !chars.typing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    // A menu opened from the palette takes the keyboard: two exclusive layers leave niri to
+    // pick one, and it kept the palette, so Esc closed it instead of the menu.
+    WlrLayershell.keyboardFocus: open && !chars.typing && Menus.from !== "palette" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     mask: Region {
         item: root.open ? catcher : null
     }
