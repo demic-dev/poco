@@ -132,17 +132,37 @@ Item {
         };
     }
 
+    // niri's windows, with the workspace each is on; without niri (headless), the toplevels.
     function windowRows() {
-        return ToplevelManager.toplevels.values.map(t => ({
-                    key: "win:" + t.appId,
-                    kind: "win",
-                    title: t.title || t.appId,
-                    note: t.appId,
-                    app: t.appId,
-                    run: () => t.activate(),
-                    second: { label: "Close", run: () => t.close() },
-                    actions: [{ label: "Focus", key: "↵" }, { label: "Close", key: "ctrl+↵" }]
-                }));
+        const niri = Pocod.niri;
+        if (niri.windows.length === 0)
+            return ToplevelManager.toplevels.values.map(t => ({
+                        key: "win:" + t.appId,
+                        kind: "win",
+                        title: t.title || t.appId,
+                        note: t.appId,
+                        app: t.appId,
+                        run: () => t.activate(),
+                        second: { label: "Close", run: () => t.close() },
+                        actions: [{ label: "Go there", key: "↵" }, { label: "Close", key: "ctrl+↵" }]
+                    }));
+        const act = action => () => Pocod.call("niri.action", { action: action });
+        return niri.windows.map(w => {
+            const ws = niri.workspaces.find(s => s.id === w.workspace_id);
+            const place = !ws ? "" : w.is_floating ? `floating on workspace ${ws.idx}` : ws.name ? `${ws.name} (workspace ${ws.idx})` : `workspace ${ws.idx}`;
+            const app = DesktopEntries.heuristicLookup(w.app_id ?? "")?.name ?? w.app_id ?? "";
+            return {
+                key: "win:" + w.app_id,
+                kind: "win",
+                title: w.title || app,
+                note: [app, place].filter(x => x).join("  "),
+                words: app,
+                app: w.app_id,
+                run: act({ FocusWindow: { id: w.id } }),
+                second: { label: "Close", run: act({ CloseWindow: { id: w.id } }) },
+                actions: [{ label: "Go there", key: "↵" }, { label: "Close", key: "ctrl+↵" }]
+            };
+        });
     }
 
     function appRows() {

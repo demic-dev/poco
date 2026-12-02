@@ -272,9 +272,53 @@ pub fn zen(p: &Palette) -> String {
     )
 }
 
+/// What poco.kdl takes from config.toml besides the palette.
+pub struct NiriOptions<'a> {
+    pub skin: &'a str,
+    pub motion: &'a str,
+    /// The top-left corner opens the overview.
+    pub hot_corner: bool,
+    /// Which modifier opens the Alt+Tab switcher: "alt" (niri's own binds, Alt and Mod),
+    /// "mod" (Mod only, so apps get Alt+Tab) or "off".
+    pub switcher: &'a str,
+}
+
 /// niri's poco.kdl: poco's keys, the blur its surfaces ask for, the focus ring in the
-/// accent, the Alt+Tab switcher's highlight and HMotion's animations (none with reduced motion).
-pub fn niri(p: &Palette, skin: &str, motion: &str) -> String {
+/// accent, the overview and the Alt+Tab switcher (HWindows) and HMotion's animations (none
+/// with reduced motion).
+pub fn niri(p: &Palette, o: &NiriOptions) -> String {
+    let (skin, motion) = (o.skin, o.motion);
+    // HWindows' backdrop, seen where the wallpaper's blurred copy doesn't reach.
+    let backdrop = match (skin == "glass", p.dark) {
+        (false, true) => "#111214",
+        (false, false) => "#D6D8DC",
+        (true, true) => "#0C0E13",
+        (true, false) => "#C9D1E0",
+    };
+    let hot_corners = if o.hot_corner {
+        ""
+    } else {
+        "gestures {\n    hot-corners {\n        off\n    }\n}\n\n"
+    };
+    // A binds block replaces all of niri's own switcher binds, so "mod" lists Mod's again.
+    let switcher = match o.switcher {
+        "off" => "recent-windows {\n    off\n}\n".to_string(),
+        _ => format!(
+            "// niri's own binds open the switcher unless a binds block below replaces them. With\n\
+// max-scale 1 the height limit wins for almost every window, so the previews share one height.\n\
+recent-windows {{\n    open-delay-ms 150\n    highlight {{\n        active-color \"{a}{active}\"\n        urgent-color \"{u}73\"\n        padding 12\n        corner-radius 16\n    }}\n    previews {{\n        max-height 240\n        max-scale 1.0\n    }}\n{binds}}}\n",
+            a = p.accent,
+            u = p.urgent,
+            // The accent at 45% on calm, 60% on glass (stronger than HWindows' 25% and 40%, as the
+            // user asked); urgent at 45%.
+            active = if skin == "glass" { "99" } else { "73" },
+            binds = if o.switcher == "mod" {
+                "    binds {\n        Mod+Tab { next-window; }\n        Mod+Shift+Tab { previous-window; }\n        Mod+grave { next-window filter=\"app-id\"; }\n        Mod+Shift+grave { previous-window filter=\"app-id\"; }\n    }\n"
+            } else {
+                ""
+            },
+        ),
+    };
     let animations = if motion == "full" {
         "animations {\n    window-open { duration-ms 160; curve \"ease-out-expo\"; }\n    window-close { duration-ms 100; curve \"ease-out-quad\"; }\n    workspace-switch { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    horizontal-view-movement { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    window-movement { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    overview-open-close { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n}\n"
     } else {
@@ -284,9 +328,8 @@ pub fn niri(p: &Palette, skin: &str, motion: &str) -> String {
         "// Written by pocod from ~/.config/poco/config.toml; changes here are replaced.\n\n\
 layout {{\n    focus-ring {{\n        active-color \"{a}\"\n        inactive-color \"{line}\"\n        urgent-color \"{u}\"\n    }}\n    border {{\n        active-color \"{a}\"\n        inactive-color \"{line}\"\n        urgent-color \"{u}\"\n    }}\n}}\n\n\
 {animations}\n\
-// niri's own binds open the switcher: a binds block here would remove them all. With max-scale 1\n\
-// the height limit wins for almost every window, so the previews share one height.\n\
-recent-windows {{\n    open-delay-ms 150\n    highlight {{\n        active-color \"{a}{active}\"\n        urgent-color \"{u}73\"\n        padding 12\n        corner-radius 16\n    }}\n    previews {{\n        max-height 240\n        max-scale 1.0\n    }}\n}}\n\n\
+overview {{\n    zoom 0.5\n    backdrop-color \"{backdrop}\"\n    workspace-shadow {{\n        softness 40\n        spread 10\n        offset x=0 y=10\n        color \"#00000050\"\n    }}\n}}\n\n\
+{hot_corners}{switcher}\n\
 // poco's surfaces ask for blur over ext-background-effect: blur what is really behind them,\n\
 // frosted with grain and the skin's saturation (HTokens).\n\
 layer-rule {{\n    match namespace=\"^poco-(strip|toast|osd|palette|player|session|auth|capture|pair|recording)$\"\n    background-effect {{\n        xray false\n        noise 0.04\n        saturation {saturation}\n    }}\n}}\n\n\
@@ -297,9 +340,9 @@ binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mo
         line = p.line,
         u = p.urgent,
         animations = animations,
-        // The accent at 45% on calm, 60% on glass (stronger than HWindows' 25% and 40%, as the
-        // user asked); urgent at 45%.
-        active = if skin == "glass" { "99" } else { "73" },
+        backdrop = backdrop,
+        hot_corners = hot_corners,
+        switcher = switcher,
         saturation = if skin == "glass" { "1.5" } else { "1.1" },
         // Pinned chats open the palette's chats, which aren't built yet.
         chats = (1..=9)
@@ -314,6 +357,52 @@ binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn opts<'a>(skin: &'a str, motion: &'a str) -> NiriOptions<'a> {
+        NiriOptions {
+            skin,
+            motion,
+            hot_corner: true,
+            switcher: "alt",
+        }
+    }
+
+    #[test]
+    fn the_switcher_on_mod_frees_alt_tab() {
+        let p = palette("calm", true, "");
+        let kdl = niri(
+            &p,
+            &NiriOptions {
+                switcher: "mod",
+                ..opts("calm", "full")
+            },
+        );
+        assert!(kdl.contains("Mod+Tab { next-window; }"));
+        assert!(!kdl.contains("Alt+Tab"));
+        assert!(!niri(&p, &opts("calm", "full")).contains("binds {\n        Mod+Tab"));
+        let off = niri(
+            &p,
+            &NiriOptions {
+                switcher: "off",
+                ..opts("calm", "full")
+            },
+        );
+        assert!(off.contains("recent-windows {\n    off\n}"));
+    }
+
+    #[test]
+    fn the_hot_corner_can_be_turned_off() {
+        let p = palette("calm", true, "");
+        assert!(!niri(&p, &opts("calm", "full")).contains("hot-corners"));
+        let kdl = niri(
+            &p,
+            &NiriOptions {
+                hot_corner: false,
+                ..opts("calm", "full")
+            },
+        );
+        assert!(kdl.contains("hot-corners {\n        off\n    }"));
+    }
 
     #[test]
     fn auto_is_light_from_seven_to_half_past_seven() {
@@ -334,8 +423,8 @@ mod tests {
     #[test]
     fn reduced_motion_turns_niri_animations_off() {
         let p = palette("calm", true, "");
-        assert!(niri(&p, "calm", "reduced").contains("animations {\n    off\n}"));
-        assert!(niri(&p, "calm", "full").contains("window-open { duration-ms 160;"));
+        assert!(niri(&p, &opts("calm", "reduced")).contains("animations {\n    off\n}"));
+        assert!(niri(&p, &opts("calm", "full")).contains("window-open { duration-ms 160;"));
     }
 
     #[test]
@@ -345,13 +434,13 @@ mod tests {
 
     #[test]
     fn niri_rules_escape_the_dot_in_kdl() {
-        let kdl = niri(&palette("calm", true, ""), "calm", "full");
+        let kdl = niri(&palette("calm", true, ""), &opts("calm", "full"));
         assert!(kdl.contains(r#"app-id="^org\\.quickshell$""#));
     }
 
     #[test]
     fn only_the_blurred_copy_goes_into_the_overview_backdrop() {
-        let kdl = niri(&palette("glass", true, ""), "glass", "full");
+        let kdl = niri(&palette("glass", true, ""), &opts("glass", "full"));
         assert!(
             kdl.contains("match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true")
         );
@@ -360,10 +449,10 @@ mod tests {
 
     #[test]
     fn the_switcher_highlight_is_the_accent_stronger_on_glass() {
-        let calm = niri(&palette("calm", true, ""), "calm", "full");
+        let calm = niri(&palette("calm", true, ""), &opts("calm", "full"));
         assert!(calm.contains("active-color \"#AEB9CF73\""));
         assert!(calm.contains("urgent-color \"#F0A59B73\""));
-        let glass = niri(&palette("glass", true, "#7FD1C7"), "glass", "full");
+        let glass = niri(&palette("glass", true, "#7FD1C7"), &opts("glass", "full"));
         assert!(glass.contains("active-color \"#7FD1C799\""));
     }
 

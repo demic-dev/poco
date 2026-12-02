@@ -18,6 +18,9 @@ ShellRoot {
 
         held: player.anchored
     }
+    Landed {
+        quiet: strip.pointed
+    }
     PrivacyDot {
         hidden: strip.shown
     }

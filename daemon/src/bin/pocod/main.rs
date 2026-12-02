@@ -6,6 +6,7 @@ mod apply;
 mod bus;
 mod chars;
 mod controls;
+mod niri;
 mod permanent;
 mod run;
 mod session;
@@ -53,6 +54,7 @@ pub struct State {
     is_locked: bool,
     undo: undo::History,
     chars: chars::Chars,
+    niri: niri::Niri,
 }
 
 /// What the empty palette offers first.
@@ -110,6 +112,7 @@ async fn run() -> Result<(), String> {
         is_locked: false,
         undo: undo::History::default(),
         chars: chars::Chars::new(state_dir.join("characters.json")),
+        niri: niri::Niri::default(),
     }));
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
@@ -163,6 +166,7 @@ async fn run() -> Result<(), String> {
     tokio::spawn(controls::watch_headsets(state.clone(), events.clone()));
     let locked = state.lock().await.locked.clone();
     tokio::spawn(session::watch(state.clone(), events.clone(), locked));
+    tokio::spawn(niri::watch(state.clone(), events.clone()));
 
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -332,6 +336,7 @@ async fn handle(
                 let _ = out.send(config_event(&st).to_string());
                 let _ = out.send(notifications_event(&st).to_string());
                 let _ = out.send(controls::event(&st).to_string());
+                let _ = out.send(st.niri.event().to_string());
                 // A shell restarted under a lock screen must put it back up.
                 if st.is_locked {
                     let _ = out.send(json!({ "event": "ui", "surface": "lock" }).to_string());
@@ -482,6 +487,8 @@ async fn handle(
             } else if let Some(reply) = permanent::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = chars::handle(op, &req, state, events).await {
+                reply
+            } else if let Some(reply) = niri::handle(op, &req).await {
                 reply
             } else {
                 disabled(op).unwrap_or_else(|| json!({ "error": format!("unknown op {op:?}") }))

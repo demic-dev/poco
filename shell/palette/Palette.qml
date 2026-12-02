@@ -49,7 +49,8 @@ PanelWindow {
         providers.step = null;
         const app = ToplevelManager.activeToplevel?.appId ?? "";
         target = app === "" ? "" : DesktopEntries.heuristicLookup(app)?.name ?? app;
-        setMode(mode || "all");
+        // Over the overview it opens on windows, to find one by title (board HWindows).
+        setMode(mode || (Pocod.niri.overview ? "find" : "all"));
         Pocod.call("recent.list", {}, reply => providers.recent = reply.items ?? []);
         Pocod.call("undo.list", {}, reply => providers.undo = reply.items ?? []);
         open = true;

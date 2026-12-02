@@ -17,6 +17,10 @@ mode = "hidden"
 [strip.tray]
 shown = []
 
+[windows]
+hot_corner = true
+switcher = "alt"
+
 [espresso]
 low_battery = true
 heat = true
@@ -47,6 +51,7 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.motion", &["full", "reduced", "off"]),
     ("appearance.keys", &["pc", "mac"]),
     ("strip.mode", &["hidden", "events", "always"]),
+    ("windows.switcher", &["alt", "mod", "off"]),
     (
         "characters.skin_tone",
         &[

@@ -211,6 +211,10 @@ QtObject {
             ]] },
         { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", cols: [[root.niriNote]] },
         { group: "INPUT", icon: "region", title: "Workspaces & windows", cols: [[
+                grp("Overview and switching", [
+                    sw("Hot corner", "windows.hot_corner", "The top-left corner opens the overview"),
+                    seg("Window switcher", "windows.switcher", [["Alt+Tab", "alt"], ["Mod+Tab", "mod"], ["Off", "off"]], "Mod+Tab leaves Alt+Tab to apps")
+                ]),
                 grp("", [
                     { t: "ro", l: "Workspaces", v: "from niri" },
                     { t: "ro", l: "Layout", v: "from niri" },

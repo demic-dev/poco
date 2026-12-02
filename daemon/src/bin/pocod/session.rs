@@ -5,7 +5,7 @@ use crate::{Events, Shared};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use std::time::Duration;
-use tokio::{io::AsyncWriteExt, net::UnixStream, sync::Notify};
+use tokio::sync::Notify;
 use zbus::{Connection, Proxy, zvariant::OwnedFd};
 
 /// How long sleep waits for the lock screen before going ahead anyway.
@@ -21,48 +21,19 @@ async fn logind(bus: &Connection) -> zbus::Result<Proxy<'static>> {
     .await
 }
 
-/// One action to niri over its socket, e.g. `{"Quit":{"skip_confirmation":true}}`.
-async fn niri(action: Value) -> Result<(), String> {
-    let sock = std::env::var_os("NIRI_SOCKET").ok_or("niri isn't running")?;
-    let mut stream = UnixStream::connect(sock)
-        .await
-        .map_err(|e| format!("niri: {e}"))?;
-    stream
-        .write_all(format!("{}\n", json!({ "Action": action })).as_bytes())
-        .await
-        .map_err(|e| format!("niri: {e}"))
-}
-
-/// A request to niri and its reply, e.g. `"KeyboardLayouts"`.
-async fn niri_ask(request: &str) -> Result<Value, String> {
-    use tokio::io::{AsyncBufReadExt, BufReader};
-    let sock = std::env::var_os("NIRI_SOCKET").ok_or("niri isn't running")?;
-    let stream = UnixStream::connect(sock)
-        .await
-        .map_err(|e| format!("niri: {e}"))?;
-    let (read, mut write) = stream.into_split();
-    write
-        .write_all(format!("\"{request}\"\n").as_bytes())
-        .await
-        .map_err(|e| format!("niri: {e}"))?;
-    let mut line = String::new();
-    BufReader::new(read)
-        .read_line(&mut line)
-        .await
-        .map_err(|e| format!("niri: {e}"))?;
-    serde_json::from_str(&line).map_err(|e| format!("niri: {e}"))
-}
-
 /// The keyboard layout's short name and whether Caps Lock is on, for the lock screen.
 async fn keyboard() -> Value {
-    let layout = niri_ask("KeyboardLayouts").await.ok().and_then(|reply| {
-        let layouts = &reply["Ok"]["KeyboardLayouts"];
-        let name = layouts["names"]
-            .get(layouts["current_idx"].as_u64()? as usize)?
-            .as_str()?
-            .to_string();
-        Some(name)
-    });
+    let layout = crate::niri::ask("KeyboardLayouts")
+        .await
+        .ok()
+        .and_then(|reply| {
+            let layouts = &reply["Ok"]["KeyboardLayouts"];
+            let name = layouts["names"]
+                .get(layouts["current_idx"].as_u64()? as usize)?
+                .as_str()?
+                .to_string();
+            Some(name)
+        });
     let caps = std::fs::read_dir("/sys/class/leds")
         .ok()
         .is_some_and(|entries| {
@@ -116,10 +87,10 @@ pub async fn handle(
             }
             None => Err("no system bus".into()),
         },
-        "session.logout" => niri(json!({ "Quit": { "skip_confirmation": true } }))
+        "session.logout" => crate::niri::action(json!({ "Quit": { "skip_confirmation": true } }))
             .await
             .map(|()| json!({ "ok": true })),
-        "display.off" => niri(json!({ "PowerOffMonitors": {} }))
+        "display.off" => crate::niri::action(json!({ "PowerOffMonitors": {} }))
             .await
             .map(|()| json!({ "ok": true })),
         "keyboard.state" => Ok(keyboard().await),

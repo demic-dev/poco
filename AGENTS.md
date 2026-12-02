@@ -12,6 +12,7 @@ The design canvas "poco: Glass & Calm" is the spec. It is claude.ai artifact `4f
 - `daemon/` is pocod plus the `poco` CLI. Everything that changes something goes through pocod.
 - The shell reads live state itself where Quickshell has a service for it (PipeWire, UPower, MPRIS, tray, Bluetooth, Networking, ext-workspace through `Quickshell.WindowManager`). Requests to the compositor or to an app (focus a workspace, activate a tray item) also go straight through those services; changes to the system, settings or files go through pocod.
 - The two talk JSON lines over `$XDG_RUNTIME_DIR/poco.sock`. A request is `{"id","op",…}` and gets `{"id",…}` back. Events are `{"event",…}`. `ui` is forwarded to the shell as an event (`poco ui surface=palette`), which is how niri binds reach surfaces.
+- niri's IPC has no Quickshell service: pocod follows its event stream and sends it on as the `niri` event (windows, workspaces, the overview, `Pocod.niri` in the shell), and `niri.action` sends one action (focus, float, move a window).
 - One exception: the polkit agent is Quickshell's `PolkitAgent` in the shell, since it wraps polkit's own agent library and its helper.
 - A feature whose backend isn't built yet answers its ops with `{"disabled","why"}`, from the table in `daemon/src/lib.rs`. Its frontend still exists and shows the board's disabled state.
 - Restarting either side loses nothing. The shell resubscribes on reconnect.

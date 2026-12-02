@@ -16,6 +16,8 @@ Singleton {
     property bool dnd: false
     // Espresso, night light and backlight levels: {espresso: {mode, until, last}, nightlight, screen, keyboard}.
     property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null, camera: [] })
+    // niri's windows and workspaces (its IPC's own fields) and whether the overview is open.
+    property var niri: ({ windows: [], workspaces: [], overview: false })
     readonly property int unread: notifications.filter(n => n.unread).length
     readonly property bool connected: socket.connected
 
@@ -42,6 +44,8 @@ Singleton {
             dnd = msg.dnd;
         } else if (msg.event === "controls") {
             controls = msg;
+        } else if (msg.event === "niri") {
+            niri = msg;
         }
         if (msg.event !== undefined) {
             event(msg);

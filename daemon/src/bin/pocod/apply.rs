@@ -45,8 +45,19 @@ fn zen_profiles(home: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// The skin, the resolved theme, the accent and motion: what the themes depend on.
-fn wanted(st: &State) -> (String, bool, String, String) {
+/// What the themes depend on: the skin, the resolved theme, the accent, motion, and the
+/// overview and switcher settings niri's file carries.
+#[derive(Clone, PartialEq)]
+struct Want {
+    skin: String,
+    dark: bool,
+    accent: String,
+    motion: String,
+    hot_corner: bool,
+    switcher: String,
+}
+
+fn wanted(st: &State) -> Want {
     let a = &st.config["appearance"];
     let now = chrono::Local::now();
     let dark = themes::is_dark(
@@ -54,12 +65,30 @@ fn wanted(st: &State) -> (String, bool, String, String) {
         now.hour() * 60 + now.minute(),
     );
     let s = |k: &str| a[k].as_str().unwrap_or_default().to_string();
-    (s("skin"), dark, s("accent"), s("motion"))
+    let w = &st.config["windows"];
+    Want {
+        skin: s("skin"),
+        dark,
+        accent: s("accent"),
+        motion: s("motion"),
+        hot_corner: w["hot_corner"].as_bool().unwrap_or(true),
+        switcher: w["switcher"].as_str().unwrap_or("alt").to_string(),
+    }
 }
 
-async fn apply(skin: &str, dark: bool, accent: &str, motion: &str, dark_changed: bool) {
+async fn apply(want: &Want, dark_changed: bool) {
     let Some(home) = config_home() else { return };
-    let p = themes::palette(skin, dark, accent);
+    let (skin, dark) = (want.skin.as_str(), want.dark);
+    let p = themes::palette(skin, dark, &want.accent);
+    let niri = themes::niri(
+        &p,
+        &themes::NiriOptions {
+            skin,
+            motion: &want.motion,
+            hot_corner: want.hot_corner,
+            switcher: &want.switcher,
+        },
+    );
     let gtk = themes::gtk(&p);
     let qt = themes::qtct(&p);
     for (path, text) in [
@@ -69,7 +98,7 @@ async fn apply(skin: &str, dark: bool, accent: &str, motion: &str, dark_changed:
         ("qt5ct/colors/poco.conf", qt.clone()),
         ("qt6ct/colors/poco.conf", qt),
         ("vesktop/themes/poco.theme.css", themes::vesktop(&p)),
-        ("niri/poco.kdl", themes::niri(&p, skin, motion)),
+        ("niri/poco.kdl", niri),
     ] {
         write(&home.join(path), &text);
     }
@@ -110,12 +139,12 @@ async fn apply(skin: &str, dark: bool, accent: &str, motion: &str, dark_changed:
 
 pub async fn watch(state: Shared) {
     let changed = state.lock().await.themes.clone();
-    let mut applied: Option<(String, bool, String, String)> = None;
+    let mut applied: Option<Want> = None;
     loop {
         let want = wanted(&*state.lock().await);
         if applied.as_ref() != Some(&want) {
-            let dark_changed = applied.as_ref().is_none_or(|a| a.1 != want.1);
-            apply(&want.0, want.1, &want.2, &want.3, dark_changed).await;
+            let dark_changed = applied.as_ref().is_none_or(|a| a.dark != want.dark);
+            apply(&want, dark_changed).await;
             applied = Some(want);
         }
         tokio::select! {

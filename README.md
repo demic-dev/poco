@@ -47,6 +47,10 @@ mode = "hidden"    # "hidden", "events" or "always"
 [strip.tray]
 shown = []         # tray item ids in the strip; [] for the first four
 
+[windows]
+hot_corner = true  # the top-left corner opens niri's overview
+switcher = "alt"   # niri's Alt+Tab switcher: "alt" (Alt+Tab and Mod+Tab), "mod" (Mod+Tab only) or "off"
+
 [espresso]
 low_battery = true # Espresso turns off at 15 % on battery
 heat = true        # and above 85 °C
@@ -91,6 +95,8 @@ From left to right: workspaces (wide is the current one, urgent ones in the urge
 While an app captures the screen, a camera or the microphone, the strip shows their icons in a chip: the screen in the urgent colour, a camera in green, the microphone in orange. Clicking it lists which app uses what. While the strip is hidden, a dot sits in the top right corner, over fullscreen windows too, in the colour of the most telling one (the screen, then a camera, then the microphone). The shell reads screen sharing, the microphone and cameras used through PipeWire from PipeWire's active links. pocod adds the programs that hold a camera open themselves (most browsers open it over V4L2), checking `/proc` every 2 s; a camera is a `/dev/video*` that udev marks `:capture:`, which leaves out decoders such as Apple's `avd`.
 
 Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. "+N" lists every item; `h` there moves the selected one in or out of the strip and writes `strip.tray.shown`.
+
+Switching workspace shows its number, name and place among the screen's workspaces in the middle of the screen for 600 ms, unless the pointer is on the strip. niri doesn't say what made the switch, so a touchpad swipe shows it too.
 
 The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one. A headset connecting shows there for 3 s, with its name, whether the sound moved to it, and its battery; a headphones icon joins the strip's status while one is connected.
 
@@ -166,7 +172,7 @@ pocod writes these from the skin, the theme and the accent, and rewrites a file 
 | `qt5ct/colors/poco.conf`, `qt6ct/colors/poco.conf` | Qt apps | qt5ct/qt6ct with `color_scheme_path` set to it |
 | `vesktop/themes/poco.theme.css` | Vesktop | turn on "poco" in Vesktop's themes |
 | `zen/<profile>/chrome/poco.css` | Zen, every profile | `@import "poco.css";` in `userChrome.css` |
-| `niri/poco.kdl` | niri: poco's keys, blur for poco's surfaces, the blurred copy of the wallpaper in the overview's backdrop, focus ring and border in the accent, the Alt+Tab switcher's highlight and preview size, HMotion's animations (none unless `motion = "full"`) | `include "poco.kdl"` at the end of `config.kdl`; niri reloads it live |
+| `niri/poco.kdl` | niri: poco's keys, blur for poco's surfaces, the blurred copy of the wallpaper in the overview's backdrop, focus ring and border in the accent, the overview's zoom, backdrop and workspace shadow, the hot corner, the Alt+Tab switcher's highlight, preview size and keys, HMotion's animations (none unless `motion = "full"`) | `include "poco.kdl"` at the end of `config.kdl`; niri reloads it live |
 
 It also sets dconf's `color-scheme` and the GTK 3 theme (`adw-gtk3` or `adw-gtk3-dark`), which apps follow through the settings portal. The 16 terminal colours are poco's own, made from each skin's colours; no board defines them.
 
@@ -189,7 +195,7 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 | Prefix | Mode | What it lists |
 |---|---|---|
 | `>` | cmd | commands and settings |
-| `/` | find | open windows (files and notes later) |
+| `/` | find | open windows by title or app, with the workspace each is on: ↵ goes there, ctrl+↵ closes it (files and notes later). Over niri's overview the palette opens here |
 | `.` | apps | the installed apps, by name until you type |
 | `!` | notif | the notification history: ↵ default action, ctrl+↵ the second, del dismisses, shift+del clears all |
 | `cb ` | clip | text copied since pocod started: ↵ copies it again |
