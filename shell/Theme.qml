@@ -136,6 +136,7 @@ Singleton {
         t.hover = light ? rgba(20, 22, 28, .035) : rgba(255, 255, 255, .04);
         // The main button and the Compose key's cap (HEmoji).
         t.goBg = glass ? t.accent : t.fg;
+        t.goFg = glass ? t.onAccent : (light ? "#F2F2F3" : "#16171A");
         // The chosen option of a segmented control, in Settings and Controls.
         t.segSel = light ? "#FFFFFF" : rgba(255, 255, 255, .14);
         // The panels' fill: thinner than `surface`, so more of the blur behind shows through.

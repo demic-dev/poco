@@ -9,6 +9,10 @@ in
 {
   options.programs.poco = {
     enable = lib.mkEnableOption "poco shell";
+    phone.enable = lib.mkEnableOption ''
+      your iPhone in poco through Tether (Settings › Phone, AirPods extras). Its Bluetooth
+      half needs the system set up as Tether's NixOS module does (programs.tether.bluetooth)
+    '';
     settings = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -27,7 +31,8 @@ in
       poco.poco-shell
       poco.manrope
       pkgs.jetbrains-mono
-    ];
+    ]
+    ++ lib.optional cfg.phone.enable poco.tether;
     fonts.fontconfig.enable = true;
 
     # pocod renders the theme in your colours into ~/.local/share/icons/poco, which shadows
@@ -55,6 +60,20 @@ in
         ExecStart = "${poco.pocod}/bin/pocod";
         Restart = "always";
         RestartSec = 2;
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
+
+    systemd.user.services.tetherd = lib.mkIf cfg.phone.enable {
+      Unit = {
+        Description = "Tether daemon, for your iPhone in poco";
+        After = [ "graphical-session.target" ];
+        PartOf = [ "graphical-session.target" ];
+      };
+      Service = {
+        ExecStart = "${poco.tether}/bin/tetherd";
+        Restart = "on-failure";
+        RestartSec = 3;
       };
       Install.WantedBy = [ "graphical-session.target" ];
     };

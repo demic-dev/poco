@@ -20,7 +20,7 @@ check    # format, lint, test, and load the shell headless
 shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=dark'
 ```
 
-`dev` stops the installed `pocod` and `poco-shell` user services that are running, and starts them again when it exits, on Ctrl+C or otherwise. In fish, `dev --worktree <Tab>` lists the worktrees.
+`dev` stops the installed `pocod` and `poco-shell` user services that are running, and starts them again when it exits, on Ctrl+C or otherwise. It also starts tetherd for the phone, which exits by itself when one runs already. `tether` and `tetherd` are on the dev shell's `PATH`. In fish, `dev --worktree <Tab>` lists the worktrees.
 
 `shot` runs each argument as a command in a headless session (its own sway, D-Bus, PipeWire with one silent sink, and pocod, with `poco` on `PATH`), then saves a screenshot. Send keys with one `wtype` per sequence: `'wtype -s 300 -k Down -s 300 -k Return'`. `POCO_CONFIG=<file>` starts it from that config.
 
@@ -133,6 +133,10 @@ languages = ["en"] # whose CLDR names search finds: ["en", "it"] finds → as "f
 tips = true        # one tip with the Compose keys after the third insert of a character in a day
 favourites = ["—", "→", "é", "°", "✓"]  # first in `;` before you type
 
+[phone]
+messages = true    # Tether keeps the phone's messages here; false lets another computer have them
+contacts = true    # the same for contacts
+
 [sound]
 enabled = true
 volume = 0.4       # of the system volume
@@ -221,7 +225,7 @@ GTK apps draw their own menus. pocod's `gtk-3.0/poco.css` and `gtk-4.0/poco.css`
 
 ## Controls
 
-The panel's third column, opened with `poco ui surface=panel column=controls` (mod+c) or a right click on the strip. Paired toggles for Wi-Fi, Bluetooth, Do not disturb, Power, Espresso and Night light; sliders for volume (with its output device), the microphone (with its input) and brightness; the player, while one exists. ↑↓ and ←→ move, Space toggles (Power cycles saver, balanced, performance), ↵ opens a list in place, ←→ on a slider changes it by 5 and shift+←→ by 1, Esc comes back. A list takes the column's height and scrolls, so the panel keeps its size as a list grows.
+The panel's third column, opened with `poco ui surface=panel column=controls` (mod+c) or a right click on the strip. Paired toggles for Wi-Fi, Bluetooth, Do not disturb, Power, Espresso and Night light; the phone, while one is paired (see [Phone](#phone)); sliders for volume (with its output device), the microphone (with its input) and brightness; the player, while one exists. ↑↓ and ←→ move, Space toggles (Power cycles saver, balanced, performance), ↵ opens a list in place, ←→ on a slider changes it by 5 and shift+←→ by 1, Esc comes back. A list takes the column's height and scrolls, so the panel keeps its size as a list grows.
 
 Each status icon in the strip opens its own list in a popup under it, as the media chip opens the player: the headphones open Bluetooth, the Wi-Fi icon Wi-Fi, the speaker Output with a volume slider, the battery Power, the cup (shown while Espresso is on) Espresso. The popup is as tall as its list, up to 500 px; a longer list scrolls inside it. The same icon again, a click outside or Esc closes it.
 
@@ -256,7 +260,7 @@ pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the sy
 
 ## Settings
 
-`poco ui surface=settings` (or `section=Sound`), "Settings" in the palette, or the sliders button beside the Controls title in the expanded strip opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents, Screenshots & recording and Usage show why they are off.
+`poco ui surface=settings` (or `section=Sound`), "Settings" in the palette, or the sliders button beside the Controls title in the expanded strip opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents, Screenshots & recording and Usage show why they are off, and Phone says when Tether isn't running.
 
 ### Make permanent
 
@@ -266,20 +270,37 @@ When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings 
 
 mod+z undoes the last thing the shell did through pocod, and mod+shift+z does it again: settings changes, the do not disturb, Wi-Fi, Bluetooth, night light and Espresso toggles, and notifications removed or cleared. pocod keeps the last 20 for 30 minutes, in memory. A pill at the bottom says what came back. `> undo` in the palette lists them; a row undoes everything down to it. ctrl+z in Settings is the same undo. What happens inside an app is the app's own ctrl+z.
 
-## Capture, phone and headphones
+## Screenshots and recording
 
-These have their frontends; their pocod backends aren't built, and say so where they are used.
+The frontend is here; pocod's backend isn't built, and says so where it is used.
 
 - The capture bar (`poco ui surface=capture`, `kind=video`; "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. Print stays on your own screenshot tool until capturing works.
   - Region opens the selector first: drag to draw, a handle to resize, inside to move; arrows move by 10 px (alt for 1 px), shift+arrows resize, ↵ takes it, Esc goes back to the bar. The label shows size and position in real pixels. Snapping to a window isn't there: Quickshell has no window geometry on niri.
   - A screenshot delay counts down on screen first; Esc cancels.
   - pocod refuses the capture, and the bar comes back saying why.
   - The recording chip (top right, with pause and stop keys) and the "done" toast (thumbnail, where it was saved, edit or play, folder, delete or copy path) draw from pocod's `capture` and `captured` events, which the backend will send. Their shapes are at the top of `shell/Recording.qml`.
-- Pairing a phone (`poco ui surface=pair`, "Pair a phone" in the palette or Settings › Phone): phones found nearby, the same code on both, then what to share (clipboard starts off). Keys: ↑↓ and ↵, Esc rejects or closes, Space switches. The first step says the backend isn't built. The ops and events it expects are at the top of `shell/Pair.qml`.
-- Settings › Phone: what KDE Connect and Tether can do. "Ring my phone" is in the palette.
-- Settings › Network & Bluetooth › a device: battery from BlueZ, connect, and Forget (`bt.forget`, which removes the pairing). Headsets also list listening mode, ear detection, conversational awareness, the call microphone and sound quality, which need the headphones backend (LibrePods). The control center's output list shows a connected headset's battery.
-- A headset connecting shows in the OSD (see [The strip](#the-strip)), with one battery: per-bud batteries and listening modes need LibrePods.
-- pocod checks connected headsets' batteries every minute and posts one notification when one reaches 10%; it warns again only after the headset has charged above that. BlueZ reports headset batteries only with `General.Experimental = true` in its settings (`hardware.bluetooth.settings` on NixOS).
+
+## Phone
+
+Your iPhone, through [Tether](https://github.com/zackb/tether) (board HContinuity). pocod follows tetherd's socket (`$XDG_RUNTIME_DIR/tether/tetherd.sock`) and shows one phone: the one paired over Bluetooth, together with the devices Tether trusts over Wi-Fi. Android through KDE Connect isn't built.
+
+- Turn it on with `programs.poco.phone.enable` (see [Home Manager](#home-manager)), which runs tetherd as a user service. The flake's `tether` package leaves out Tether's own pairing dialog, so tetherd asks poco instead. Messages, notifications and contacts come over Bluetooth and need the system set up for Tether, as its NixOS module does: `programs.tether = { enable = true; package = inputs.poco.packages.${pkgs.system}.tether; bluetooth.enable = true; wifi.enable = true; wifi.openFirewall = true; };`. Use the same package there, or Tether's dialog comes back from your `PATH`.
+- Pairing (`poco ui surface=pair`, "Pair a phone" in the palette or Settings › Phone): iPhones asking over Wi-Fi (open Tether on the phone, on the same network) and iPhones Bluetooth sees nearby. A Wi-Fi request was already accepted on the phone, so Pair trusts it; over Bluetooth both screens show the same code to compare. Then what to share; clipboard starts off. Keys: ↑↓ and ↵, Esc rejects or closes, Space switches.
+- Settings › Phone: the phone, how it's linked, its battery, Send files (through the file chooser portal), and switches for Messages and Contacts (`phone.messages`, `phone.contacts`: off releases them so another computer can have them), Notifications and Clipboard (Tether's own settings). Files and one-time codes are always on in Tether. What Tether can't do is listed: ringing the phone, browsing its files, remote input. Unpair forgets the phone on this side.
+- The control center shows the phone under the toggles, with buttons for what its links allow: Messages over Bluetooth (Tether's own window, `tether-gtk --messages`), and over Wi-Fi Send file and Clipboard (sends this computer's clipboard now); over Bluetooth alone, Contacts in their place. A file dropped on the card is sent. The palette has "Send a file to …" and "Send the clipboard to …" while the phone is on Wi-Fi. Settings › Phone says when sending needs Wi-Fi.
+- Over Bluetooth, the iPhone's battery comes from the hands-free indicator in 20% steps (BlueZ's `BattChg`, 0 to 5), so it shows as a range, "60–80%".
+- The phone's messages and notifications are Tether's own notifications, through pocod's notification server, so do not disturb, mutes and the history apply. A message has a reply field (see [Notifications](#notifications)); a one-time code shows big with Copy.
+
+## Headphones
+
+Settings › Network & Bluetooth › a headset (board HHeadphones): a card with the board's drawing (earbuds, or over-ear headphones), its link and battery, then connect, Microphone for calls, Sound quality, and Forget (`bt.forget`, which removes the pairing).
+
+- Microphone for calls is WirePlumber's `bluetooth.autoswitch-to-headset-profile` (`wpctl settings --save`), so it holds for every headset: This computer keeps music at full quality.
+- Sound quality lists the headset's A2DP codecs from its card in PipeWire (`pw-dump`) and picks one with `wpctl set-profile`.
+- AirPods get their extras from Tether (its AirPods support is opt-in: the page offers to turn it on): battery per bud and the case, listening mode (off, transparency, adaptive, noise cancel) and ear detection, which pauses when a bud comes out. Conversational awareness isn't offered by Tether. Tether holds the AirPods' channel, so LibrePods and Tether can't both run for them.
+- The control center's output list shows each headset's battery, per bud for AirPods, and their listening mode under the list. While Tether reaches the AirPods, the control center also has their own card: battery per bud and the case, listening mode and ear detection.
+- A headset connecting shows in the OSD (see [The strip](#the-strip)), with its battery; for AirPods each bud's and the listening mode.
+- pocod checks connected headsets' batteries every minute and posts one notification when one reaches 10%, or one AirPod does; it warns again only after it has charged above that. BlueZ reports headset batteries only with `General.Experimental = true` in its settings (`hardware.bluetooth.settings` on NixOS).
 
 ## Themes for other apps
 
@@ -304,10 +325,11 @@ imports = [ inputs.poco.homeModules.default ];
 programs.poco = {
   enable = true;
   settings = "/home/me/nixos/modules/desktop/poco";  # linked as ~/.config/poco, writable
+  phone.enable = true;  # your iPhone through Tether: see Phone
 };
 ```
 
-This installs pocod, the shell and the fonts, and starts both as user services bound to `graphical-session.target`. If the shell restarts while the screen is locked, pocod tells it to lock again.
+This installs pocod, the shell and the fonts, and starts both as user services bound to `graphical-session.target`, with tetherd too when `phone.enable` is on. If the shell restarts while the screen is locked, pocod tells it to lock again.
 
 ## The palette
 
@@ -347,6 +369,8 @@ The data is Unicode 17's emoji list and character names, CLDR's annotations, lib
 pocod owns `org.freedesktop.Notifications`. If another server (noctalia, mako) holds the name, pocod says so on stderr and runs without notifications. The history is kept in `~/.local/state/poco/notifications.json`, newest last, 200 at most.
 
 Toasts appear top right and never take focus. A single toast shows in full with its actions; more stack compact, newest on top, three at most. They leave after 6 s; critical ones stay. With do not disturb on, only critical ones show as toasts.
+
+A notification with an `inline-reply` action (KDE's extension, which Tether and chat apps use) has a reply field: clicking it gives the toast the keyboard, ↵ sends (`poco notif.reply n=12 text=…`, the app gets `NotificationReplied`), and the toast stays while you type. One with Tether's `copy-code` action shows the code big with Copy: pocod copies it, clipboard history skips it, and it's cleared from the clipboard a minute later if it's still there.
 
 ```bash
 poco ui surface=toast do=open      # mod+↵: the newest toast's default action

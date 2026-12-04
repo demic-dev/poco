@@ -12,6 +12,8 @@ use tokio::{
 };
 
 const CLIPBOARD_MAX: usize = 100;
+/// How long a copied secret stays on the clipboard (board HContinuity).
+const SECRET_KEPT: Duration = Duration::from_secs(60);
 
 /// Starts `argv` as niri's child, so it gets niri's environment and activation token.
 /// Without niri (the headless checks), it starts as pocod's.
@@ -119,16 +121,28 @@ pub async fn watch_clipboard(state: Shared) {
         }
         entry.pop();
         let text = String::from_utf8_lossy(&entry).into_owned();
-        if !text.trim().is_empty() {
-            remember(
-                &mut state.lock().await.clipboard,
-                text,
-                CLIPBOARD_MAX,
-                |a, b| a == b,
-            );
+        let mut st = state.lock().await;
+        if !text.trim().is_empty() && st.secret.as_deref() != Some(text.as_str()) {
+            remember(&mut st.clipboard, text, CLIPBOARD_MAX, |a, b| a == b);
         }
     }
     eprintln!("pocod: clipboard history stopped: wl-paste exited");
+}
+
+/// Copies a secret (a one-time code): clipboard history skips it, and a minute later the
+/// clipboard is cleared if it still holds it.
+pub async fn copy_secret(state: &Shared, text: &str) -> Result<(), String> {
+    state.lock().await.secret = Some(text.to_string());
+    copy(text).await?;
+    let text = text.to_string();
+    tokio::spawn(async move {
+        tokio::time::sleep(SECRET_KEPT).await;
+        let held = Command::new("wl-paste").arg("--no-newline").output().await;
+        if held.is_ok_and(|out| out.stdout == text.as_bytes()) {
+            let _ = Command::new("wl-copy").arg("--clear").status().await;
+        }
+    });
+    Ok(())
 }
 
 pub async fn copy(text: &str) -> Result<(), String> {

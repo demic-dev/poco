@@ -10,9 +10,11 @@ mod chars;
 mod controls;
 mod edge;
 mod greeter;
+mod headset;
 mod niri;
 mod overrides;
 mod permanent;
+mod phone;
 mod portal;
 mod providers;
 mod rules;
@@ -52,6 +54,8 @@ pub struct State {
     mutes_path: PathBuf,
     bus: Option<zbus::Connection>,
     clipboard: Vec<String>,
+    /// The secret last copied (a one-time code), which clipboard history never keeps.
+    secret: Option<String>,
     recent_path: PathBuf,
     recent: Vec<Value>,
     espresso_path: PathBuf,
@@ -72,6 +76,7 @@ pub struct State {
     providers: providers::Providers,
     rules: rules::Rules,
     portal: portal::Portal,
+    phone: phone::Phone,
     /// The portal backend's own connection, apart from the notification server's.
     portal_bus: Option<zbus::Connection>,
     /// Notification id → the group its Force quit or End acts on.
@@ -132,6 +137,7 @@ async fn run() -> Result<(), String> {
         mutes_path: state_dir.join("mutes.json"),
         bus: None,
         clipboard: Vec::new(),
+        secret: None,
         recent: read(&state_dir.join("recent.json"))
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
@@ -152,6 +158,7 @@ async fn run() -> Result<(), String> {
         providers: providers::Providers::default(),
         rules: rules::Rules::default(),
         portal: portal::Portal::default(),
+        phone: phone::Phone::default(),
         portal_bus: None,
         activity_force: Default::default(),
     }));
@@ -252,6 +259,7 @@ async fn session_services(state: &Shared, events: &Events) {
     tokio::spawn(providers::watch(state.clone(), events.clone()));
     tokio::spawn(rules::watch(state.clone(), events.clone()));
     tokio::spawn(overrides::watch());
+    tokio::spawn(phone::watch(state.clone(), events.clone()));
 }
 
 /// `$XDG_*`, else `~/<fallback>`, with `poco` appended.
@@ -312,6 +320,7 @@ async fn reload(state: &Shared, events: &Events) {
         eprintln!("pocod: config: {p}");
     }
     edge::config(&mut st, events, good.as_deref());
+    phone::apply_config(&mut st);
     st.themes.notify_one();
     let _ = events.send(config_event(&st).to_string());
 }
@@ -440,6 +449,7 @@ async fn handle(
                 let _ = out.send(providers::event(&st).to_string());
                 let _ = out.send(rules::event(&st).to_string());
                 let _ = out.send(portal::casts_event(&st).to_string());
+                let _ = out.send(st.phone.event().to_string());
                 if !st.services.last.is_null() {
                     let l = &st.services.last;
                     let _ = out.send(json!({ "event": "services", "items": l["items"], "system": l["system"], "problems": l["problems"] }).to_string());
@@ -527,7 +537,21 @@ async fn handle(
                 let (key, state, events) = (key.to_string(), state.clone(), events.clone());
                 tokio::spawn(async move { permanent::action(&key, &state, &events).await });
             }
+            // Tether's Copy Code: pocod copies it as a secret instead of Tether, which would
+            // copy it as plain text into clipboard history.
+            if key == "copy-code" {
+                phone::copy_code(state).await;
+                bus::close(state, events, "notif.dismiss", id, "").await;
+                return with_id(json!({ "ok": true }), &req);
+            }
             bus::close(state, events, op, id, key).await;
+            json!({ "ok": true })
+        }
+        "notif.reply" => {
+            let Some(id) = req["n"].as_u64().and_then(|id| u32::try_from(id).ok()) else {
+                return with_id(json!({ "error": "notif.reply needs n and text" }), &req);
+            };
+            bus::reply(state, events, id, req["text"].as_str().unwrap_or_default()).await;
             json!({ "ok": true })
         }
         "notif.read" => {
@@ -662,6 +686,10 @@ async fn handle(
             } else if let Some(reply) = rules::handle(op).await {
                 reply
             } else if let Some(reply) = overrides::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = headset::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = phone::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = accounts::handle(op, &req).await {
                 reply

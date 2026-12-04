@@ -54,6 +54,17 @@ pub async fn close(state: &Shared, events: &Events, op: &str, id: u32, key: &str
     }
 }
 
+/// The shell's `notif.reply`: what was typed in the reply field of a notification with an
+/// "inline-reply" action (KDE's extension, which Tether and chat apps use). The app gets it
+/// as NotificationReplied, and the notification closes.
+pub async fn reply(state: &Shared, events: &Events, id: u32, text: &str) {
+    let conn = state.lock().await.bus.clone();
+    if let Some(emitter) = conn.as_ref().and_then(|c| SignalEmitter::new(c, PATH).ok()) {
+        let _ = Server::notification_replied(&emitter, id, text).await;
+    }
+    close(state, events, "notif.dismiss", id, "").await;
+}
+
 #[interface(name = "org.freedesktop.Notifications")]
 impl Server {
     #[allow(clippy::too_many_arguments)]
@@ -148,6 +159,7 @@ impl Server {
             "body",
             "body-markup",
             "icon-static",
+            "inline-reply",
             "persistence",
         ]
     }
@@ -162,6 +174,13 @@ impl Server {
         emitter: &SignalEmitter<'_>,
         id: u32,
         reason: u32,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn notification_replied(
+        emitter: &SignalEmitter<'_>,
+        id: u32,
+        text: &str,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]

@@ -391,6 +391,278 @@ Item {
             }
         }
 
+        // The phone, under the toggles (board HContinuity): its battery and what it can do
+        // over the links that are up. A file dropped on the card goes to it while it's on Wi-Fi. Tether can't ring an iPhone, so Ring
+        // doesn't show. The rest of the card opens Settings › Phone.
+        Rectangle {
+            id: phoneCard
+
+            readonly property var p: Pocod.phone.phones[0] ?? null
+            // [icon, label, what it does]: Messages over Bluetooth (Tether's own window),
+            // files and the clipboard over Wi-Fi.
+            readonly property var actions: !p ? [] : (p.bluetooth_link ? [["note", "Messages", ["tether-gtk", "--messages"]]] : []).concat(p.wifi ? [["upload", "Send file", "phone.send"], ["clipboard", "Clipboard", "phone.clipboard"]] : p.bluetooth_link ? [["book", "Contacts", ["tether-gtk", "--contacts"]]] : [])
+
+            visible: p !== null
+            width: parent.width
+            height: 14 + 40 + (actions.length > 0 ? 12 + 62 : 0) + 14
+            radius: 16
+            color: Theme.tok.bgField
+            border.width: drop.containsDrag ? 1.5 : 0
+            border.color: Theme.tok.selRing
+
+            Hit {
+                anchors.fill: parent
+                onClicked: {
+                    Pocod.call("ui", { surface: "settings", section: "Phone" });
+                    root.close();
+                }
+            }
+            DropArea {
+                id: drop
+
+                anchors.fill: parent
+                enabled: phoneCard.p?.wifi === true
+                keys: ["text/uri-list"]
+                onDropped: e => Pocod.call("phone.send", { paths: e.urls.map(u => decodeURIComponent(u.toString().replace(/^file:\/\//, ""))) })
+            }
+            Rectangle {
+                x: 14
+                y: 14
+                width: 40
+                height: 40
+                radius: 12
+                color: Theme.tok.onBg
+
+                Icon {
+                    anchors.centerIn: parent
+                    icon: "phone"
+                    size: 19
+                    color: Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fg
+                }
+            }
+            Column {
+                x: 14 + 40 + 12
+                y: 14 + (40 - height) / 2
+                width: parent.width - x - 40
+
+                Label {
+                    width: parent.width
+                    text: phoneCard.p?.name ?? ""
+                    font.pixelSize: 14
+                    font.weight: Theme.tok.weightTitle
+                }
+                Label {
+                    width: parent.width
+                    // Tether's figure from the hands-free indicator is a 20% step.
+                    readonly property string battery: !phoneCard.p || phoneCard.p.battery < 0 ? "" : phoneCard.p.battery_step ? ` ${phoneCard.p.battery - 20}–${phoneCard.p.battery}%` : ` ${phoneCard.p.battery}%`
+                    text: !phoneCard.p?.connected ? "Not connected" : (phoneCard.p.wifi && phoneCard.p.bluetooth_link ? "Wi-Fi and Bluetooth" : phoneCard.p.wifi ? "Wi-Fi" : "Bluetooth") + battery
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+            }
+            Icon {
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                y: 14 + 13
+                icon: "chevron"
+                size: 14
+                color: Theme.tok.fgFaint
+            }
+            Row {
+                x: 14
+                y: 14 + 40 + 12
+                spacing: 8
+
+                Repeater {
+                    model: phoneCard.actions
+
+                    Rectangle {
+                        required property var modelData
+
+                        width: (phoneCard.width - 28 - 8 * (phoneCard.actions.length - 1)) / phoneCard.actions.length
+                        height: 62
+                        radius: 16
+                        color: Theme.tok.bgField
+
+                        Hit {
+                            anchors.fill: parent
+                            onClicked: {
+                                const what = parent.modelData[2];
+                                if (Array.isArray(what))
+                                    Pocod.call("launch", { argv: what });
+                                else
+                                    Pocod.call(what, {});
+                                if (what !== "phone.clipboard")
+                                    root.close();
+                            }
+                        }
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Icon {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                icon: modelData[0]
+                                size: 17
+                                color: Theme.tok.fgMuted
+                            }
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: modelData[1]
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // The AirPods, while Tether reaches them (board HHeadphones): each bud's battery and
+        // the case's, the listening mode, and ear detection. The top opens Settings.
+        Rectangle {
+            id: podsCard
+
+            readonly property var a: Pocod.phone.airpods
+            readonly property string battery: [["left", "L"], ["right", "R"], ["case", "case"]].filter(k => (a[k[0]] ?? -1) >= 0).map(k => `${k[1]} ${a[k[0]]}%`).join("  ")
+
+            visible: (a.address ?? "") !== ""
+            width: parent.width
+            height: 14 + 40 + 12 + 36 + 8 + 28 + 10
+            radius: 16
+            color: Theme.tok.bgField
+
+            Hit {
+                width: parent.width
+                height: 14 + 40 + 6
+                onClicked: {
+                    Pocod.call("ui", { surface: "settings", section: "Network & Bluetooth" });
+                    root.close();
+                }
+            }
+            Rectangle {
+                x: 14
+                y: 14
+                width: 40
+                height: 40
+                radius: 12
+                color: Theme.tok.onBg
+
+                Icon {
+                    anchors.centerIn: parent
+                    icon: "headphones"
+                    size: 19
+                    color: Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fg
+                }
+            }
+            Column {
+                x: 14 + 40 + 12
+                y: 14 + (40 - height) / 2
+                width: parent.width - x - 40
+
+                Label {
+                    width: parent.width
+                    text: podsCard.a.name ?? ""
+                    font.pixelSize: 14
+                    font.weight: Theme.tok.weightTitle
+                }
+                Label {
+                    width: parent.width
+                    text: podsCard.a.busy ? podsCard.a.busy : podsCard.battery
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+            }
+            Icon {
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                y: 14 + 13
+                icon: "chevron"
+                size: 14
+                color: Theme.tok.fgFaint
+            }
+            // One segmented control, as the output list draws the listening mode.
+            Rectangle {
+                x: 14
+                y: 14 + 40 + 12
+                width: parent.width - 28
+                height: 36
+                radius: 12
+                color: Theme.tok.bgField
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+
+                    Repeater {
+                        model: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]]
+
+                        Rectangle {
+                            id: podsMode
+
+                            required property var modelData
+                            readonly property bool on: podsCard.a.mode === modelData[1]
+
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: podsModeLabel.implicitWidth + 16
+                            radius: 9
+                            color: on ? Theme.tok.segSel : "transparent"
+
+                            Hit {
+                                anchors.fill: parent
+                                onClicked: Pocod.call("headphones.mode", { mode: podsMode.modelData[1] })
+                            }
+                            Label {
+                                id: podsModeLabel
+
+                                anchors.centerIn: parent
+                                text: podsMode.modelData[0]
+                                font.pixelSize: 12
+                                font.weight: podsMode.on ? Font.Bold : Font.Medium
+                                color: podsMode.on ? Theme.tok.fg : Theme.tok.fgMuted
+                            }
+                        }
+                    }
+                }
+            }
+            // Ear detection: pause when a bud comes out.
+            Item {
+                x: 14
+                y: 14 + 40 + 12 + 36 + 8
+                width: parent.width - 28
+                height: 28
+
+                Hit {
+                    anchors.fill: parent
+                    onClicked: Pocod.call("headphones.ear", { on: !podsCard.a.ear_pause })
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Ear detection"
+                    font.pixelSize: 13
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 34
+                    height: 20
+                    radius: 10
+                    color: podsCard.a.ear_pause ? (Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.lineStrong
+
+                    Rectangle {
+                        x: podsCard.a.ear_pause ? parent.width - width - 2 : 2
+                        y: 2
+                        width: 16
+                        height: 16
+                        radius: 8
+                        color: "#FFFFFF"
+                    }
+                }
+            }
+        }
+
         Slider {
             id: volumeSlider
 
@@ -406,7 +678,7 @@ Item {
             value: Math.round((root.sink?.audio?.volume ?? 0) * 100)
             isSelected: root.rows[root.at] === "volume"
             chip: root.sink ? (root.sink.nickname || root.sink.description || root.sink.name) : ""
-            chipIcon: (chip).match(/head|buds|XM/i) ? "headphones" : "speaker"
+            chipIcon: (chip).match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
             onMoved: v => Pocod.call("volume.set", { value: v / 100 })
             onIconClicked: root.toggle("volume")
             onChipClicked: root.open("volume")
@@ -1371,6 +1643,8 @@ Item {
         id: outputList
 
         readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
+        // The AirPods' listening mode while they're the output; null for any other headset.
+        readonly property var mode: Pocod.phone.airpods.mode && (root.sink?.description ?? "").includes(Pocod.phone.airpods.name) ? Pocod.phone.airpods.mode : null
 
         function key(k) {
             const n = sinks[root.selected];
@@ -1408,15 +1682,71 @@ Item {
 
                     isSelected: root.at === index
                     first: index === 0
-                    icon: (modelData.description ?? "").match(/head|buds|XM/i) ? "headphones" : "speaker"
+                    icon: (modelData.description ?? "").match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
                     iconColor: modelData === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
                     label: modelData.nickname || modelData.description || modelData.name
-                    // A Bluetooth headset's battery, from BlueZ (board HHeadphones).
+                    // A Bluetooth headset's battery (board HHeadphones): per bud from Tether for
+                    // AirPods, else from BlueZ.
                     readonly property var headset: (root.adapter?.devices.values ?? []).find(d => d.connected && d.batteryAvailable && (modelData.description ?? "").includes(d.name)) ?? null
-                    value: [headset ? Math.round(headset.battery * 100) + "%" : "", modelData === root.sink ? "Current" : ""].filter(v => v !== "").join("  ")
+                    readonly property var pods: Pocod.phone.airpods.name && (modelData.description ?? "").includes(Pocod.phone.airpods.name) ? Pocod.phone.airpods : null
+                    readonly property string battery: pods ? [pods.left >= 0 ? `L ${pods.left}%` : "", pods.right >= 0 ? `R ${pods.right}%` : ""].filter(v => v !== "").join(" ") : headset ? Math.round(headset.battery * 100) + "%" : ""
+                    value: [battery, modelData === root.sink ? "Current" : ""].filter(v => v !== "").join("  ")
                     onClicked: {
                         root.selected = index;
                         Pocod.call("audio.default", { node: modelData.id });
+                    }
+                }
+            }
+        }
+
+        // Only for headphones that have one: AirPods, through Tether.
+        Label {
+            visible: outputList.mode !== null
+            text: "Listening mode"
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            color: Theme.tok.fgFaint
+        }
+        Rectangle {
+            visible: outputList.mode !== null
+            width: parent.width
+            height: 36
+            radius: 12
+            color: Theme.tok.bgField
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 3
+                spacing: 2
+
+                Repeater {
+                    model: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]]
+
+                    Rectangle {
+                        id: modeOption
+
+                        required property var modelData
+                        readonly property bool on: outputList.mode === modelData[1]
+
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: modeLabel.implicitWidth + 16
+                        radius: 9
+                        color: on ? Theme.tok.segSel : "transparent"
+
+                        Hit {
+                            anchors.fill: parent
+                            onClicked: Pocod.call("headphones.mode", { mode: modeOption.modelData[1] })
+                        }
+                        Label {
+                            id: modeLabel
+
+                            anchors.centerIn: parent
+                            text: modeOption.modelData[0]
+                            font.pixelSize: 12
+                            font.weight: modeOption.on ? Font.Bold : Font.Medium
+                            color: modeOption.on ? Theme.tok.fg : Theme.tok.fgMuted
+                        }
                     }
                 }
             }

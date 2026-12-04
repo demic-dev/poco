@@ -15,8 +15,6 @@ const DISABLED: &[(&str, &str)] = &[
     ("capture", "Screenshot and recording"),
     ("chat", "Chats"),
     ("pw", "Bitwarden"),
-    ("headphones", "Headphones"),
-    ("phone", "Phone"),
     ("agent", "Agents"),
     ("menubar", "Searching an app's menu bar"),
 ];

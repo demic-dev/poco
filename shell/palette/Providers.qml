@@ -100,11 +100,6 @@ Item {
         return () => Pocod.call("ui", fields);
     }
 
-    // An op whose backend isn't built: it answers why, and the palette says so in place.
-    function disabledOp(op) {
-        return () => Pocod.call(op, {}, reply => root.say(reply.why ?? reply.error ?? "", "alert", false));
-    }
-
     function commands() {
         const c = (id, title, icon, keyHint, run, extra) => Object.assign({ key: "cmd:" + id, kind: "cmd", title: title, icon: icon, keyHint: keyHint, run: run, note: "" }, extra);
         return [
@@ -123,13 +118,17 @@ Item {
             c("player", "Player", "music", "mod+.", ui({ surface: "player" }), { note: Media.active ? (Media.active.trackTitle || Media.active.identity) : "Nothing is playing" }),
             c("voice", "Voice", "mic", "mod+v", () => root.openMode("voice"), { keep: true }),
             c("phone", "Pair a phone", "phone", "", ui({ surface: "pair" })),
-            c("ring", "Ring my phone", "bell", "", disabledOp("phone.ring"), { keep: true, note: "Not built yet" }),
             c("activity", "Activity", "cube", "ctrl+shift+esc", () => root.openMode("activity"), { keep: true, words: "task manager processes cpu memory" }),
             c("services", "Scripts & services", "terminal", "", () => root.openMode("services"), { keep: true, words: "systemd scripts timers autostart login" }),
             c("awake", "Keeping it awake", "espresso", "", () => root.openMode("awake"), { keep: true, words: "inhibitors sleep idle" }),
             c("screenshot", "Screenshot", "region", "", ui({ surface: "capture" }), { words: "capture region window screen" }),
             c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { words: "video screencast capture" })
-        ];
+        ].concat(Pocod.phone.phones[0]?.wifi !== true ? [] : [
+            // Only while the phone is on Wi-Fi, which sending needs (board HContinuity);
+            // Tether can't ring an iPhone.
+            c("phonesend", "Send a file to " + Pocod.phone.phones[0].name, "upload", "", () => Pocod.call("phone.send", {}), { words: "phone iphone share" }),
+            c("phoneclip", "Send the clipboard to " + Pocod.phone.phones[0].name, "clipboard", "", () => Pocod.call("phone.clipboard", {}), { words: "phone iphone paste copy" })
+        ]);
     }
 
     function settingRows(q, config) {

@@ -82,6 +82,15 @@ QtObject {
     // Apps the permission store allows for good (board HPortals): {app, what, table, id}.
     property var allowed: []
 
+    // Tether follows one phone. A plain bool, so the page is rebuilt only when one is paired
+    // or unpaired, not on every battery change.
+    readonly property bool hasPhone: Pocod.phone.phones.length > 0
+    readonly property var phone: Pocod.phone.phones[0] ?? null
+    // The AirPods Tether reaches, as plain values, so a battery change doesn't rebuild the page.
+    readonly property string podsAddress: Pocod.phone.airpods.address ?? ""
+    readonly property bool tetherAirpods: Pocod.phone.airpods.enabled === true
+    // The open headset's card in PipeWire: {current, profiles: [{index, label}], mic}.
+    property var headset: ({ profiles: [], mic: "headset" })
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
     readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
@@ -114,26 +123,38 @@ QtObject {
         return /head|audio|ear/.test(d.icon) ? "headphones" : /keyboard/.test(d.icon) ? "keyboard" : /phone/.test(d.icon) ? "phone" : "bluetooth";
     }
 
-    // Settings › Bluetooth › a device (board HHeadphones). Battery comes from BlueZ; listening
-    // mode, ear detection and the rest need the headphones backend (LibrePods), not built yet.
+    // Settings › Bluetooth › a device (board HHeadphones). Battery comes from BlueZ, or per bud
+    // from Tether for AirPods, which also gives listening mode and ear detection; codec and
+    // the call microphone come from PipeWire, through pocod (`headset`, fetched on opening).
     function device(d) {
         const audio = iconOf(d) === "headphones";
+        const pods = audio && root.podsAddress !== "" && root.podsAddress.toLowerCase() === (d.address ?? "").toLowerCase();
+        const a = () => Pocod.phone.airpods;
+        const level = (k, l) => a()[k] >= 0 ? `${l} ${a()[k]}%` : "";
+        const codec = root.headset.profiles.find(p => p.index === root.headset.current)?.label ?? "";
         return {
             icon: iconOf(d),
             title: d.name,
-            sub: d.connected ? "Connected" : "Paired, not connected",
-            feature: audio ? "headphones" : "",
-            cap: audio ? "AirPods add listening mode, ear detection and conversational awareness when LibrePods is running; other headsets show codec choice and battery from BlueZ." : "",
+            sub: d.connected ? "Connected" + (codec !== "" && codec !== "Automatic" ? " over " + codec : "") : "Paired, not connected",
+            cap: audio ? "AirPods add listening mode and ear detection while Tether runs; other headsets show codec choice and battery from BlueZ." : "",
             cols: [[
-                    grp("", [
-                        { t: "value", l: "Battery", v: d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "Not reported" },
+                    audio ? { t: "headset", buds: pods || /airpods|buds|pods/i.test(d.name), name: d.name, via: () => d.connected ? "Connected" + (codec !== "" && codec !== "Automatic" ? " over " + codec : "") : "Not connected", bat: () => pods ? [level("left", "L"), level("right", "R"), level("case", "case")].filter(x => x).join("  ") : d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "" } : null,
+                    grp("", (audio ? [] : [
+                        { t: "value", l: "Battery", v: d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "Not reported" }
+                    ]).concat([
                         { t: "toggle", l: "Connected", get: () => d.connected, set: on => Pocod.call("bt.connect", { device: d.dbusPath, on: on }) }
-                    ].concat(audio ? [
-                        off(seg("Listening mode", "", ["Off", "Transparency", "Adaptive", "Noise cancel"]), "Off"),
-                        off(sw("Ear detection", "", "Pause when you take one out, resume when it’s back."), false),
-                        off(sw("Conversational awareness", "", "Lower the volume when you start talking."), false),
-                        off({ t: "value", l: "Microphone for calls" }, "This computer"),
-                        off({ t: "value", l: "Sound quality", sub: "Higher bitrate drops out sooner at a distance." }, "Automatic")
+                    ]).concat(pods ? [
+                        { t: "seg", l: "Listening mode", opts: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]], get: () => a().mode ?? "", set: m => Pocod.call("headphones.mode", { mode: m }) },
+                        { t: "toggle", l: "Ear detection", sub: "Pause when you take one out.", get: () => a().ear_pause === true, set: on => Pocod.call("headphones.ear", { on: on }) },
+                        off(sw("Conversational awareness", "", "Tether doesn't offer it yet."), false)
+                    ] : audio && /airpods|beats/i.test(d.name) ? [
+                        root.tetherAirpods || !Pocod.phone.running
+                            ? off(sw("AirPods extras", "", Pocod.phone.running ? "Tether reaches them once they're connected." : "Listening mode, ear detection and battery per bud need Tether running."), root.tetherAirpods)
+                            : { t: "toggle", l: "AirPods extras", sub: "Listening mode, ear detection and battery per bud, through Tether", get: () => a().enabled === true, set: on => Pocod.call("headphones.enable", { on: on }) }
+                    ] : []).concat(audio ? [
+                        { t: "seg", l: "Microphone for calls", sub: "For every headset. This computer's keeps music at full quality.", opts: [["This computer", "computer"], ["Headphones", "headset"]], get: () => root.headset.mic, set: m => Pocod.call("headphones.mic", { mic: m }, () => root.win.currentChanged()) }
+                    ] : []).concat(audio && root.headset.profiles.length > 1 ? [
+                        { t: "seg", l: "Sound quality", sub: "Higher bitrate drops out sooner at a distance.", opts: root.headset.profiles.map(p => [p.label, p.index]), get: () => root.headset.current, set: i => Pocod.call("headphones.profile", { address: d.address, index: i }, () => root.win.currentChanged()) }
                     ] : [])),
                     grp("", [
                         { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the pairing. Re-pair from the device as new.", danger: true, act: () => {
@@ -141,7 +162,7 @@ QtObject {
                                 root.win.device = null;
                             } }
                     ])
-                ]]
+                ].filter(x => x)]
         };
     }
 
@@ -381,20 +402,30 @@ QtObject {
                             root.win.device = { goa: { add: p.id } };
                         } })))
             ]] },
-        { group: "HARDWARE", icon: "phone", title: "Phone", feature: "phone", cols: [[
-                note("phone", "Open KDE Connect on Android or Tether on iPhone, on the same Wi-Fi.", ""),
-                grp("", [
-                    { t: "btn", l: "Pair a phone", btn: "Pair…", sub: "Found nearby over Wi-Fi or Bluetooth; no account or cloud", act: () => Pocod.call("ui", { surface: "pair" }) }
-                ])
-            ], [
+        // Board HContinuity: one card per phone, its switches, and what Tether can't do.
+        { group: "HARDWARE", icon: "phone", title: "Phone", feature: "phone", cols: [root.hasPhone ? [
+                    { t: "phone" },
+                    grp("", [
+                        sw("Messages (iMessage, SMS)", "phone.messages", "Read and reply here. Off lets another computer have them."),
+                        { t: "toggle", l: "Notifications", sub: "The phone's notifications, as the desktop's own", get: () => root.phone?.notifications ?? false, set: on => Pocod.call("phone.set", { key: "notifications", on: on }) },
+                        sw("Contacts", "phone.contacts", "Names on messages and calls"),
+                        { t: "toggle", l: "Clipboard", sub: "Copy on one, paste on the other", get: () => root.phone?.clipboard ?? false, set: on => Pocod.call("phone.set", { key: "clipboard", on: on }) },
+                        off(sw("Files", "", "Tether always takes files from a paired phone, into Downloads"), true),
+                        off(sw("One-time codes", "", "Codes from messages and notifications, copied without history"), true)
+                    ]),
+                    grp("Not available with Tether", [{ t: "devices", off: true, list: () => [{ icon: "bell", l: "Ring the phone" }, { icon: "folder", l: "Browse phone files" }, { icon: "pointer", l: "Remote input" }] }]),
+                    grp("", [{ t: "btn", l: "Unpair", btn: "Unpair", sub: "Forgets the phone on this side. Forget this computer on the phone too, in Bluetooth and in Tether.", danger: true, act: () => Pocod.call("phone.unpair", {}) }])
+                ] : [
+                    note("phone", "Open KDE Connect on Android or Tether on iPhone, on the same Wi-Fi.", ""),
+                    grp("", [
+                        { t: "btn", l: "Pair a phone", btn: "Pair…", sub: "Found nearby over Wi-Fi or Bluetooth; no account or cloud", act: () => Pocod.call("ui", { surface: "pair" }) }
+                    ])
+                ], [
                 grp("Android, with KDE Connect", [
                     off({ t: "chips", l: "Can" }, ["*Notifications", "*Messages (SMS)", "*Clipboard", "*Files", "*Media controls", "*Ring", "*Browse"])
                 ]),
-                grp("iPhone, with Tether", [
-                    off({ t: "chips", l: "Can" }, ["*Messages (iMessage, SMS)", "*Notifications", "*Contacts", "*Clipboard", "*Files", "*One-time codes"]),
-                    off({ t: "chips", l: "Not available" }, ["Ring the phone", "Browse phone files", "Remote input"])
-                ])
-            ]] },
+                root.notBuilt("KDE Connect")
+            ]], cap: root.hasPhone ? "What Tether can't do is listed, not hidden; everywhere else in the shell it simply doesn't appear." : "" },
         { group: "HARDWARE", icon: "bolt", title: "Power", cols: [[
                 { t: "battery" },
                 grp("Profile", [

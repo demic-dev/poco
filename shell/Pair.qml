@@ -5,18 +5,23 @@ import qs.kit
 
 // Pairing a phone (board HContinuity): `poco ui surface=pair`, "Pair a phone" in the palette
 // or Settings › Phone. Three steps: phones found nearby (↑↓, ↵ pairs), the same code on both
-// (↵ pairs, Esc rejects), then what to share (Space switches, ↵ done). pocod drives the steps:
-// `phone.nearby` answers {"phones":[{"id","name","via"}]}, then {"event":"phone","step":
-// "verify","name","code"} and {"event":"phone","step":"paired","name"} follow `phone.pair`.
-// The phone backend isn't built, so the first step says so in place.
+// (↵ pairs, Esc rejects), then what to share (Space switches, ↵ done). pocod drives the steps
+// through Tether: `phone.nearby` starts a Bluetooth search, and the list is Pocod.phone.nearby
+// (iPhones asking over Wi-Fi, and iPhones BlueZ sees). After `phone.pair` come {"event":
+// "phone","step":"verify","code"} (Bluetooth only: a Wi-Fi request was already accepted on
+// the phone), {"step":"paired"}, or {"step":"failed","why"}.
 PanelWindow {
     id: root
 
     property bool open: false
     // "nearby", "verify" or "done".
     property string step: "nearby"
-    property var phones: []
+    readonly property var phones: Pocod.phone.nearby
     property int selected: 0
+    // The phone the selection is on, and the one being paired: the list changes while the
+    // Bluetooth search runs, so both follow the phone, not its row.
+    property string chosen: ""
+    property string pairing: ""
     property string name: ""
     property string code: ""
     property string why: ""
@@ -32,28 +37,43 @@ PanelWindow {
     function show() {
         open = true;
         step = "nearby";
-        phones = [];
         selected = 0;
+        chosen = "";
+        pairing = "";
         why = "";
         share = { notifications: true, messages: true, clipboard: false, files: true };
         keys.forceActiveFocus();
         Pocod.call("phone.nearby", {}, r => {
-            if (r.disabled || r.error)
+            if (r.why || r.error)
                 root.why = (r.why ?? r.error) + ".";
-            else
-                root.phones = r.phones ?? [];
         });
+    }
+
+    function pick(i) {
+        selected = i;
+        chosen = phones[i]?.id ?? "";
     }
 
     function pair(i) {
         const p = phones[i];
-        if (!p)
+        if (!p || pairing !== "")
             return;
+        pick(i);
         name = p.name;
+        pairing = p.id;
+        why = "";
         Pocod.call("phone.pair", { id: p.id }, r => {
-            if (r.disabled || r.error)
-                root.why = (r.why ?? r.error) + ".";
+            if (r.error) {
+                root.why = r.error + ".";
+                root.pairing = "";
+            }
         });
+    }
+
+    onPhonesChanged: {
+        const i = phones.findIndex(p => p.id === chosen);
+        if (step === "nearby" && i >= 0)
+            selected = i;
     }
 
     function answer(accept) {
@@ -97,8 +117,9 @@ PanelWindow {
             if (msg.event === "ui" && msg.surface === "pair") {
                 root.show();
             } else if (msg.event === "phone" && root.open) {
-                root.name = msg.name ?? root.name;
                 root.code = msg.code ?? "";
+                root.why = msg.why ? msg.why : "";
+                root.pairing = "";
                 root.selected = 0;
                 root.step = msg.step === "paired" ? "done" : msg.step === "verify" ? "verify" : "nearby";
             }
@@ -116,6 +137,10 @@ PanelWindow {
                 root.answer(false);
             else if (k === Qt.Key_Escape)
                 root.open = false;
+            else if (k === Qt.Key_Up && root.step === "nearby")
+                root.pick(Math.max(0, root.selected - 1));
+            else if (k === Qt.Key_Down && root.step === "nearby")
+                root.pick(Math.min(count - 1, root.selected + 1));
             else if (k === Qt.Key_Up)
                 root.selected = Math.max(0, root.selected - 1);
             else if (k === Qt.Key_Down)
@@ -239,11 +264,9 @@ PanelWindow {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 height: 36
-                                label: "Pair"
-                                onClicked: {
-                                    root.selected = index;
-                                    root.pair(index);
-                                }
+                                label: root.pairing === modelData.id ? "Pairing…" : "Pair"
+                                busy: root.pairing === modelData.id
+                                onClicked: root.pair(index)
                             }
                         }
                     }
@@ -400,6 +423,7 @@ PanelWindow {
 
         property string label
         property bool go: false
+        property bool busy: false
         property color fill: root.chip
 
         signal clicked
@@ -411,6 +435,12 @@ PanelWindow {
         Hit {
             anchors.fill: parent
             onClicked: pill.clicked()
+        }
+        // Waiting on the phone: the outline travels round the button.
+        Busy {
+            anchors.fill: parent
+            radius: pill.radius
+            running: pill.busy
         }
         Label {
             id: pillLabel

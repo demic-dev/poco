@@ -402,7 +402,8 @@ fn newly_low(headsets: &[(String, String, u8)], warned: &mut HashSet<String>) ->
         .collect()
 }
 
-/// Every minute: one notification when a headset's battery reaches 10%.
+/// Every minute: one notification when a headset's battery reaches 10%, or one AirPod's,
+/// through Tether, which then stands for BlueZ's single figure for them.
 pub async fn watch_headsets(state: Shared, events: Events) {
     let mut tick = tokio::time::interval(Duration::from_secs(60));
     loop {
@@ -410,10 +411,13 @@ pub async fn watch_headsets(state: Shared, events: Events) {
         let Some(bus) = state.lock().await.system.clone() else {
             return;
         };
-        let Ok(headsets) = system::headset_batteries(&bus).await else {
+        let Ok(mut headsets) = system::headset_batteries(&bus).await else {
             continue;
         };
         let mut st = state.lock().await;
+        let buds = st.phone.buds();
+        headsets.retain(|(_, name, _)| !buds.iter().any(|(_, bud, _)| bud.starts_with(name)));
+        headsets.extend(buds);
         for (name, percent) in newly_low(&headsets, &mut st.controls.headsets_warned) {
             let n = Notification {
                 app: "poco".into(),

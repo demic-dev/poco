@@ -241,6 +241,9 @@ PanelWindow {
             id: headsetRow
 
             readonly property int battery: root.headset?.batteryAvailable ? Math.round(root.headset.battery * 100) : -1
+            // AirPods through Tether: each bud's level, the lower one coloured.
+            readonly property var pods: root.headset && Pocod.phone.airpods.address && Pocod.phone.airpods.address.toLowerCase() === root.headset.address.toLowerCase() ? Pocod.phone.airpods : null
+            readonly property int low: pods ? Math.min(...[pods.left, pods.right].filter(l => l >= 0), 100) : battery
 
             visible: root.media === "" && root.headset !== null
             x: 16
@@ -267,7 +270,7 @@ PanelWindow {
                 Label {
                     width: parent.width
                     // The sink is named after the device once PipeWire has moved the sound to it.
-                    text: root.headset && (root.sink?.description ?? "").includes(root.headset.name) ? "Sound moved here" : "Connected"
+                    text: (root.headset && (root.sink?.description ?? "").includes(root.headset.name) ? "Sound moved here" : "Connected") + (headsetRow.pods?.mode ? ", " + ({ off: "off", transparency: "transparency", adaptive: "adaptive", anc: "noise cancel" })[headsetRow.pods.mode] : "")
                     font.pixelSize: 12
                     color: Theme.tok.fgFaint
                 }
@@ -276,13 +279,13 @@ PanelWindow {
                 id: headsetBattery
 
                 anchors.verticalCenter: parent.verticalCenter
-                visible: headsetRow.battery >= 0
-                width: 40
+                visible: headsetRow.pods ? headsetRow.pods.left >= 0 || headsetRow.pods.right >= 0 : headsetRow.battery >= 0
+                width: Math.max(40, implicitWidth)
                 horizontalAlignment: Text.AlignRight
-                text: headsetRow.battery + "%"
+                text: headsetRow.pods ? [headsetRow.pods.left >= 0 ? "L" + headsetRow.pods.left : "", headsetRow.pods.right >= 0 ? "R" + headsetRow.pods.right : ""].filter(x => x).join(" ") : headsetRow.battery + "%"
                 font.family: Theme.tok.fontMono
                 font.pixelSize: 14
-                color: headsetRow.battery <= 20 ? Theme.tok.urgent : Theme.tok.fg
+                color: headsetRow.low <= 20 ? Theme.tok.urgent : Theme.tok.fg
             }
         }
 

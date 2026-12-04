@@ -18,7 +18,28 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "tether": "tether"
+      }
+    },
+    "tether": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796365345,
+        "narHash": "sha256-hOfybVRIx8y5Zjq98c/gOo7IBAplQA1QgWqmi8QHXvg=",
+        "owner": "zackb",
+        "repo": "tether",
+        "rev": "8596d8283f9287966a5ffd19065f8a5ed136552d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "zackb",
+        "repo": "tether",
+        "type": "github"
       }
     }
   },

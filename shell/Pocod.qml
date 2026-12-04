@@ -30,6 +30,12 @@ Singleton {
     property var rules: ({ items: [], problems: [] })
     // Screen casts through poco's portal (board HPortals): {id, app, what}.
     property var casts: []
+    // The phone and AirPods through Tether (boards HContinuity, HHeadphones): {running,
+    // phones: [{id, name, via, connected, wifi (sending works), bluetooth_link, battery, battery_step (a
+    // 20% step), bluetooth, reason, notifications, clipboard}], nearby: [{id, name, via}], airpods: {enabled, name, left, right, case,
+    // mode, in_ear, ear_pause, busy}, code: the last one-time code}. A battery level of -1
+    // isn't reported.
+    property var phone: ({ running: false, phones: [], nearby: [], airpods: { enabled: false }, code: null })
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco"
     readonly property string providersDir: configDir + "/providers"
     readonly property string overrideDir: configDir + "/override"
@@ -70,6 +76,8 @@ Singleton {
             providers = msg.items;
         } else if (msg.event === "rules") {
             rules = msg;
+        } else if (msg.event === "phones") {
+            phone = msg;
         } else if (msg.event === "casts") {
             casts = msg.items;
         }

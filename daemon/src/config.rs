@@ -60,6 +60,10 @@ languages = ["en"]
 tips = true
 favourites = ["—", "→", "é", "°", "✓"]
 
+[phone]
+messages = true
+contacts = true
+
 [sound]
 enabled = true
 volume = 0.4
@@ -329,6 +333,11 @@ fn validate(config: &Value) -> Vec<String> {
     for key in ["idle.lock", "idle.suspend"] {
         if !get(config, key).is_u64() {
             problems.push(format!("{key}: expected seconds, or 0 for never"));
+        }
+    }
+    for key in ["phone.messages", "phone.contacts"] {
+        if !get(config, key).is_boolean() {
+            problems.push(format!("{key}: expected true or false"));
         }
     }
     if !get(config, "sound.enabled").is_boolean() {

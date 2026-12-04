@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
@@ -163,6 +164,8 @@ Scope {
     // a reply that comes back after the next switch is dropped.
     onCurrentChanged: {
         why = "";
+        if (device?.address)
+            Pocod.call("headphones.profiles", { address: device.address }, r => sections.headset = { current: r.current, profiles: r.profiles ?? [], mic: r.mic ?? "headset" });
         const at = current;
         const feature = device ? "" : sections.all[at].feature;
         if (feature)
@@ -1118,7 +1121,7 @@ Scope {
 
         required property var modelData
 
-        sourceComponent: ({ group: group, note: note, skins: skins, preview: preview, strip: strip, battery: battery, about: about, compose: compose })[modelData.t]
+        sourceComponent: ({ group: group, note: note, skins: skins, preview: preview, strip: strip, battery: battery, about: about, compose: compose, phone: phoneCard, headset: headsetCard })[modelData.t]
 
         Component {
             id: group
@@ -1561,6 +1564,193 @@ Scope {
                 }
             }
         }
+        // Settings › Phone (board HContinuity): the phone, how it's linked, its battery, and
+        // what to do with it. Live from Pocod.phone.
+        Component {
+            id: phoneCard
+
+            Rectangle {
+                id: card
+
+                readonly property var p: Pocod.phone.phones[0] ?? ({})
+
+                height: 16 + 44 + 14 + 36 + 16
+                radius: root.calm ? 20 : 18
+                color: Theme.tok.bgField
+
+                Rectangle {
+                    x: 16
+                    y: 16
+                    width: 44
+                    height: 44
+                    radius: 13
+                    color: root.calm ? (Theme.dark ? Qt.rgba(1, 1, 1, .09) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, .08)) : Qt.alpha(Theme.tok.accent, Theme.dark ? .24 : .16)
+
+                    Icon {
+                        anchors.centerIn: parent
+                        icon: "phone"
+                        size: 21
+                        color: Theme.tok.fg
+                    }
+                }
+                Column {
+                    x: 16 + 44 + 14
+                    y: 16 + (44 - height) / 2
+                    width: parent.width - x - batteryRow.width - 32
+                    spacing: 2
+
+                    Label {
+                        width: parent.width
+                        text: card.p.name ?? ""
+                        font.pixelSize: 16
+                        font.weight: root.calm ? Font.DemiBold : Font.Bold
+                    }
+                    Label {
+                        width: parent.width
+                        text: card.p.connected ? card.p.via : card.p.reason || "Not connected"
+                        font.pixelSize: 12
+                        color: Theme.tok.fgFaint
+                    }
+                }
+                Row {
+                    id: batteryRow
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 16
+                    y: 16 + (44 - height) / 2
+                    visible: (card.p.battery ?? -1) >= 0
+                    spacing: 6
+
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "battery"
+                        size: 18
+                        level: card.p.battery ?? 0
+                        color: Theme.tok.fgMuted
+                    }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        // Tether's figure from the hands-free indicator is a 20% step.
+                        text: card.p.battery_step ? `${card.p.battery - 20}–${card.p.battery}%` : (card.p.battery ?? 0) + "%"
+                        font.pixelSize: 13
+                        color: Theme.tok.fgMuted
+                    }
+                }
+                Label {
+                    visible: !card.p.wifi
+                    x: 16
+                    y: 16 + 44 + 14
+                    width: parent.width - 32
+                    height: 36
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Files and the clipboard go over Wi-Fi: open Tether on the phone, on the same network."
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+                Row {
+                    visible: card.p.wifi === true
+                    x: 16
+                    y: 16 + 44 + 14
+                    spacing: 8
+
+                    Repeater {
+                        model: [["upload", "Send files", "phone.send"]]
+
+                        Rectangle {
+                            required property var modelData
+
+                            width: actionRow.implicitWidth + 22
+                            height: 36
+                            radius: 18
+                            color: Theme.dark ? Qt.rgba(1, 1, 1, root.calm ? .07 : .1) : Qt.rgba(1, 1, 1, .7)
+
+                            Hit {
+                                anchors.fill: parent
+                                onClicked: Pocod.call(parent.modelData[2], {})
+                            }
+                            Row {
+                                id: actionRow
+
+                                x: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 6
+
+                                Icon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    icon: modelData[0]
+                                    size: 14
+                                    color: Theme.tok.fgMuted
+                                }
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData[1]
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Settings › Bluetooth › a headset (board HHeadphones): its drawing, name, link and
+        // battery, per bud for AirPods.
+        Component {
+            id: headsetCard
+
+            Rectangle {
+                id: hcard
+
+                readonly property var b: blockLoader.modelData
+
+                height: 14 + 72 + 14
+                radius: root.calm ? 20 : 18
+                color: Theme.tok.bgField
+
+                Rectangle {
+                    x: 16
+                    y: 14
+                    width: 72
+                    height: 72
+                    radius: 18
+                    color: root.calm ? (Theme.dark ? Qt.rgba(1, 1, 1, .04) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, .04)) : Qt.alpha(Theme.tok.accent, Theme.dark ? .08 : .06)
+
+                    HeadsetArt {
+                        anchors.centerIn: parent
+                        buds: hcard.b.buds
+                    }
+                }
+                Column {
+                    x: 16 + 72 + 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - x - batLabel.width - 32
+                    spacing: 2
+
+                    Label {
+                        width: parent.width
+                        text: hcard.b.name
+                        font.pixelSize: 16
+                        font.weight: root.calm ? Font.DemiBold : Font.Bold
+                    }
+                    Label {
+                        width: parent.width
+                        text: hcard.b.via()
+                        font.pixelSize: 12
+                        color: Theme.tok.fgFaint
+                    }
+                }
+                Label {
+                    id: batLabel
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: hcard.b.bat()
+                    font.pixelSize: 13
+                    color: Theme.tok.fgMuted
+                }
+            }
+        }
         Component {
             id: about
 
@@ -1859,6 +2049,181 @@ Scope {
                     font.pixelSize: 11
                     font.weight: Font.Bold
                     color: Theme.tok.fgMuted
+                }
+            }
+        }
+    }
+
+    // The board's drawing of a pair of earbuds or over-ear headphones, 56 px, from its 64 px
+    // viewBox; each bud as the board draws it in its own 48 px box.
+    component HeadsetArt: Item {
+        id: art
+
+        property bool buds: true
+        readonly property color fill: root.calm ? (Theme.dark ? Qt.rgba(1, 1, 1, .10) : "#FFFFFF") : Qt.alpha(Theme.tok.accent, Theme.dark ? .22 : .14)
+        readonly property color tip: root.calm ? (Theme.dark ? Qt.rgba(1, 1, 1, .04) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, .06)) : Qt.alpha(Theme.tok.accent, Theme.dark ? .12 : .08)
+        readonly property color line: root.calm ? Theme.tok.fgMuted : Theme.tok.accent
+
+        width: 56
+        height: 56
+
+        Item {
+            width: 64
+            height: 64
+            scale: 56 / 64
+            transformOrigin: Item.TopLeft
+
+            HeadsetBud {
+                visible: art.buds
+                fill: art.fill
+                tip: art.tip
+                line: art.line
+                transform: [
+                    Scale {
+                        xScale: .95
+                        yScale: .95
+                    },
+                    Translate {
+                        x: -2
+                        y: 4
+                    }
+                ]
+            }
+            HeadsetBud {
+                visible: art.buds
+                fill: art.fill
+                tip: art.tip
+                line: art.line
+                transform: [
+                    Scale {
+                        xScale: -.95
+                        yScale: .95
+                    },
+                    Translate {
+                        x: 66
+                        y: 14
+                    }
+                ]
+            }
+            Shape {
+                visible: !art.buds
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+
+                ShapePath {
+                    strokeColor: art.line
+                    strokeWidth: 2.4
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathSvg {
+                        path: "M12 36v-8a20 20 0 0 1 40 0v8"
+                    }
+                }
+                ShapePath {
+                    strokeColor: Qt.alpha(art.line, .5)
+                    strokeWidth: 1.2
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathSvg {
+                        path: "M15 27a17 17 0 0 1 34 0"
+                    }
+                }
+                ShapePath {
+                    strokeColor: art.line
+                    strokeWidth: 1.6
+                    fillColor: art.fill
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg {
+                        path: "M12 31h2a6 6 0 0 1 6 6v11a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-11a6 6 0 0 1 6 -6z M50 31h2a6 6 0 0 1 6 6v11a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-11a6 6 0 0 1 6 -6z"
+                    }
+                }
+                ShapePath {
+                    strokeColor: Qt.alpha(art.line, .55)
+                    strokeWidth: 1.2
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathSvg {
+                        path: "M17 35v15M47 35v15"
+                    }
+                }
+            }
+        }
+
+    }
+
+    // One earbud of HeadsetArt, in the board's 48 px box.
+    component HeadsetBud: Item {
+        id: bud
+
+        property color fill
+        property color tip
+        property color line
+
+        width: 48
+        height: 48
+
+        // The ear tip behind the body, tilted 16° as the board draws it.
+        Shape {
+            x: 9.2 - 3.9
+            y: 13.6 - 5.3
+            width: 7.8
+            height: 10.6
+            rotation: -16
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeColor: bud.line
+                strokeWidth: 1.6
+                fillColor: bud.tip
+                PathSvg {
+                    path: "M0 5.3a3.9 5.3 0 1 0 7.8 0a3.9 5.3 0 1 0 -7.8 0z"
+                }
+            }
+        }
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeColor: bud.line
+                strokeWidth: 1.6
+                fillColor: bud.fill
+                joinStyle: ShapePath.RoundJoin
+                PathSvg {
+                    path: "M23.7 24.1L26.1 41.5A3.6 3.6 0 0 0 33.2 40.6L29.6 20A10.5 10.5 0 1 0 23.7 24.1Z"
+                }
+            }
+            ShapePath {
+                fillColor: Qt.alpha(bud.line, .75)
+                strokeColor: "transparent"
+                PathSvg {
+                    path: "M23.9 9.8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z"
+                }
+            }
+            ShapePath {
+                strokeColor: Qt.alpha(bud.line, .55)
+                strokeWidth: 1.3
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                PathSvg {
+                    path: "M26 37.4L32.2 36.6"
+                }
+            }
+        }
+        // The tip's opening, over the body.
+        Shape {
+            x: 14.2 - 1.4
+            y: 12.6 - 2.5
+            width: 2.8
+            height: 5
+            rotation: -16
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                fillColor: Qt.alpha(bud.line, .45)
+                strokeColor: "transparent"
+                PathSvg {
+                    path: "M0 2.5a1.4 2.5 0 1 0 2.8 0a1.4 2.5 0 1 0 -2.8 0z"
                 }
             }
         }

@@ -1,8 +1,13 @@
 {
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+  # The iPhone's side of Settings › Phone and the AirPods extras (boards HContinuity, HHeadphones).
+  inputs.tether = {
+    url = "github:zackb/tether";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
   outputs =
-    { self, nixpkgs }:
+    { self, nixpkgs, tether }:
     let
       forAll = f: nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" ] (system: f nixpkgs.legacyPackages.${system});
     in
@@ -51,6 +56,12 @@
           '';
           meta.mainProgram = "pocod";
         };
+
+        # Tether without tether-dialog: tetherd then leaves pairing to the clients on its socket,
+        # and poco draws it (Pair.qml). With the helper on PATH, its own dialog shows instead.
+        tether = tether.packages.${pkgs.stdenv.hostPlatform.system}.tether.overrideAttrs (old: {
+          postInstall = old.postInstall + "rm $out/bin/tether-dialog\n";
+        });
 
         # nixpkgs dropped manrope when its upstream source was pulled; this is Google Fonts' copy.
         manrope =
@@ -136,10 +147,12 @@
             pkgs.wtype
             pkgs.bubblewrap
             self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors
+            # tether and tetherd, for `tether bt setup` and Settings › Phone.
+            self.packages.${pkgs.stdenv.hostPlatform.system}.tether
 
             (pkgs.writeShellApplication {
               name = "dev";
-              runtimeInputs = [ pkgs.cargo pkgs.quickshell ];
+              runtimeInputs = [ pkgs.cargo pkgs.quickshell self.packages.${pkgs.stdenv.hostPlatform.system}.tether ];
               text = ''
                 root=$(git rev-parse --show-toplevel)
                 if [ $# -gt 0 ]; then
@@ -163,7 +176,10 @@
                 done
                 if [ ''${#running[@]} -gt 0 ]; then systemctl --user stop "''${running[@]}"; fi
                 "''${CARGO_TARGET_DIR:-$root/daemon/target}/debug/pocod" &
-                trap 'kill %1; if [ ''${#running[@]} -gt 0 ]; then systemctl --user start "''${running[@]}"; fi' EXIT
+                # tetherd for the phone. One already running (the installed user service) holds
+                # Tether's runtime lock, and then this one exits by itself.
+                tetherd > /dev/null 2>&1 &
+                trap 'kill %1 %2 2>/dev/null; if [ ''${#running[@]} -gt 0 ]; then systemctl --user start "''${running[@]}"; fi' EXIT
                 quickshell -p "$root/shell"
               '';
             })
@@ -266,7 +282,8 @@
           POCO_CHARS = self.packages.${pkgs.stdenv.hostPlatform.system}.chars;
 
           MOTD = ''
-            dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones
+            dev [--worktree <name>]  run pocod, tetherd and the shell from here, in place of the installed ones
+            tether bt setup          what Bluetooth still needs for the phone
             check                    format, lint, test, and load the shell headless
             shot <png> [cmd...]      render the shell headless, after running each command
           '';

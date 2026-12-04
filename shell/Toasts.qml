@@ -7,6 +7,9 @@ import qs.kit
 // Toasts (board HNotify). Top right, and never take focus: mod+↵ runs the default action
 // of the newest, mod+shift+↵ its second, mod+⌫ dismisses it. One toast shows in full;
 // more stack compact, newest on top, three at most. Critical ones never time out.
+// A notification with an "inline-reply" action (a message from the phone, through Tether)
+// gets a reply field; clicking it gives the toast the keyboard, and it stays while you type.
+// One with Tether's "copy-code" shows the one-time code big, with Copy.
 Scope {
     id: root
 
@@ -18,6 +21,8 @@ Scope {
     property int top: 0
     // While the panel is open its notifications column shows them already.
     property bool hidden: false
+    // The toast whose reply field has the keyboard: it doesn't time out.
+    property int replying: -1
 
     readonly property int visibleCount: toasts.filter(t => !leaving.includes(t.id)).length
     readonly property bool stacked: visibleCount > 1
@@ -47,10 +52,11 @@ Scope {
         leaving = leaving.filter(l => l !== id);
     }
 
-    // The default action first, then the others in the app's order.
+    // The default action first, then the others in the app's order. The reply field and the
+    // code's Copy draw their own.
     function actions(n) {
         const first = n.actions.filter(a => a[0] === "default");
-        return first.concat(n.actions.filter(a => a[0] !== "default")).map(a => ({
+        return first.concat(n.actions.filter(a => !["default", "inline-reply", "copy-code"].includes(a[0]))).map(a => ({
                     key: a[0],
                     label: a[0] === "default" && (a[1] === "" || a[1] === "default") ? "Open" : a[1]
                 }));
@@ -101,7 +107,7 @@ Scope {
         onTriggered: {
             root.now = Date.now();
             for (const t of root.toasts)
-                if (t.urgency < 2 && root.now - t.shownAt > (Pocod.config.notifications?.toast ?? 6) * 1000)
+                if (t.urgency < 2 && t.id !== root.replying && root.now - t.shownAt > (Pocod.config.notifications?.toast ?? 6) * 1000)
                     root.leave(t.id);
         }
     }
@@ -119,6 +125,12 @@ Scope {
             readonly property bool critical: n.urgency === 2
             readonly property bool last: index === Math.min(root.toasts.length, Theme.tok.toastMaxVisible) - 1
             readonly property int more: root.toasts.length - Theme.tok.toastMaxVisible
+            readonly property bool replies: n.actions.some(a => a[0] === "inline-reply")
+            // "482 913": six digits in two halves, as the board shows a code.
+            readonly property string code: {
+                const c = n.actions.some(a => a[0] === "copy-code") ? (Pocod.phone.code ?? "") : "";
+                return /^\d{6}$/.test(c) ? c.slice(0, 3) + " " + c.slice(3) : c;
+            }
 
             anchors {
                 top: true
@@ -133,7 +145,7 @@ Scope {
             visible: !root.hidden
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.namespace: "poco-toast"
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: window.replies && window.full ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             mask: Region {
                 item: content
             }
@@ -303,7 +315,7 @@ Scope {
 
                                 Label {
                                     width: parent.width
-                                    visible: text !== ""
+                                    visible: text !== "" && window.code === ""
                                     text: window.n.body ?? ""
                                     textFormat: Text.StyledText
                                     wrapMode: Text.Wrap
@@ -311,6 +323,128 @@ Scope {
                                     color: Theme.tok.fgMuted
                                     lineHeight: 19
                                     lineHeightMode: Text.FixedHeight
+                                }
+
+                                // The one-time code, and Copy: pocod copies it without history.
+                                Item {
+                                    visible: window.code !== ""
+                                    width: parent.width
+                                    height: 46
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: window.code
+                                        font.family: Theme.tok.fontMono
+                                        font.pixelSize: 28
+                                        font.weight: Font.Medium
+                                        font.letterSpacing: 28 * .08
+                                        color: Theme.tok.fg
+                                    }
+                                    Rectangle {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: copyRow.implicitWidth + 24
+                                        height: 38
+                                        radius: 19
+                                        color: Theme.tok.goBg
+
+                                        Hit {
+                                            anchors.fill: parent
+                                            onClicked: {
+                                                Pocod.call("notif.action", { n: window.n.id, key: "copy-code" });
+                                                root.leave(window.n.id);
+                                            }
+                                        }
+                                        Row {
+                                            id: copyRow
+
+                                            x: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 6
+
+                                            Icon {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                icon: "copy"
+                                                size: 14
+                                                color: Theme.tok.goFg
+                                            }
+                                            Label {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: "Copy"
+                                                font.pixelSize: 13
+                                                font.weight: Font.Bold
+                                                color: Theme.tok.goFg
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Reply in place: ↵ sends, and the toast goes.
+                                Item {
+                                    visible: window.replies
+                                    width: parent.width
+                                    height: 8 + 42
+
+                                    Rectangle {
+                                        y: 8
+                                        width: parent.width
+                                        height: 42
+                                        radius: 21
+                                        color: Theme.tok.bgField
+                                        border.width: replyInput.activeFocus ? 1 : 0
+                                        border.color: Qt.alpha(Theme.tok.accent, Theme.skin === "glass" ? .6 : .55)
+
+                                        TextInput {
+                                            id: replyInput
+
+                                            function send() {
+                                                if (text.trim() === "")
+                                                    return;
+                                                Pocod.call("notif.reply", { n: window.n.id, text: text });
+                                                root.leave(window.n.id);
+                                            }
+
+                                            x: 14
+                                            width: parent.width - x - 44
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            clip: true
+                                            font.family: Theme.tok.fontUi
+                                            font.pixelSize: 14
+                                            color: Theme.tok.fg
+                                            selectionColor: Qt.alpha(Theme.tok.accent, .4)
+                                            onActiveFocusChanged: root.replying = activeFocus ? window.n.id : (root.replying === window.n.id ? -1 : root.replying)
+                                            onAccepted: send()
+                                            Keys.onEscapePressed: focus = false
+
+                                            Label {
+                                                visible: replyInput.text === ""
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: "Reply…"
+                                                font.pixelSize: 14
+                                                color: Theme.tok.fgFaint
+                                            }
+                                        }
+                                        Rectangle {
+                                            anchors.right: parent.right
+                                            anchors.rightMargin: 4
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 34
+                                            height: 34
+                                            radius: 17
+                                            color: Theme.tok.goBg
+
+                                            Hit {
+                                                anchors.fill: parent
+                                                onClicked: replyInput.send()
+                                            }
+                                            Icon {
+                                                anchors.centerIn: parent
+                                                icon: "chevron"
+                                                size: 14
+                                                color: Theme.tok.goFg
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Flow {
