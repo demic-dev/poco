@@ -23,6 +23,8 @@ Scope {
     property bool hidden: false
     // The toast whose reply field has the keyboard: it doesn't time out.
     property int replying: -1
+    // A capture's toast is showing: the toast keys are its own then (Recording.qml).
+    property bool yields: false
 
     readonly property int visibleCount: toasts.filter(t => !leaving.includes(t.id)).length
     readonly property bool stacked: visibleCount > 1
@@ -92,7 +94,7 @@ Scope {
                 root.add(msg.n);
             else if (msg.event === "closed")
                 root.leave(msg.n);
-            else if (msg.event === "ui" && msg.surface === "toast") {
+            else if (msg.event === "ui" && msg.surface === "toast" && !root.yields) {
                 const newest = root.toasts.find(t => !root.leaving.includes(t.id));
                 if (newest)
                     root.act(newest, msg.do);

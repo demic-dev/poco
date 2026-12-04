@@ -60,6 +60,19 @@ languages = ["en"]
 tips = true
 favourites = ["—", "→", "é", "°", "✓"]
 
+[capture]
+save = true
+folder = "~/Pictures/Screenshots"
+name = "%Y-%m-%d_%H%M%S"
+format = "png"
+copy = true
+pointer = false
+video = "mp4"
+fps = 60
+mic = true
+system = true
+countdown = 3
+
 [phone]
 messages = true
 contacts = true
@@ -75,6 +88,8 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.theme", &["dark", "light", "auto"]),
     ("appearance.motion", &["full", "reduced", "off"]),
     ("appearance.keys", &["pc", "mac"]),
+    ("capture.format", &["png", "jpg"]),
+    ("capture.video", &["mp4", "webm", "gif"]),
     ("strip.mode", &["hidden", "events", "always"]),
     ("windows.switcher", &["alt", "mod", "off"]),
     ("pointer.style", &["skin", "inverted", "custom"]),
@@ -335,7 +350,32 @@ fn validate(config: &Value) -> Vec<String> {
             problems.push(format!("{key}: expected seconds, or 0 for never"));
         }
     }
-    for key in ["phone.messages", "phone.contacts"] {
+    for key in ["capture.folder", "capture.name"] {
+        if !get(config, key).as_str().is_some_and(|s| !s.is_empty()) {
+            problems.push(format!("{key}: expected a path or a name"));
+        }
+    }
+    if !get(config, "capture.fps")
+        .as_u64()
+        .is_some_and(|f| [30, 60].contains(&f))
+    {
+        problems.push("capture.fps: expected 30 or 60".into());
+    }
+    if !get(config, "capture.countdown")
+        .as_u64()
+        .is_some_and(|s| [0, 3, 5].contains(&s))
+    {
+        problems.push("capture.countdown: expected 0, 3 or 5 seconds".into());
+    }
+    for key in [
+        "capture.save",
+        "capture.copy",
+        "capture.pointer",
+        "capture.mic",
+        "capture.system",
+        "phone.messages",
+        "phone.contacts",
+    ] {
         if !get(config, key).is_boolean() {
             problems.push(format!("{key}: expected true or false"));
         }

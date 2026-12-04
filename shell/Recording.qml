@@ -7,8 +7,10 @@ import qs.kit
 // - {"event":"capture","state":"recording"|"paused"|"idle","seconds","mic"}: the chip that
 //   stays for the whole recording and can't be hidden.
 // - {"event":"captured","kind":"shot"|"video","path","thumb","bytes","seconds"}: the quiet
-//   confirmation, gone after 4 s.
-// pocod's capture backend isn't built, so neither comes yet.
+//   confirmation, gone after 4 s. `saved` false: a screenshot only on the clipboard
+//   (capture.save off), with Save in place of folder.
+// While the toast shows, the toast keys are its own: mod+↵ the first action, mod+shift+↵ the
+// second (folder, or Save; mod+o is niri's overview), mod+⌫ delete, mod+shift+c copy path.
 PanelWindow {
     id: root
 
@@ -37,9 +39,22 @@ PanelWindow {
         return path.startsWith(home) ? path.slice(home.length) : path;
     }
 
+    // [keys, label, op], in the toast's order.
+    readonly property var actions: !done ? [] : video ? [["mod+↵", "play", "capture.play"], ["mod+shift+↵", "folder", "capture.folder"], ["mod+shift+c", "copy path", "capture.copy"]] : done.saved === false ? [["mod+↵", "edit", "capture.edit"], ["mod+shift+↵", "save", "capture.keep"]] : [["mod+↵", "edit", "capture.edit"], ["mod+shift+↵", "folder", "capture.folder"], ["mod+⌫", "delete", "capture.delete"]]
+
     function act(op) {
         Pocod.call(op, { path: done.path });
         done = null;
+    }
+
+    // `poco ui surface=toast do=…`, from the toast keys.
+    function key(what) {
+        const keys = { open: "mod+↵", second: "mod+shift+↵", dismiss: "mod+⌫", copy: "mod+shift+c" }[what];
+        const action = actions.find(a => a[0] === keys);
+        if (action)
+            act(action[2]);
+        else if (what === "dismiss")
+            done = null;
     }
 
     anchors.top: true
@@ -80,6 +95,8 @@ PanelWindow {
             } else if (msg.event === "captured") {
                 root.done = msg;
                 hold.restart();
+            } else if (msg.event === "ui" && msg.surface === "toast" && root.done) {
+                root.key(msg.do);
             }
         }
     }
@@ -243,7 +260,7 @@ PanelWindow {
             }
             Label {
                 width: parent.width
-                text: !root.done ? "" : root.video ? root.homeless(root.done.path) + " " + (root.done.bytes / 1e6).toFixed(1) + " MB" : "Saved to " + root.homeless(root.done.path.slice(0, root.done.path.lastIndexOf("/")))
+                text: !root.done ? "" : root.video ? root.homeless(root.done.path) + " " + (root.done.bytes / 1e6).toFixed(1) + " MB" : root.done.saved === false ? "Not saved" : "Saved to " + root.homeless(root.done.path.slice(0, root.done.path.lastIndexOf("/")))
                 font.pixelSize: 12
                 color: Theme.tok.fgFaint
             }
@@ -252,20 +269,16 @@ PanelWindow {
                 topPadding: 6
                 spacing: 12
 
-                Hint {
-                    keys: "mod+↵"
-                    label: root.video ? "play" : "edit"
-                    onClicked: root.act(root.video ? "capture.play" : "capture.edit")
-                }
-                Hint {
-                    keys: "mod+o"
-                    label: "folder"
-                    onClicked: root.act("capture.folder")
-                }
-                Hint {
-                    keys: root.video ? "mod+shift+c" : "mod+⌫"
-                    label: root.video ? "copy path" : "delete"
-                    onClicked: root.act(root.video ? "capture.copy" : "capture.delete")
+                Repeater {
+                    model: root.actions
+
+                    Hint {
+                        required property var modelData
+
+                        keys: modelData[0]
+                        label: modelData[1]
+                        onClicked: root.act(modelData[2])
+                    }
                 }
             }
         }

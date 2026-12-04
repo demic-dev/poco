@@ -20,7 +20,7 @@ check    # format, lint, test, and load the shell headless
 shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=dark'
 ```
 
-`dev` stops the installed `pocod` and `poco-shell` user services that are running, and starts them again when it exits, on Ctrl+C or otherwise. It also starts tetherd for the phone, which exits by itself when one runs already. `tether` and `tetherd` are on the dev shell's `PATH`. In fish, `dev --worktree <Tab>` lists the worktrees.
+`dev` stops the installed `pocod` and `poco-shell` user services that are running, and starts them again when it exits, on Ctrl+C or otherwise. It also starts tetherd for the phone, which exits by itself when one runs already. The dev shell's `PATH` has `tether` and `tetherd`, and what pocod's package gives pocod for screenshots and recording (grim, wf-recorder, ffmpeg, satty, pactl), since `dev` runs a plain cargo build. In fish, `dev --worktree <Tab>` lists the worktrees.
 
 `shot` runs each argument as a command in a headless session (its own sway, D-Bus, PipeWire with one silent sink, and pocod, with `poco` on `PATH`), then saves a screenshot. Send keys with one `wtype` per sequence: `'wtype -s 300 -k Down -s 300 -k Return'`. `POCO_CONFIG=<file>` starts it from that config.
 
@@ -132,6 +132,19 @@ skin_tone = "none" # emoji skin tone: "none", "light", "medium-light", "medium",
 languages = ["en"] # whose CLDR names search finds: ["en", "it"] finds → as "freccia" too
 tips = true        # one tip with the Compose keys after the third insert of a character in a day
 favourites = ["—", "→", "é", "°", "✓"]  # first in `;` before you type
+
+[capture]
+save = true        # false: screenshots go only to the clipboard, until the toast's save
+folder = "~/Pictures/Screenshots"
+name = "%Y-%m-%d_%H%M%S" # strftime
+format = "png"     # "png" or "jpg"
+copy = true        # a region shot goes to the clipboard too
+pointer = false    # the bar's p starts on or off
+video = "mp4"      # "mp4", "webm" or "gif"
+fps = 60           # 30 or 60
+mic = true         # the bar's m and a start on or off
+system = true
+countdown = 3      # seconds before a recording starts: 0, 3 or 5
 
 [phone]
 messages = true    # Tether keeps the phone's messages here; false lets another computer have them
@@ -260,7 +273,7 @@ pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the sy
 
 ## Settings
 
-`poco ui surface=settings` (or `section=Sound`), "Settings" in the palette, or the sliders button beside the Controls title in the expanded strip opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents, Screenshots & recording and Usage show why they are off, and Phone says when Tether isn't running.
+`poco ui surface=settings` (or `section=Sound`), "Settings" in the palette, or the sliders button beside the Controls title in the expanded strip opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. Dimmed rows aren't built yet. Voice, Agents and Usage show why they are off, and Phone says when Tether isn't running.
 
 ### Make permanent
 
@@ -268,17 +281,22 @@ When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings 
 
 ## Undo
 
-mod+z undoes the last thing the shell did through pocod, and mod+shift+z does it again: settings changes, the do not disturb, Wi-Fi, Bluetooth, night light and Espresso toggles, and notifications removed or cleared. pocod keeps the last 20 for 30 minutes, in memory. A pill at the bottom says what came back. `> undo` in the palette lists them; a row undoes everything down to it. ctrl+z in Settings is the same undo. What happens inside an app is the app's own ctrl+z.
+mod+z undoes the last thing the shell did through pocod, and mod+shift+z does it again: settings changes, the do not disturb, Wi-Fi, Bluetooth, night light and Espresso toggles, notifications removed or cleared, and a screenshot deleted. pocod keeps the last 20 for 30 minutes, in memory. A pill at the bottom says what came back. `> undo` in the palette lists them; a row undoes everything down to it. ctrl+z in Settings is the same undo. What happens inside an app is the app's own ctrl+z.
 
 ## Screenshots and recording
 
-The frontend is here; pocod's backend isn't built, and says so where it is used.
+The capture bar (`poco ui surface=capture`, `kind=video`; Print, or "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. The options start as `[capture]` in `config.toml` says and last until the shell restarts.
 
-- The capture bar (`poco ui surface=capture`, `kind=video`; "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. Print stays on your own screenshot tool until capturing works.
-  - Region opens the selector first: drag to draw, a handle to resize, inside to move; arrows move by 10 px (alt for 1 px), shift+arrows resize, ↵ takes it, Esc goes back to the bar. The label shows size and position in real pixels. Snapping to a window isn't there: Quickshell has no window geometry on niri.
-  - A screenshot delay counts down on screen first; Esc cancels.
-  - pocod refuses the capture, and the bar comes back saying why.
-  - The recording chip (top right, with pause and stop keys) and the "done" toast (thumbnail, where it was saved, edit or play, folder, delete or copy path) draw from pocod's `capture` and `captured` events, which the backend will send. Their shapes are at the top of `shell/Recording.qml`.
+- Region opens the selector first: drag to draw, a handle to resize, inside to move; arrows move by 10 px (alt for 1 px), shift+arrows resize, ↵ takes it, Esc goes back to the bar. The label shows size and position in real pixels. Snapping to a window isn't there: Quickshell has no window geometry on niri.
+- A delay counts down on screen first; Esc cancels. A recording counts down `capture.countdown` seconds.
+- A region is taken with grim, a window or a screen by niri (`screenshot-window`, `screenshot-screen` with a path), which draws a window whole even when something covers it. niri also copies those two to the clipboard, whatever `capture.copy` says. grim writes PNG and JPEG, not the board's WebP.
+- A screenshot goes to `capture.folder` as `capture.name` (strftime), and to the clipboard. The "done" toast offers edit (satty), folder and delete; delete moves it to the trash, and mod+z puts it back. With `capture.save = false` (Settings: Save automatically) it goes only to the clipboard, and the toast's save keeps it.
+- While the toast shows, the toast keys are its own: mod+↵ edit (or play), mod+shift+↵ folder (or save), mod+⌫ delete, mod+shift+c copy a recording's path. mod+o, the board's key for folder, is niri's overview.
+- Recording a window works for a floating one only: niri doesn't say where a tiled window is, so the bar comes back and says so.
+- Recording is wf-recorder, into `~/Videos` as `2026-12-04 14-32.mp4`, at `capture.fps`. wf-recorder takes one audio source: with both the microphone and the system sound on, pocod loops them into a null sink (`pactl load-module`) and records that. The chip at the top right stays for the whole recording; mod+shift+p pauses and resumes, mod+shift+r stops. wf-recorder can't pause, so each pause ends a stretch and stop joins them with ffmpeg; WebM and GIF are converted from that at the end.
+- If pocod can't capture, the bar comes back and says why.
+
+Keys in `poco.kdl`: Print opens the bar, shift+Print and mod+shift+s take a region now, alt+Print the focused window, mod+shift+r starts or stops a recording (`poco capture.toggle`), mod+shift+p pauses it (`poco capture.pause`). They replace any of your own binds on the same keys, since `poco.kdl` comes last.
 
 ## Phone
 

@@ -9,6 +9,7 @@ ShellRoot {
     Toasts {
         top: strip.shown ? 12 + strip.barHeight - 2 : 0
         hidden: strip.panelOpen
+        yields: recording.done !== null
     }
     Osd {
         quiet: strip.volumeShown
@@ -39,6 +40,8 @@ ShellRoot {
     Capture {}
     Pair {}
     Recording {
+        id: recording
+
         top: strip.shown ? 12 + strip.barHeight - 2 : 0
     }
 

@@ -47,9 +47,10 @@
             install -Dm444 ${./nix/portal/poco.portal} $out/share/xdg-desktop-portal/portals/poco.portal
             install -Dm444 ${./nix/portal/org.freedesktop.impl.portal.desktop.poco.service} $out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.poco.service
           '';
-          # The calculator, clipboard history, night light, volume, shell sounds, themes and typing characters.
+          # The calculator, clipboard history, night light, volume, shell sounds, themes, typing
+          # characters, screenshots and recording.
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype pkgs.bubblewrap pkgs.curl pkgs.cups pkgs.xdg-utils self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype pkgs.bubblewrap pkgs.curl pkgs.cups pkgs.xdg-utils pkgs.grim pkgs.wf-recorder pkgs.ffmpeg pkgs.satty pkgs.pulseaudio self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
               --set-default POCO_CURSORS ${./cursors} \
               --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo \
               --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars}
@@ -149,6 +150,12 @@
             self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors
             # tether and tetherd, for `tether bt setup` and Settings › Phone.
             self.packages.${pkgs.stdenv.hostPlatform.system}.tether
+            # What pocod's package puts on its PATH for screenshots and recording, for `dev`'s pocod.
+            pkgs.grim
+            pkgs.wf-recorder
+            pkgs.ffmpeg
+            pkgs.satty
+            pkgs.pulseaudio
 
             (pkgs.writeShellApplication {
               name = "dev";
@@ -191,7 +198,7 @@
 
             (pkgs.writeShellApplication {
               name = "shot";
-              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim pkgs.dbus pkgs.libnotify pkgs.pipewire pkgs.wireplumber pkgs.wtype pkgs.libqalculate pkgs.wl-clipboard ];
+              runtimeInputs = [ pkgs.cargo pkgs.quickshell pkgs.sway pkgs.grim pkgs.dbus pkgs.libnotify pkgs.pipewire pkgs.wireplumber pkgs.wtype pkgs.libqalculate pkgs.wl-clipboard pkgs.wf-recorder pkgs.ffmpeg pkgs.pulseaudio ];
               text = ''
                 if [ $# -lt 1 ]; then
                   echo "usage: shot <file.png> ['command' ...]" >&2

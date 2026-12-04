@@ -75,6 +75,17 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
                 format!("Do not disturb is {} again", on_off(st.dnd)),
             )
         }
+        "capture.delete" => {
+            let path = req["path"].as_str()?;
+            let from = crate::capture::trashed(std::path::Path::new(path));
+            step(
+                "trash",
+                "Deleted the screenshot".into(),
+                "Screenshot",
+                vec![json!({ "op": "capture.restore", "path": path, "from": from })],
+                "The screenshot is back".into(),
+            )
+        }
         "wifi.enable" => step(
             "wifi",
             format!("Turned Wi-Fi {}", on_off(on)),

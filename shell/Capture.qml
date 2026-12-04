@@ -3,11 +3,12 @@ import Quickshell
 import Quickshell.Wayland
 import qs.kit
 
-// The capture bar (board HCapture): `poco ui surface=capture`, `kind=video` for recording.
-// Tab switches screenshot and video, 1 2 3 pick region, window or screen, one letter per
-// option (d delay, p pointer; m mic, a system audio), ↵ captures, Esc closes. The choices
-// last until the shell restarts. pocod's capture backend isn't built: the bar comes back and
-// says so.
+// The capture bar (board HCapture): `poco ui surface=capture`, `kind=video` for recording,
+// `now=region` or `now=window` for a screenshot without the bar. Tab switches screenshot and
+// video, 1 2 3 pick region, window or screen, one letter per option (d delay, p pointer; m
+// mic, a system audio), ↵ captures, Esc closes. The options start as config.toml's [capture]
+// says and last until the shell restarts. A recording counts down capture.countdown seconds.
+// If pocod can't capture, the bar comes back and says why.
 PanelWindow {
     id: root
 
@@ -15,9 +16,9 @@ PanelWindow {
     property bool video: false
     property int target: 0
     property int delay: 0
-    property bool pointer: false
-    property bool mic: true
-    property bool system: true
+    property bool pointer: Pocod.config.capture?.pointer ?? false
+    property bool mic: Pocod.config.capture?.mic ?? true
+    property bool system: Pocod.config.capture?.system ?? true
     property string why: ""
 
     readonly property bool glass: Theme.skin === "glass"
@@ -28,15 +29,16 @@ PanelWindow {
     // Region goes through the selector first; a screenshot's delay counts down on screen.
     function capture() {
         open = false;
+        const wait = video ? (Pocod.config.capture?.countdown ?? 3) : delay;
         if (target === 0)
-            select.selectRegion(video ? 0 : delay);
+            select.selectRegion(wait);
         else
-            select.countdown(null, video ? 0 : delay);
+            select.countdown(null, wait);
     }
 
     function send(region) {
         const op = video ? "capture.record" : "capture.shot";
-        const fields = { target: ["region", "window", "screen"][target], delay: delay, pointer: pointer, mic: mic, system: system };
+        const fields = { target: ["region", "window", "screen"][target], output: select.screen.name, pointer: pointer, mic: mic, system: system };
         if (region)
             fields.region = { output: select.screen.name, x: Math.round(region.x), y: Math.round(region.y), width: Math.round(region.width), height: Math.round(region.height) };
         Pocod.call(op, fields, reply => {
@@ -83,9 +85,18 @@ PanelWindow {
         function onEvent(msg) {
             if (msg.event !== "ui" || msg.surface !== "capture")
                 return;
-            root.open = true;
             root.video = msg.kind === "video";
             root.why = "";
+            if (msg.now) {
+                root.video = false;
+                root.target = msg.now === "window" ? 1 : 0;
+                if (root.target === 0)
+                    select.selectRegion(0);
+                else
+                    select.countdown(null, 0);
+                return;
+            }
+            root.open = true;
             keys.forceActiveFocus();
         }
     }

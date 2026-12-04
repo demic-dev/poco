@@ -2726,6 +2726,12 @@ Scope {
                         border.width: on ? 0 : 1
                         border.color: Theme.tok.line
 
+                        // A row with `flip` turns each chip on and off.
+                        TapHandler {
+                            enabled: !r.off && !!r.row.flip
+                            cursorShape: Qt.PointingHandCursor
+                            onTapped: r.row.flip(chip.modelData.replace(/^\*/, ""))
+                        }
                         Label {
                             id: chipLabel
 

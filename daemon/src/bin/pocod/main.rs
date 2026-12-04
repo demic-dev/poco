@@ -6,6 +6,7 @@ mod activity;
 mod agent;
 mod apply;
 mod bus;
+mod capture;
 mod chars;
 mod controls;
 mod edge;
@@ -77,6 +78,7 @@ pub struct State {
     rules: rules::Rules,
     portal: portal::Portal,
     phone: phone::Phone,
+    recording: capture::Recording,
     /// The portal backend's own connection, apart from the notification server's.
     portal_bus: Option<zbus::Connection>,
     /// Notification id → the group its Force quit or End acts on.
@@ -159,6 +161,7 @@ async fn run() -> Result<(), String> {
         rules: rules::Rules::default(),
         portal: portal::Portal::default(),
         phone: phone::Phone::default(),
+        recording: capture::Recording::default(),
         portal_bus: None,
         activity_force: Default::default(),
     }));
@@ -686,6 +689,8 @@ async fn handle(
             } else if let Some(reply) = rules::handle(op).await {
                 reply
             } else if let Some(reply) = overrides::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = capture::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = headset::handle(op, &req).await {
                 reply

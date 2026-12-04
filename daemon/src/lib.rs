@@ -12,7 +12,6 @@ const DISABLED: &[(&str, &str)] = &[
     ("words", "Plain words"),
     ("usage", "Usage"),
     ("voice", "Voice"),
-    ("capture", "Screenshot and recording"),
     ("chat", "Chats"),
     ("pw", "Bitwarden"),
     ("agent", "Agents"),

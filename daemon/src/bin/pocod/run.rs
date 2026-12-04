@@ -16,11 +16,18 @@ const CLIPBOARD_MAX: usize = 100;
 const SECRET_KEPT: Duration = Duration::from_secs(60);
 
 /// Starts `argv` as niri's child, so it gets niri's environment and activation token.
-/// Without niri (the headless checks), it starts as pocod's.
+/// Without niri (the headless checks), it starts as pocod's. A bare program name is looked up
+/// on pocod's PATH first, which holds the tools pocod's package brings (satty, xdg-open);
+/// niri's PATH may not.
 pub async fn launch(argv: &[String]) -> Result<(), String> {
-    let Some(program) = argv.first() else {
+    let Some(name) = argv.first() else {
         return Err("launch needs argv".into());
     };
+    let found = on_path(name);
+    let program = found.as_deref().unwrap_or(name);
+    let argv: Vec<String> = std::iter::once(program.to_string())
+        .chain(argv[1..].iter().cloned())
+        .collect();
     let Some(sock) = std::env::var_os("NIRI_SOCKET") else {
         return Command::new(program)
             .args(&argv[1..])
@@ -55,6 +62,17 @@ pub async fn launch(argv: &[String]) -> Result<(), String> {
 /// `qalc -t`: units, currencies and plain arithmetic, answered in one line, in metric units
 /// and euros unless you name a unit with `to`. qalc already turns feet into metres and °F
 /// into °C; for what it leaves odd, a second call converts its answer.
+/// `name`'s full path on pocod's PATH, unless it is a path already.
+fn on_path(name: &str) -> Option<String> {
+    if name.contains('/') {
+        return None;
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
 pub async fn calc(expr: &str) -> Result<String, String> {
     let answer = qalc(expr).await?;
     match better_unit(expr, &answer) {

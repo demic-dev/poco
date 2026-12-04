@@ -89,6 +89,8 @@ QtObject {
     // The AirPods Tether reaches, as plain values, so a battery change doesn't rebuild the page.
     readonly property string podsAddress: Pocod.phone.airpods.address ?? ""
     readonly property bool tetherAirpods: Pocod.phone.airpods.enabled === true
+    // What's typed in Settings › Screenshots' text fields, saved on ↵.
+    readonly property var captureForm: ({ folder: "", name: "" })
     // The open headset's card in PipeWire: {current, profiles: [{index, label}], mic}.
     property var headset: ({ profiles: [], mic: "headset" })
     readonly property var sink: Pipewire.defaultAudioSink
@@ -273,20 +275,22 @@ QtObject {
                 ])
             ]] },
         { group: "SHELL", icon: "note", title: "Notes & index", cols: [[root.notBuilt("The index")]] },
-        { group: "SHELL", icon: "camera", title: "Screenshots & recording", feature: "capture", cols: [[
+        // Board HCapture, from config.toml's [capture]. grim writes PNG and JPEG, not WebP.
+        { group: "SHELL", icon: "camera", title: "Screenshots & recording", cols: [[
                 grp("Screenshots", [
-                    off({ t: "select", l: "Save to", mono: true }, "~/Pictures/Screenshots"),
-                    off({ t: "select", l: "File name", mono: true, sub: "e.g. 2026-11-20_143205.png" }, "%Y-%m-%d_%H%M%S"),
-                    off(seg("Format", "", ["PNG", "JPG", "WebP"]), "PNG"),
-                    off(sw("Copy to clipboard"), true),
-                    off(sw("Show the pointer"), false)
+                    sw("Save automatically", "capture.save", "Off: only on the clipboard, and Save in the toast keeps it"),
+                    { t: "field", l: "Save to", key: "capture.folder", mono: true, v: Pocod.config.capture?.folder ?? "", set: v => root.captureForm.folder = v, done: () => root.captureForm.folder && root.win.set("capture.folder", root.captureForm.folder) },
+                    { t: "field", l: "File name", key: "capture.name", mono: true, sub: "e.g. 2026-11-20_143205.png", v: Pocod.config.capture?.name ?? "", set: v => root.captureForm.name = v, done: () => root.captureForm.name && root.win.set("capture.name", root.captureForm.name) },
+                    seg("Format", "capture.format", [["PNG", "png"], ["JPG", "jpg"]]),
+                    sw("Copy to clipboard", "capture.copy", "A window or a screen is copied by niri either way"),
+                    sw("Show the pointer", "capture.pointer")
                 ])
             ], [
                 grp("Recording", [
-                    off(seg("Format", "", ["MP4", "WebM", "GIF"]), "MP4"),
-                    off(seg("Frame rate", "", ["30", "60"]), "60"),
-                    off({ t: "chips", l: "Record audio" }, ["*Microphone", "*System"]),
-                    off(seg("Countdown", "", ["Off", "3 s", "5 s"]), "3 s"),
+                    seg("Format", "capture.video", [["MP4", "mp4"], ["WebM", "webm"], ["GIF", "gif"]]),
+                    seg("Frame rate", "capture.fps", [["30", 30], ["60", 60]]),
+                    { t: "chips", l: "Record audio", get: () => [Pocod.config.capture?.mic ? "*Microphone" : "Microphone", Pocod.config.capture?.system ? "*System" : "System"], flip: c => root.win.set(c === "Microphone" ? "capture.mic" : "capture.system", !Pocod.config.capture?.[c === "Microphone" ? "mic" : "system"]) },
+                    seg("Countdown", "capture.countdown", [["Off", 0], ["3 s", 3], ["5 s", 5]]),
                     { t: "key", l: "Stop recording", k: "mod+shift+r" }
                 ])
             ]] },
