@@ -251,8 +251,11 @@ pub async fn handle(
             .map(|diff| json!({ "diff": diff })),
         _ => Err(format!("{op}: unknown op")),
     };
-    // The window's button follows every change.
-    let _ = events.send(json!({ "event": "permanent" }).to_string());
+    // The window's button follows every change. Not after a read: Settings answers the event
+    // with permanent.status, so announcing that would loop.
+    if !matches!(op, "permanent.status" | "permanent.diff") {
+        let _ = events.send(json!({ "event": "permanent" }).to_string());
+    }
     // git explains over several lines; the last one says what went wrong.
     Some(result.unwrap_or_else(|e| json!({ "error": e.lines().last().unwrap_or(&e) })))
 }
