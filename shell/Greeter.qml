@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Networking
 import Quickshell.Services.Greetd
 import Quickshell.Services.UPower
+import Quickshell.Wayland
 import qs.kit
 
 // The login screen (board HLogin): the lock screen's clock and sheet, without anything
@@ -11,8 +12,20 @@ import qs.kit
 // field (alt+p shows it), restart (mod+r) and shut down (mod+p). Holding shift at ↵ starts
 // a safe session: poco's defaults, no overrides (board HCustomize). It runs in cage under
 // greetd, with a pocod of its own (POCO_GREETER) for the people, modes, look and power.
-FloatingWindow {
+PanelWindow {
     id: root
+
+    // A layer surface has no window frame. As an xdg toplevel under cage, the login screen
+    // got a minimize, maximize and close bar.
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     property var state: ({ users: [], sessions: [], last: {}, options: {}, host: "" })
     property int person: 0
@@ -125,7 +138,6 @@ FloatingWindow {
     }
 
     color: "black"
-    title: "poco-greeter"
 
     Component.onCompleted: load()
 
