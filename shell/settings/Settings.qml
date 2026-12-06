@@ -317,12 +317,15 @@ Scope {
                             Row {
                                 id: gitRow
 
+                                // Inside the 1px border, so the segments' corners are concentric with the pill's.
                                 x: 1
-                                height: parent.height
+                                y: 1
+                                height: parent.height - 2
 
                                 Rectangle {
                                     width: commitRow.implicitWidth + 19
                                     height: parent.height
+                                    radius: 8
                                     color: parent.parent.count > 0 ? Theme.tok.selectBg : "transparent"
 
                                     Hit {
@@ -381,6 +384,7 @@ Scope {
 
                                     Hit {
                                         anchors.fill: parent
+                                        radius: 8
                                         enabled: gitRow.parent.ahead > 0
                                         onClicked: root.push()
                                     }
@@ -1451,7 +1455,8 @@ Scope {
                             y: 6
                             width: parent.width - 12
                             height: 44
-                            radius: 10
+                            // The card's 14px radius less its 1px border and the 6px inset.
+                            radius: 7
                             color: Theme.tok.selectBg
                             border.color: Theme.tok.selRing
 

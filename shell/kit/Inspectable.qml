@@ -24,7 +24,7 @@ MouseArea {
     Rectangle {
         anchors.fill: parent
         anchors.margins: -2
-        radius: 8
+        radius: (root.parent?.radius ?? 0) + 2
         color: root.containsMouse ? Qt.alpha(Theme.tok.accent, .12) : "transparent"
         border.width: root.containsMouse || Inspect.picked?.name === root.name ? 1.5 : 0
         border.color: Theme.tok.accent

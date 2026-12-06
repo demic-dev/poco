@@ -2123,11 +2123,13 @@ Item {
 
             visible: slider.chip !== ""
             anchors.right: parent.right
+            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             // One width for every chip, so the sliders' tracks end together.
             width: 140
             height: 32
-            radius: 16
+            // The slider's 12px radius less the 4px inset, as the value label's margin.
+            radius: 8
             color: Theme.tok.bgField
             clip: true
 
