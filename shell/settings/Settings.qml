@@ -1219,10 +1219,9 @@ Scope {
                 id: sheet
 
                 readonly property var items: blockLoader.modelData.items
-                property var keys: []
 
                 spacing: 8
-                Component.onCompleted: Pocod.call("chars.compose", { g: items.map(i => i[0]) }, reply => sheet.keys = reply.items ?? [])
+                Component.onCompleted: Pocod.call("chars.compose", { g: items.map(i => i[0]) }, reply => sections.composeKeys = reply.items ?? [])
 
                 Label {
                     text: "Compose key cheat sheet"
@@ -1241,7 +1240,7 @@ Scope {
                         Rectangle {
                             required property var modelData
                             required property int index
-                            readonly property var seq: sheet.keys[index] ?? []
+                            readonly property var seq: sections.composeKeys[index]
 
                             width: (sheet.width - 8) / 2
                             height: 50
@@ -1269,10 +1268,11 @@ Scope {
                             Caps {
                                 id: caps
 
+                                visible: parent.seq !== undefined
                                 anchors.right: parent.right
                                 anchors.rightMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
-                                keys: parent.seq.length > 0 ? ["◆"].concat(parent.seq) : ["U+" + parent.modelData[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")]
+                                keys: parent.seq?.length > 0 ? ["◆"].concat(parent.seq) : ["U+" + parent.modelData[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")]
                             }
                         }
                     }

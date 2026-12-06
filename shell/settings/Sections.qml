@@ -19,6 +19,9 @@ QtObject {
     // the field doesn't lose the keyboard) on every key; only an error rebuilds it.
     readonly property var form: ({ server: "", user: "", password: "" })
     property string formError: ""
+    // The Compose keys of the cheat sheet's glyphs, by position. Kept here, not in the sheet: the
+    // page is rebuilt on every config change, and a new sheet would show codes until its reply.
+    property var composeKeys: []
     // Calendars in Evolution Data Server, and the link being added (changed in place, like `form`).
     property var calendars: ({ running: false, items: [] })
     readonly property var link: ({ at: "", name: "" })
