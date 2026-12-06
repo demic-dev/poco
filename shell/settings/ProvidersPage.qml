@@ -113,6 +113,7 @@ Item {
                     font.pixelSize: 13
                     color: Theme.tok.fgFaint
                 }
+                Ibeam {}
             }
         }
 
@@ -1039,6 +1040,7 @@ Item {
                                         gr.r.set?.(text)
                                     onAccepted: if (root.view === "detail" && gr.r.l === "Example")
                                         gr.r.set?.(text)
+                                    Ibeam {}
                                 }
                             }
                             Segmented {
@@ -1272,6 +1274,7 @@ Item {
                             font.pixelSize: 12
                             color: Theme.tok.fgFaint
                         }
+                        Ibeam {}
                     }
                 }
             }

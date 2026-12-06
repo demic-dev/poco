@@ -425,6 +425,7 @@ Scope {
                                                 font.pixelSize: 14
                                                 color: Theme.tok.fgFaint
                                             }
+                                            Ibeam {}
                                         }
                                         Rectangle {
                                             anchors.right: parent.right

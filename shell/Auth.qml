@@ -255,6 +255,7 @@ PanelWindow {
                                     event.accepted = true;
                                 }
                             }
+                            Ibeam {}
                         }
                         Label {
                             x: 40

@@ -598,6 +598,7 @@ Scope {
                                 }
                                 onAccepted: root.commit(text)
                                 Keys.onEscapePressed: reviewKeys.forceActiveFocus()
+                                Ibeam {}
                             }
                         }
                         Label {
@@ -738,6 +739,7 @@ Scope {
                                 font.pixelSize: 13
                                 color: Theme.tok.fgFaint
                             }
+                            Ibeam {}
                         }
                         Label {
                             anchors.right: parent.right
@@ -2572,6 +2574,7 @@ Scope {
                         anchors.fill: parent
                         anchors.margins: -6
                         enabled: !r.off
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
 
                         function at(mouse) {
                             return Math.max(0, Math.min(1, (mouse.x - 6) / 150));
@@ -2677,6 +2680,7 @@ Scope {
                         font.pixelSize: 12
                         color: Theme.tok.fgFaint
                     }
+                    Ibeam {}
                 }
             }
         }
@@ -2952,6 +2956,7 @@ Scope {
                                 visible = false;
                         }
                         Keys.onEscapePressed: r.forceActiveFocus()
+                        Ibeam {}
                     }
                 }
             }

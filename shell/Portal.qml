@@ -430,6 +430,7 @@ PanelWindow {
                                 e.accepted = true;
                             }
                         }
+                        Ibeam {}
                     }
                 }
                 Rectangle {
@@ -1294,6 +1295,7 @@ PanelWindow {
                             font.family: Theme.tok.fontMono
                             font.pixelSize: 12
                             color: Theme.tok.fg
+                            Ibeam {}
                         }
                     }
                 }

@@ -462,6 +462,7 @@ PanelWindow {
                                     }
                                     event.accepted = true;
                                 }
+                                Ibeam {}
                             }
 
                             Label {

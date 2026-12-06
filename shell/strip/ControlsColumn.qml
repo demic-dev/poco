@@ -1185,6 +1185,7 @@ Item {
                         event.accepted = true;
                     }
                 }
+                Ibeam {}
             }
             Label {
                 x: 36
@@ -2093,6 +2094,7 @@ Item {
             }
             MouseArea {
                 anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
                 onPressed: mouse => {
                     slider.dragging = true;
                     slider.drag(mouse.x, width);
