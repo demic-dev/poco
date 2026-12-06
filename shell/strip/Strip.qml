@@ -308,6 +308,7 @@ PanelWindow {
                         id: notifications
 
                         focused: root.open === "notifications"
+                        maxHeight: controls.implicitHeight
 
                         anchors.fill: parent
                         anchors.margins: 16

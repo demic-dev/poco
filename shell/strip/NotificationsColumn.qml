@@ -10,18 +10,21 @@ Item {
     property string filter: "all"
     // The app whose group → opened, shown one card per notification.
     property string openApp: ""
+    property bool earlierOpen: false
+    // The panel's body never grows past this; a longer list scrolls.
+    property real maxHeight: Infinity
     property int selected: 0
     // The panel's keys are on this column; the selection only shows while they are.
     property bool focused: true
     readonly property double now: Clock.now.getTime()
 
     readonly property var items: Pocod.notifications.slice().reverse()
-    // What the column needs to show every card without scrolling.
-    implicitHeight: top.height + 10 + list.contentHeight + 14 + keys.height
+    // What the column needs to show every card, capped at maxHeight.
+    implicitHeight: Math.min(maxHeight, top.height + 10 + list.contentHeight + 14 + keys.height)
     readonly property var cards: rows.filter(r => !r.head)
-    readonly property var rows: build(items, filter, openApp, now)
+    readonly property var rows: build(items, filter, openApp, earlierOpen, now)
 
-    function build(items, filter, openApp, now) {
+    function build(items, filter, openApp, earlierOpen, now) {
         const hour = now / 1000 - 3600;
         const recent = items.filter(n => n.time >= hour);
         const earlier = items.length - recent.length;
@@ -56,8 +59,12 @@ Item {
                     rows.push(card(list, list.length));
             }
         }
-        if (earlier > 0)
-            rows.push({ head: true, l: "Earlier", r: earlier + " more" });
+        if (earlier > 0) {
+            rows.push({ head: true, l: "Earlier", r: earlier + " more", earlier: true });
+            if (earlierOpen)
+                for (const n of items.filter(n => n.time < hour && (filter === "all" || (n.app === "poco") === (filter === "announcements"))))
+                    rows.push(card([n], 1));
+        }
         // Each card knows its place among the cards: delegates get copies, not these objects.
         let i = 0;
         for (const row of rows)
@@ -193,6 +200,7 @@ Item {
         anchors.bottomMargin: 14
         width: parent.width
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
         spacing: 10
         model: root.rows
 
@@ -226,6 +234,12 @@ Item {
                     font.weight: Font.Medium
                     color: Theme.tok.fgFaint
                 }
+            }
+
+            Hit {
+                visible: row.modelData.earlier === true
+                anchors.fill: parent
+                onClicked: root.earlierOpen = !root.earlierOpen
             }
 
             // The small stack edge under a group.
