@@ -37,6 +37,20 @@ Run these from the dev shell:
 - `check`: rustfmt, clippy with `-D warnings`, the tests, and a headless load of the shell. Any `WARN` or `ERROR` from Quickshell fails it.
 - `shot <png> ['command' …]`: renders the shell in headless sway at satie's logical size (2048x1280), with its own D-Bus, PipeWire and pocod, after running each command (`notify-send …`, `poco …`, `wtype -s 300 -k Down …`, one `wtype` per key sequence). Set `POCO_CONFIG` to a config file to start from. Fonts are the boards' (Manrope, JetBrains Mono). sway renders on the GPU's render node, so shaders (shadows, one-colour icons) show; blur doesn't, since sway has no ext-background-effect. Compare the result with the board in both skins and both themes. `shot`'s pocod uses the real system bus, so the Controls column shows and can change this laptop: never send keys or ops that toggle Wi-Fi, Bluetooth, brightness, power or Espresso from `shot`.
 
+## Workflow
+
+A request is trivial or it isn't. Trivial: a change whose whole effect is visible at a glance, like a label, an icon, copy, a token, or a one-line fix whose cause is already known. Implement it directly, no plan.
+
+A message may be a list of things to do. Then act as the orchestrator: take each item through the same workflow below, spawning a subagent per item (worktrees named per item so they don't collide), and report per item.
+
+Everything else (a new surface, a feature that needs rework, a bug whose cause isn't obvious) is planned first:
+
+1. Spawn a planning subagent on a powerful model (Kimi K3.1 Pro or GLM 5.4, else the strongest available; not the `Plan` type, which can't read the artifact spec). The plan reads the relevant boards, this file and the code, and leaves nothing to chance: how poco works, the styling and tokens, the voice and conventions, corner cases, usability, and a UX pass for consistency and coherency. Detailed enough that a weaker model can implement it to production quality.
+2. Michele approves the plan; feedback refines it until he does.
+3. Spawn an implementing subagent on a weaker model (qwen, deepseek, mimo, …) that follows the approved plan exactly, in a worktree under `.worktrees/`.
+4. Run the checks, then reply with a testing guide: how to run the worktree (`dev --worktree <name>`), what to test for every part of the change, and, where the change touches the nixos config, how to test that live (a patch or a custom nix shell).
+5. Refine back and forth until Michele approves, then commit and merge to main as usual.
+
 ## Git
 
 Work in a worktree under `.worktrees/` (ignored).
@@ -51,4 +65,4 @@ A release happens only when the user asks for one, after several fixes and featu
 - a `fix` or `perf` and nothing bigger: the patch version
 - only `docs`, `refactor`, `test`, `build`, `ci`, `style` or `chore`: no release
 
-Breaking means something the user's setup relies on changes: a `config.toml` or `poco.kdl` key, a socket op or event, a `poco` command, a home-manager option, a niri bind.
+Breaking means something the user's setup relies on changes: a `config.toml` or `poco.kdl` key, a socket op or event, a `poco` command, a home-manager option, a niri bind. A release whose bump also requires nixos config changes updates `/home/michele/nixos` in the same round.
