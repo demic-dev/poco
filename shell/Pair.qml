@@ -5,7 +5,7 @@ import qs.kit
 
 // Pairing a phone (board HContinuity): `poco ui surface=pair`, "Pair a phone" in the palette
 // or Settings › Phone. Three steps: phones found nearby (↑↓, ↵ pairs), the same code on both
-// (↵ pairs, Esc rejects), then what to share (Space switches, ↵ done). pocod drives the steps
+// (↵ pairs, Esc rejects), then what to share (↵ or Space switches, Esc done). pocod drives the steps
 // through Tether: `phone.nearby` starts a Bluetooth search, and the list is Pocod.phone.nearby
 // (iPhones asking over Wi-Fi, and iPhones BlueZ sees). After `phone.pair` come {"event":
 // "phone","step":"verify","code"} (Bluetooth only: a Wi-Fi request was already accepted on
@@ -135,6 +135,8 @@ PanelWindow {
             const count = root.step === "nearby" ? root.phones.length : root.shareRows.length;
             if (k === Qt.Key_Escape && root.step === "verify")
                 root.answer(false);
+            else if (k === Qt.Key_Escape && root.step === "done")
+                root.finish();
             else if (k === Qt.Key_Escape)
                 root.open = false;
             else if (k === Qt.Key_Up && root.step === "nearby")
@@ -149,9 +151,7 @@ PanelWindow {
                 root.pair(root.selected);
             else if (enter && root.step === "verify")
                 root.answer(true);
-            else if (enter)
-                root.finish();
-            else if (k === Qt.Key_Space && root.step === "done")
+            else if ((enter || k === Qt.Key_Space) && root.step === "done")
                 root.flip(root.selected);
             else
                 return;
