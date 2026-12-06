@@ -113,7 +113,7 @@ PanelWindow {
 
     // Hidden, only the top edge takes the pointer; open, everything does, so a click outside closes.
     mask: Region {
-        item: root.open !== "" ? veil : root.shown ? bar : edge
+        item: root.open !== "" ? veil : zone
     }
     BackgroundEffect.blurRegion: Region {
         x: bar.x
@@ -149,7 +149,7 @@ PanelWindow {
         id: leaveTimer
 
         interval: Theme.tok.peekEventHold
-        onTriggered: if (!barHover.hovered)
+        onTriggered: if (!zoneHover.hovered)
             root.peeking = false
     }
 
@@ -157,7 +157,7 @@ PanelWindow {
         id: hoverTimer
 
         interval: 300
-        onTriggered: if (!barHover.hovered && !edgeHover.hovered)
+        onTriggered: if (!zoneHover.hovered)
             root.peeking = false
     }
 
@@ -175,17 +175,24 @@ PanelWindow {
         }
     }
 
+    // The top edge, and the bar down to its bottom while it shows, as one zone. A mask hole
+    // between the edge and the bar would drop the hover of a pointer resting at the edge, so
+    // the bar would hide and show again.
     Item {
-        id: edge
+        id: zone
 
         width: parent.width
-        height: 1
+        height: root.shown ? bar.y + bar.height : 1
 
         HoverHandler {
-            id: edgeHover
+            id: zoneHover
 
-            onHoveredChanged: if (hovered)
-                root.peeking = true
+            onHoveredChanged: {
+                if (hovered)
+                    root.peeking = true;
+                else
+                    hoverTimer.restart();
+            }
         }
     }
 
@@ -239,13 +246,6 @@ PanelWindow {
                 else if (m.button === Qt.RightButton && root.panelOpen)
                     root.customizeMenu(root.columnAt(m.x), bar.x + m.x, bar.y + m.y);
             }
-        }
-
-        HoverHandler {
-            id: barHover
-
-            onHoveredChanged: if (!hovered)
-                hoverTimer.restart()
         }
 
         Header {
