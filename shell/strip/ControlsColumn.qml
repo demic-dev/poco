@@ -135,7 +135,8 @@ Item {
         if (!lists[id])
             return toggle(id);
         view = lists[id];
-        selected = 0;
+        const list = { wifi: wifiList, bt: btList, espresso: espressoList, volume: outputList, mic: inputList, power: powerList }[id];
+        selected = Math.max(0, list?.active ?? -1);
         if (id === "wifi" || id === "bt")
             autoScan.restart();
     }
@@ -1027,6 +1028,7 @@ Item {
         readonly property var others: root.wifiScan ? all.filter(n => !n.known && !n.connected) : []
         // In the order ↑↓ walks them.
         readonly property var networks: saved.concat(others)
+        readonly property int active: networks.findIndex(n => n.connected)
 
         function key(k, ctrl) {
             const n = networks[root.selected];
@@ -1222,6 +1224,7 @@ Item {
         // a search started here: BlueZ keeps what an earlier search found for a while.
         readonly property var nearby: root.btSearched ? all.filter(d => !d.paired && !d.connected && d.deviceName !== "") : []
         readonly property var devices: paired.concat(nearby)
+        readonly property int active: devices.findIndex(d => d.connected)
         readonly property string agentName: all.find(d => d.dbusPath === root.agent?.device)?.name ?? "the device"
 
         function key(k, ctrl) {
@@ -1392,6 +1395,7 @@ Item {
         ]
         // ↑↓ walk the modes, the durations, then the switches.
         readonly property int count: modes.length + untils.length + safety.length
+        readonly property int active: root.espresso.mode
 
         function choose(i) {
             if (i < modes.length)
@@ -1643,6 +1647,7 @@ Item {
         id: outputList
 
         readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
+        readonly property int active: sinks.findIndex(n => n === root.sink)
         // The AirPods' listening mode while they're the output; null for any other headset.
         readonly property var mode: Pocod.phone.airpods.mode && (root.sink?.description ?? "").includes(Pocod.phone.airpods.name) ? Pocod.phone.airpods.mode : null
 
@@ -1757,6 +1762,7 @@ Item {
         id: inputList
 
         readonly property var sources: Pipewire.nodes.values.filter(n => !n.isSink && !n.isStream && n.audio)
+        readonly property int active: sources.findIndex(n => n === root.source)
 
         function key(k) {
             const n = sources[root.selected];
@@ -1804,6 +1810,7 @@ Item {
 
         readonly property var battery: UPower.displayDevice
         readonly property var names: ({ "power-saver": "Power saver", balanced: "Balanced", performance: "Performance" })
+        readonly property int active: root.profiles.indexOf(root.profile)
 
         function key(k) {
             const p = root.profiles[root.selected];
