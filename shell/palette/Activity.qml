@@ -41,10 +41,13 @@ Item {
         }
         return out;
     }
-    // The order rows show in, as keys: it holds still while you move through the list, so
-    // rows don't slide away under the keys, and catches up 3 s after the last one.
+    // The order rows show in, as keys: frozen while the list shows, so rows never slide
+    // around under the keys or the eyes; only their values change. Taken again by the first
+    // sample after opening and whenever the sort changes (Tab). Apps that start meanwhile go
+    // to the bottom.
     property var order: []
-    property double holdUntil: 0
+    // Each app's children by name, frozen the same way.
+    property var kidOrder: ({})
     readonly property var apps: {
         const q = query.trim().toLowerCase();
         const list = (snap.apps ?? []).map(a => Object.assign({}, a, look(a))).filter(a => q === "" || q === "sys" || a.title.toLowerCase().includes(q) || a.cmd.toLowerCase().includes(q) || a.pids.some(p => String(p) === q));
@@ -56,7 +59,7 @@ Item {
         for (const [i, a] of apps.entries()) {
             out.push({ app: a, rank: i + 1 });
             if (a.key === expanded)
-                for (const k of a.children)
+                for (const k of kidsOf(a))
                     out.push({ app: a, kid: k });
         }
         return out;
@@ -74,6 +77,13 @@ Item {
 
     function reorder() {
         order = (snap.apps ?? []).slice().sort(compare).map(a => a.key);
+        kidOrder = Object.fromEntries((snap.apps ?? []).map(a => [a.key, a.children.map(k => k.name)]));
+    }
+
+    // An app's children in the order they were frozen in; new ones go last.
+    function kidsOf(a) {
+        const at = new Map((kidOrder[a.key] ?? []).map((k, i) => [k, i]));
+        return a.children.slice().sort((x, y) => (at.get(x.name) ?? 1e9) - (at.get(y.name) ?? 1e9));
     }
 
     // How an app shows: its desktop entry's name and icon, else its command; a job inside a
@@ -103,6 +113,7 @@ Item {
     function reset(key, pid) {
         selected = 0;
         expanded = "";
+        order = [];
         details = !!(key || pid);
         cards = false;
         problem = "";
@@ -119,7 +130,7 @@ Item {
             }
             const key = root.current?.key;
             root.snap = reply;
-            if (Date.now() >= root.holdUntil)
+            if (root.order.length === 0)
                 root.reorder();
             // Keep the selection on the same app as the order changes.
             const want = root.wantKey !== "" ? root.rows.findIndex(r => !r.kid && r.app.key === root.wantKey) : root.wantPid > 0 ? root.rows.findIndex(r => !r.kid && r.app.pids.includes(root.wantPid)) : key ? root.rows.findIndex(r => !r.kid && r.app.key === key) : -1;
@@ -159,7 +170,6 @@ Item {
             // shift+↑↓ jumps 10 rows, PgUp/PgDn a page: the 8 that show.
             const step = k === Qt.Key_PageDown || k === Qt.Key_PageUp ? 8 : shift ? 10 : 1;
             const by = k === Qt.Key_Down || k === Qt.Key_PageDown ? step : -step;
-            holdUntil = Date.now() + 3000;
             selected = Math.max(0, Math.min(rows.length - 1, selected + by));
         } else if (k === Qt.Key_Right && current) {
             expanded = expanded === current.key ? "" : current.key;
@@ -749,7 +759,7 @@ Item {
                                 color: Theme.tok.fgFaint
                             }
                             Repeater {
-                                model: (root.current?.children ?? []).slice(0, 3)
+                                model: root.current ? root.kidsOf(root.current).slice(0, 3) : []
 
                                 Item {
                                     required property var modelData
