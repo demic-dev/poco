@@ -766,6 +766,7 @@ Scope {
                         anchors.rightMargin: 10
                         bottomMargin: 40
                         spacing: 2
+                        clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: {
                             const out = [];
