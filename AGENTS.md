@@ -45,9 +45,9 @@ A message may be a list of things to do. Then act as the orchestrator: take each
 
 Everything else (a new surface, a feature that needs rework, a bug whose cause isn't obvious) is planned first:
 
-1. Spawn a planning subagent on a powerful model (Kimi K3.1 Pro or GLM 5.4, else the strongest available; not the `Plan` type, which can't read the artifact spec). The plan reads the relevant boards, this file and the code, and leaves nothing to chance: how poco works, the styling and tokens, the voice and conventions, corner cases, usability, and a UX pass for consistency and coherency. Detailed enough that a weaker model can implement it to production quality.
+1. Spawn a planning subagent on a powerful model (Opus, with thinking high). The plan reads the relevant boards, this file and the code, and leaves nothing to chance: how poco works, the styling and tokens, the voice and conventions, corner cases, usability, and a UX pass for consistency and coherency. Detailed enough that a weaker model can implement it to production quality.
 2. Michele approves the plan; feedback refines it until he does.
-3. Spawn an implementing subagent on a weaker model (qwen, deepseek, mimo, …) that follows the approved plan exactly, in a worktree under `.worktrees/`.
+3. Spawn an implementing subagent on a weaker model (Sonnet or Haiku) that follows the approved plan exactly, in a worktree under `.worktrees/`.
 4. Run the checks, then reply with a testing guide: how to run the worktree (`dev --worktree <name>`), what to test for every part of the change, and, where the change touches the nixos config, how to test that live (a patch or a custom nix shell).
 5. Refine back and forth until Michele approves, then commit and merge to main as usual.
 
