@@ -15,10 +15,15 @@ Item {
     property real size: 18
     property color color: Theme.tok.fg
 
+    // The tray hands over image://icon/<name>. Breeze has no drive-removable-media that loads at 32 or 34 px
+    // (Quickshell logs a WARN), so the canvas's drive stands in for it.
+    readonly property var canvasNames: ({ "drive-removable-media": "drive" })
+    readonly property string iconName: source.startsWith("image://icon/") ? source.slice("image://icon/".length) : source
+
     readonly property string name: {
-        if (source === "" || source.startsWith("/") || source.includes("://"))
+        if (iconName === "" || iconName.startsWith("/") || iconName.includes("://") || canvasNames[iconName])
             return "";
-        return DesktopEntries.heuristicLookup(source)?.icon || source;
+        return DesktopEntries.heuristicLookup(iconName)?.icon || iconName;
     }
     readonly property string symbolic: name !== "" ? Quickshell.iconPath(name + "-symbolic", true) : ""
     readonly property string path: {
@@ -26,7 +31,7 @@ Item {
             return symbolic;
         if (source.startsWith("/"))
             return "file://" + source;
-        if (source.includes("://"))
+        if (source.includes("://") && !source.startsWith("image://icon/"))
             return source;
         return name !== "" ? Quickshell.iconPath(name, true) : "";
     }
@@ -66,7 +71,7 @@ Item {
     Icon {
         anchors.fill: parent
         visible: image.status !== Image.Ready
-        icon: Icons.set[root.source] ? root.source : root.fallback
+        icon: root.canvasNames[root.iconName] ?? (Icons.set[root.source] ? root.source : root.fallback)
         size: root.size
         color: root.color
     }
