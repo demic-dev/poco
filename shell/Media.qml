@@ -15,6 +15,8 @@ Singleton {
     readonly property var players: Mpris.players.values
     property var last: null
     readonly property var active: players.includes(last) ? last : (players.find(p => p.isPlaying) ?? players[0] ?? null)
+    // Something plays: idle turns the displays off instead of suspending (Lock.qml).
+    readonly property bool playing: players.some(p => p.isPlaying)
     // The chip shows while something plays or is paused.
     readonly property bool showing: active !== null && active.playbackState !== MprisPlaybackState.Stopped
 

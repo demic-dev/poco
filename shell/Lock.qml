@@ -9,8 +9,8 @@ import qs.kit
 // The lock screen (board HLockGlassAlt): at rest only a clock on the wallpaper; the first
 // key slides a sheet up from the bottom edge and is typed into the field. ↵ unlocks, Esc
 // clears then hides, a second Esc blanks the display. Also the idle timers: lock after
-// idle.lock seconds unless Espresso is on with espresso.lock off, suspend after idle.suspend
-// unless Espresso is on.
+// idle.lock seconds unless Espresso is on with espresso.lock off; after idle.suspend, suspend
+// unless Espresso is on, or turn the displays off while something plays.
 Scope {
     id: root
 
@@ -126,9 +126,21 @@ Scope {
             root.lock()
     }
 
-    // Espresso keeps the laptop awake: it never suspends.
+    // Espresso keeps the laptop awake: it never suspends. Neither does it while something
+    // plays; the displays go off at the same mark instead. This monitor isn't tied to
+    // `playing`, so a player that flips to Paused between tracks doesn't restart its count.
     IdleMonitor {
         enabled: (Pocod.config.idle?.suspend ?? 600) > 0 && Pocod.controls.espresso.mode === 0
+        timeout: Pocod.config.idle?.suspend ?? 600
+        respectInhibitors: true
+        onIsIdleChanged: if (isIdle && Media.playing)
+            Pocod.call("display.off", {})
+    }
+
+    // Re-armed with the full timeout each time playback stops: smithay starts a
+    // notification's timer when it is created.
+    IdleMonitor {
+        enabled: (Pocod.config.idle?.suspend ?? 600) > 0 && Pocod.controls.espresso.mode === 0 && !Media.playing
         timeout: Pocod.config.idle?.suspend ?? 600
         respectInhibitors: true
         onIsIdleChanged: if (isIdle)

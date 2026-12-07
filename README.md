@@ -125,7 +125,7 @@ lock = true        # the screen still locks when idle while Espresso is on
 
 [idle]
 lock = 300         # seconds idle before the lock screen; 0 for never
-suspend = 600      # before suspending, unless Espresso is on; 0 for never
+suspend = 600      # before suspending, unless Espresso is on or something plays; 0 for never
 
 [characters]
 skin_tone = "none" # emoji skin tone: "none", "light", "medium-light", "medium", "medium-dark" or "dark"
@@ -258,6 +258,8 @@ All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espress
 The lock screen appears and goes at once: under ext-session-lock niri draws nothing of the desktop, so HMotion's blur and fade over it can't be drawn. Inside, the clock moves to the corner in the `slow` step (240 ms).
 
 Before the laptop sleeps, pocod holds a logind delay inhibitor, shows the lock screen and lets the suspend go on once the lock is up, or after 2 s.
+
+While a player plays (MPRIS), idle doesn't suspend: after `idle.suspend` the displays turn off instead, and the laptop suspends `idle.suspend` after the playing stops. The lock still comes after `idle.lock`. An app that plays without MPRIS doesn't count.
 
 `poco ui surface=session` (mod+esc) opens the session menu: Lock and Suspend run at once; Log out, Restart and Shut down ask for ↵ again. L, S, O, R and P pick by initial.
 
