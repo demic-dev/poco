@@ -157,8 +157,10 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             "volume.step" => {
                 let by = req["by"].as_i64().unwrap_or(5);
                 let step = format!("{}%{}", by.abs(), if by < 0 { "-" } else { "+" });
-                sound::play(&*state.lock().await, "audio-volume-change");
-                system::wpctl(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", &step]).await
+                if req["input"] != true {
+                    sound::play(&*state.lock().await, "audio-volume-change");
+                }
+                system::wpctl(&["set-volume", "-l", "1.0", node, &step]).await
             }
             // wpctl's toggle flips the mute the node reports, and a second toggle sent before
             // the node reports the first sets the same state again. The shell sends `on`.
@@ -178,8 +180,22 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 .await
             }
         };
+        // The mic's keys show the OSD from here: apps change the mic's level on their own (a
+        // browser's gain control during a call), so the shell doesn't follow it as it does the
+        // sink's. A mute without `on` is the key's toggle; the shell always sends `on`.
+        if req["input"] == true
+            && done.is_ok()
+            && (op == "volume.step" || op == "volume.mute" && req["on"].is_null())
+            && let Ok(out) = system::wpctl(&["get-volume", node]).await
+            && let Some((level, muted)) = system::volume_level(&out)
+        {
+            let icon = if muted { "micoff" } else { "mic" };
+            let _ = events.send(
+                json!({ "event": "osd", "icon": icon, "level": level, "muted": muted }).to_string(),
+            );
+        }
         return Some(match done {
-            Ok(()) => json!({ "ok": true }),
+            Ok(_) => json!({ "ok": true }),
             Err(e) => json!({ "error": e }),
         });
     }

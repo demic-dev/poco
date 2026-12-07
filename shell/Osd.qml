@@ -6,7 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.kit
 
-// The OSD (boards HNotify, HMedia): bottom centre, says what a key just changed (volume,
+// The OSD (boards HNotify, HMedia): bottom centre, says what a key just changed (volume, the mic,
 // brightness, keyboard backlight, the track) and goes soon after. Muted keeps the level, in grey.
 // Media keys come as `poco ui surface=media do=toggle|next|prev`. A headset connecting shows
 // here too (board HHeadphones' peek, drawn as the OSD): its name, where the sound is, its battery.
@@ -101,13 +101,13 @@ PanelWindow {
         }
     }
 
-    // Brightness and keyboard backlight keys, through pocod.
+    // Brightness, keyboard backlight and the mic's keys, through pocod.
     Connections {
         target: Pocod
 
         function onEvent(msg) {
             if (msg.event === "osd")
-                root.show(msg.icon, msg.level, false);
+                root.show(msg.icon, msg.level, msg.muted ?? false);
             else if (msg.event === "ui" && msg.surface === "media" && Media.active) {
                 Media.act(msg.do ?? "toggle");
                 root.showMedia(msg.do ?? "toggle");

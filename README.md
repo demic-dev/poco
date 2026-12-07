@@ -182,7 +182,7 @@ While an app captures the screen, a camera or the microphone, the strip shows th
 
 Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. Right-click a status icon, the media chip or the unread count for its quick choices: Espresso's modes and how long, the headset's disconnect, Wi-Fi on or off, mute and the output, the power profile, Do not disturb and clear all, play and skip. The chip at the end of the tray (three dots while nothing is hidden, "+N" and a chevron while N items wait behind it) lists every item, and so does `poco ui surface=tray`. There ↑↓ move, ↵ activates, → opens the item's menu, and `h`, or the eye on a hovered row, moves it in or out of the strip and writes `strip.tray.shown`; the selection goes to the next row. Until you move one, the first four show.
 
-The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one. A headset connecting shows there for 3 s, with its name, whether the sound moved to it, and its battery; a headphones icon joins the strip's status while one is connected.
+The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one. Mod with the volume keys changes the microphone instead: mod+volume up and down by 5, mod+mute mutes or unmutes it. The OSD shows it with the mic icon, crossed out while muted. A headset connecting shows there for 3 s, with its name, whether the sound moved to it, and its battery; a headphones icon joins the strip's status while one is connected.
 
 ## Activity
 
@@ -249,7 +249,7 @@ Each status icon in the strip opens its own list in a popup under it, as the med
 - Night light runs `wlsunset`, warm from 19:30 to 07:00.
 - Output and Input: the audio sinks or sources; ↵ makes one the default. Space on the microphone slider mutes it.
 
-All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espresso) and power-profiles-daemon over the system bus, `wpctl` for audio. The OSD shows brightness and keyboard backlight changed by `poco brightness.step by=5` and `poco kbd.step by=5`.
+All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espresso) and power-profiles-daemon over the system bus, `wpctl` for audio. The OSD shows brightness, keyboard backlight and the microphone changed by `poco brightness.step by=5`, `poco kbd.step by=5`, `poco volume.step input=true by=5` and `poco volume.mute input=true`.
 
 ## Lock and session
 
@@ -269,7 +269,7 @@ One player for every app that plays, over MPRIS; the active one is the one that 
 
 ## Sounds
 
-pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the system volume: a chat message (a notification whose category starts with `im`), a critical notification, the charger going in or out, and each `volume.step` (off by default). Do not disturb silences all but critical ones and the volume tick. Sounds listed in `sound.off` never play.
+pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the system volume: a chat message (a notification whose category starts with `im`), a critical notification, the charger going in or out, and each `volume.step` on the output (off by default). Do not disturb silences all but critical ones and the volume tick. Sounds listed in `sound.off` never play.
 
 ## Settings
 

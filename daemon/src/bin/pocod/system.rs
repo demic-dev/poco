@@ -388,20 +388,33 @@ pub async fn set_backlight(
     Ok(percent)
 }
 
-pub async fn wpctl(args: &[&str]) -> Result<(), String> {
+/// Runs wpctl and returns what it prints.
+pub async fn wpctl(args: &[&str]) -> Result<String, String> {
     let out = Command::new("wpctl")
         .args(args)
         .output()
         .await
         .map_err(|e| format!("wpctl: {e}"))?;
     if out.status.success() {
-        Ok(())
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         Err(format!(
             "wpctl: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ))
     }
+}
+
+/// The level in percent and the mute from `wpctl get-volume`, which prints
+/// `Volume: 0.45`, with ` [MUTED]` after it while muted.
+pub fn volume_level(text: &str) -> Option<(u32, bool)> {
+    let rest = text.trim().strip_prefix("Volume: ")?;
+    let mut words = rest.split_whitespace();
+    let volume: f64 = words.next()?.parse().ok()?;
+    Some((
+        (volume * 100.0).round() as u32,
+        words.next() == Some("[MUTED]"),
+    ))
 }
 
 /// Charge in percent and whether the charger is in, from /sys/class/power_supply.
@@ -494,6 +507,14 @@ pub fn hottest() -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wpctl_volume_line_reads_as_a_level_and_a_mute() {
+        assert_eq!(volume_level("Volume: 0.45\n"), Some((45, false)));
+        assert_eq!(volume_level("Volume: 0.29 [MUTED]\n"), Some((29, true)));
+        assert_eq!(volume_level("Volume: 1.00"), Some((100, false)));
+        assert_eq!(volume_level("Could not connect to PipeWire"), None);
+    }
 
     #[test]
     fn a_program_is_named_by_its_first_argument_without_the_nix_wrapper() {
