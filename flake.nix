@@ -159,7 +159,7 @@
 
             (pkgs.writeShellApplication {
               name = "dev";
-              runtimeInputs = [ pkgs.cargo pkgs.quickshell self.packages.${pkgs.stdenv.hostPlatform.system}.tether ];
+              runtimeInputs = [ pkgs.cargo pkgs.quickshell ];
               text = ''
                 root=$(git rev-parse --show-toplevel)
                 if [ $# -gt 0 ]; then
@@ -183,10 +183,7 @@
                 done
                 if [ ''${#running[@]} -gt 0 ]; then systemctl --user stop "''${running[@]}"; fi
                 "''${CARGO_TARGET_DIR:-$root/daemon/target}/debug/pocod" &
-                # tetherd for the phone. One already running (the installed user service) holds
-                # Tether's runtime lock, and then this one exits by itself.
-                tetherd > /dev/null 2>&1 &
-                trap 'kill %1 %2 2>/dev/null; if [ ''${#running[@]} -gt 0 ]; then systemctl --user start "''${running[@]}"; fi' EXIT
+                trap 'kill %1 2>/dev/null; if [ ''${#running[@]} -gt 0 ]; then systemctl --user start "''${running[@]}"; fi' EXIT
                 quickshell -p "$root/shell"
               '';
             })
@@ -289,7 +286,7 @@
           POCO_CHARS = self.packages.${pkgs.stdenv.hostPlatform.system}.chars;
 
           MOTD = ''
-            dev [--worktree <name>]  run pocod, tetherd and the shell from here, in place of the installed ones
+            dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones
             tether bt setup          what Bluetooth still needs for the phone
             check                    format, lint, test, and load the shell headless
             shot <png> [cmd...]      render the shell headless, after running each command

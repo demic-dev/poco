@@ -20,7 +20,7 @@ check    # format, lint, test, and load the shell headless
 shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=dark'
 ```
 
-`dev` stops the installed `pocod` and `poco-shell` user services that are running, and starts them again when it exits, on Ctrl+C or otherwise. It also starts tetherd for the phone, which exits by itself when one runs already. The dev shell's `PATH` has `tether` and `tetherd`, and what pocod's package gives pocod for screenshots and recording (grim, wf-recorder, ffmpeg, satty, pactl), since `dev` runs a plain cargo build. In fish, `dev --worktree <Tab>` lists the worktrees.
+`dev` stops the installed `pocod` and `poco-shell` user services that are running, and starts them again when it exits, on Ctrl+C or otherwise. The dev shell's `PATH` has `tether` and `tetherd`, and what pocod's package gives pocod for screenshots and recording (grim, wf-recorder, ffmpeg, satty, pactl), since `dev` runs a plain cargo build. In fish, `dev --worktree <Tab>` lists the worktrees.
 
 `shot` runs each argument as a command in a headless session (its own sway, D-Bus, PipeWire with one silent sink, and pocod, with `poco` on `PATH`), then saves a screenshot. Send keys with one `wtype` per sequence: `'wtype -s 300 -k Down -s 300 -k Return'`. `POCO_CONFIG=<file>` starts it from that config.
 
