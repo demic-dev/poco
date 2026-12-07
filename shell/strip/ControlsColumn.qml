@@ -42,6 +42,10 @@ Item {
     property var btBusy: ({ device: "", text: "" })
     property var btFailed: ({ device: "", why: "" })
     property var agent: null
+    // Wi-Fi or Bluetooth turning on or off: which ("wifi", "bt") and to what, until the radio
+    // says so. A failure says why on the tile until the next try.
+    property var turning: ({ id: "", on: false })
+    property var turnFailed: ({ id: "", why: "" })
 
     // ← past the left toggles: the panel moves to the previous column.
     signal leave
@@ -77,7 +81,9 @@ Item {
             level: network ? Math.round(network.signalStrength * 100) : 0,
             label: "Wi-Fi",
             on: Networking.wifiEnabled,
-            value: !Networking.wifiHardwareEnabled ? "Blocked (rfkill)" : !Networking.wifiEnabled ? "Off" : network?.name ?? "Not connected",
+            value: !Networking.wifiHardwareEnabled ? "Blocked (rfkill)" : turning.id === "wifi" ? (turning.on ? "Turning on…" : "Turning off…") : turnFailed.id === "wifi" ? turnFailed.why : !Networking.wifiEnabled ? "Off" : wifiDevice?.state === ConnectionState.Connecting ? "Connecting…" : network?.name ?? "Not connected",
+            busy: turning.id === "wifi" || Networking.wifiEnabled && wifiDevice?.state === ConnectionState.Connecting,
+            bad: turnFailed.id === "wifi",
             list: true,
             disabled: !Networking.wifiHardwareEnabled
         },
@@ -87,7 +93,9 @@ Item {
             level: 100,
             label: "Bluetooth",
             on: adapter?.enabled ?? false,
-            value: !adapter ? "No adapter" : adapter.state === BluetoothAdapterState.Blocked ? "Blocked (rfkill)" : !adapter.enabled ? "Off" : connectedCount > 0 ? connectedCount + " connected" : "On",
+            value: !adapter ? "No adapter" : adapter.state === BluetoothAdapterState.Blocked ? "Blocked (rfkill)" : turning.id === "bt" ? (turning.on ? "Turning on…" : "Turning off…") : adapter.state === BluetoothAdapterState.Enabling ? "Turning on…" : adapter.state === BluetoothAdapterState.Disabling ? "Turning off…" : turnFailed.id === "bt" ? turnFailed.why : !adapter.enabled ? "Off" : connectedCount > 0 ? connectedCount + " connected" : "On",
+            busy: turning.id === "bt" || adapter?.state === BluetoothAdapterState.Enabling || adapter?.state === BluetoothAdapterState.Disabling,
+            bad: turnFailed.id === "bt",
             list: true,
             disabled: !adapter || adapter.state === BluetoothAdapterState.Blocked
         },
@@ -110,10 +118,8 @@ Item {
     readonly property var rows: toggles.map(t => t.id).concat(["volume"], source ? ["mic"] : [], Pocod.controls.screen !== null ? ["brightness"] : [], player ? ["media"] : []).filter(id => !hidden.includes(id))
 
     function toggle(id) {
-        if (id === "wifi")
-            Pocod.call("wifi.enable", { on: !Networking.wifiEnabled });
-        else if (id === "bt" && adapter)
-            Pocod.call("bt.power", { adapter: adapter.dbusPath, on: !adapter.enabled });
+        if (id === "wifi" || id === "bt")
+            turn(id);
         else if (id === "dnd")
             Pocod.call("dnd.toggle", {});
         else if (id === "power")
@@ -128,6 +134,27 @@ Item {
             Pocod.call("volume.mute", { input: true, on: !root.source?.audio?.muted });
         else if (id === "media" && player)
             player.togglePlaying();
+    }
+
+    // Turns Wi-Fi or Bluetooth on or off; a second press waits for the first.
+    function turn(id) {
+        if (turning.id === id || id === "bt" && !adapter)
+            return;
+        const on = !(id === "wifi" ? Networking.wifiEnabled : adapter.enabled);
+        turning = { id: id, on: on };
+        turnFailed = { id: "", why: "" };
+        turnLimit.restart();
+        const done = r => {
+            if (!r.error)
+                return;
+            if (turning.id === id)
+                turning = { id: "", on: false };
+            turnFailed = { id: id, why: on ? "Couldn't turn on" : "Couldn't turn off" };
+        };
+        if (id === "wifi")
+            Pocod.call("wifi.enable", { on: on }, done);
+        else
+            Pocod.call("bt.power", { adapter: adapter.dbusPath, on: on }, done);
     }
 
     function open(id) {
@@ -150,6 +177,37 @@ Item {
         onTriggered: root.view === "wifi" ? wifiList.start() : root.view === "bt" ? btList.discover() : undefined
     }
 
+    // A ceiling: the radio normally reports well before it. Past it, the tile shows the real
+    // state again.
+    Timer {
+        id: turnLimit
+
+        interval: 10000
+        onTriggered: root.turning = { id: "", on: false }
+    }
+    Connections {
+        target: Networking
+
+        function onWifiEnabledChanged() {
+            root.settled("wifi");
+        }
+    }
+    Connections {
+        target: root.adapter
+
+        function onEnabledChanged() {
+            root.settled("bt");
+        }
+    }
+
+    // The radio changed, from here or elsewhere: whatever waited on it is over.
+    function settled(id) {
+        if (turning.id === id)
+            turning = { id: "", on: false };
+        if (turnFailed.id === id)
+            turnFailed = { id: "", why: "" };
+    }
+
     function stopScans() {
         autoScan.stop();
         wifiScan = false;
@@ -165,6 +223,7 @@ Item {
         wifiFailed = { ssid: "", why: "" };
         scanError = "";
         btFailed = { device: "", why: "" };
+        turnFailed = { id: "", why: "" };
     }
 
     function back() {
@@ -1096,7 +1155,8 @@ Item {
 
         visible: root.view === "wifi"
         title: "Wi-Fi"
-        power: Networking.wifiEnabled
+        power: root.turning.id === "wifi" ? root.turning.on : Networking.wifiEnabled
+        powerWaiting: root.turning.id === "wifi"
         powerDisabled: !Networking.wifiHardwareEnabled
         onPowerToggled: root.toggle("wifi")
         action: root.scanning ? "Scanning…" : root.wifiScan ? "Rescan" : "Scan"
@@ -1260,7 +1320,8 @@ Item {
 
         visible: root.view === "bt"
         title: "Bluetooth"
-        power: root.adapter?.enabled ?? false
+        power: root.turning.id === "bt" ? root.turning.on : root.adapter?.enabled ?? false
+        powerWaiting: root.turning.id === "bt"
         powerDisabled: !root.adapter || root.adapter.state === BluetoothAdapterState.Blocked
         onPowerToggled: root.toggle("bt")
         action: root.adapter?.discovering ? "Searching…" : "Search"
@@ -1933,6 +1994,12 @@ Item {
             id: toggleHover
         }
 
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: toggleArea.pressed || openArea.pressed ? Theme.tok.press : "transparent"
+        }
+
         Row {
             x: 12
             anchors.verticalCenter: parent.verticalCenter
@@ -1960,12 +2027,18 @@ Item {
                     width: parent.width
                     text: toggle.item.value
                     font.pixelSize: 11
-                    color: Theme.tok.fgFaint
+                    color: toggle.item.bad ? Theme.tok.urgent : toggle.item.busy ? Theme.tok.accent : Theme.tok.fgFaint
+
+                    Pulse on opacity {
+                        waiting: toggle.item.busy === true
+                    }
                 }
             }
         }
 
         MouseArea {
+            id: toggleArea
+
             cursorShape: Qt.PointingHandCursor
             anchors.fill: parent
             anchors.rightMargin: toggle.item.list ? 34 : 0
@@ -1991,6 +2064,8 @@ Item {
                 color: Theme.tok.fgFaint
             }
             MouseArea {
+                id: openArea
+
                 cursorShape: Qt.PointingHandCursor
                 anchors.fill: parent
                 enabled: !toggle.item.disabled
@@ -2177,6 +2252,7 @@ Item {
         property var keys: []
         property var power: undefined
         property bool powerDisabled: false
+        property bool powerWaiting: false
         property string action
         property bool acting
         default property alias rows: list.data
@@ -2221,7 +2297,7 @@ Item {
                 spacing: 10
 
                 PillButton {
-                    visible: sub.action !== "" && sub.power !== false
+                    visible: sub.action !== "" && sub.power !== false && !sub.powerWaiting
                     anchors.verticalCenter: parent.verticalCenter
                     height: 26
                     text: sub.action
@@ -2232,6 +2308,7 @@ Item {
                     visible: sub.power !== undefined
                     anchors.verticalCenter: parent.verticalCenter
                     on: sub.power === true
+                    waiting: sub.powerWaiting
                     opacity: sub.powerDisabled ? 0.5 : 1
 
                     Hit {
@@ -2398,19 +2475,8 @@ Item {
                 font.pixelSize: 12
                 color: listRow.bad ? Theme.tok.urgent : listRow.busy ? Theme.tok.accent : Theme.tok.fgFaint
 
-                SequentialAnimation on opacity {
-                    running: listRow.busy && Theme.motion !== "off"
-                    loops: Animation.Infinite
-                    onRunningChanged: if (!running)
-                        rowValue.opacity = 1
-                    NumberAnimation {
-                        to: 0.4
-                        duration: 600
-                    }
-                    NumberAnimation {
-                        to: 1
-                        duration: 600
-                    }
+                Pulse on opacity {
+                    waiting: listRow.busy
                 }
             }
             Icon {
@@ -2560,7 +2626,10 @@ Item {
     }
 
     component Switch: Rectangle {
+        id: sw
+
         property bool on
+        property bool waiting
 
         width: 34
         height: 20
@@ -2574,6 +2643,10 @@ Item {
             height: 16
             radius: 8
             color: "#FFFFFF"
+
+            Pulse on opacity {
+                waiting: sw.waiting
+            }
         }
     }
 }

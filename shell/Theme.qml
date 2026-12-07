@@ -135,6 +135,8 @@ Singleton {
         t.rPanel = glass ? 20 : 24;
         // HCapture: the tint under the pointer on anything clickable.
         t.hover = light ? rgba(20, 22, 28, .035) : rgba(255, 255, 255, .04);
+        // Under the pointer while the button is held: a click shows before its answer does.
+        t.press = light ? rgba(20, 22, 28, .07) : rgba(255, 255, 255, .08);
         // The main button and the Compose key's cap (HEmoji).
         t.goBg = glass ? t.accent : t.fg;
         t.goFg = glass ? t.onAccent : (light ? "#F2F2F3" : "#16171A");

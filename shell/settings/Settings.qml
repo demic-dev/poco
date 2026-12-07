@@ -27,6 +27,8 @@ Scope {
     property var git: ({ repo: null })
     property bool reviewing: false
     property bool pushing: false
+    // A commit on its way: Commit says so, and ↵ waits for it.
+    property bool committing: false
     property string reviewError: ""
     // The commit message: pocod's until you reword it.
     property string draft: ""
@@ -100,8 +102,12 @@ Scope {
     }
 
     function commit(message) {
+        if (committing)
+            return;
+        committing = true;
         root.reviewError = "";
         Pocod.call("permanent.commit", { message: message }, r => {
+            root.committing = false;
             if (r.error)
                 root.reviewError = r.error;
             else
@@ -187,6 +193,13 @@ Scope {
 
     Connections {
         target: Pocod
+
+        // Replies to requests in flight never come after a reconnect (Pocod drops them).
+        function onConnectedChanged() {
+            root.committing = false;
+            root.pushing = false;
+            sections.waiting = "";
+        }
 
         function onEvent(msg) {
             if (msg.event === "ui" && msg.surface === "settings") {
@@ -655,10 +668,14 @@ Scope {
                                         id: commitLabel
 
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "Commit"
+                                        text: root.committing ? "Committing…" : "Commit"
                                         font.pixelSize: 13
                                         font.weight: Font.Bold
                                         color: Theme.tok.onAccent
+
+                                        Pulse on opacity {
+                                            waiting: root.committing
+                                        }
                                     }
                                     Key {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -2325,11 +2342,44 @@ Scope {
         }
         readonly property bool acts: !off && (["toggle", "seg", "slider", "accent", "wallpaper", "btn"].includes(row.t) || !!row.act)
 
+        // A switch or segment just changed: the value asked for shows at once and pulses until
+        // the real one agrees (a service can take seconds), an error comes back, or 10 s pass.
+        property var wanted: undefined
+        property string failed: ""
+        readonly property bool waiting: wanted !== undefined
+        readonly property var showing: waiting ? wanted : value
+        // A button's words while its request runs, as "Signing in…"; "" when idle.
+        readonly property string pending: row.pending?.() ?? ""
+
+        onValueChanged: if (value === wanted)
+            wanted = undefined
+
+        // A row with `set` gets a second argument, a callback for pocod's reply; the rows that
+        // reach a service pass it on, so an error shows. Config rows settle when the value comes.
         function put(v) {
+            const waits = row.t === "toggle" || row.t === "seg";
+            if (waits && (waiting || v === value))
+                return;
+            if (waits) {
+                wanted = v;
+                failed = "";
+            }
+            const done = reply => {
+                if (!reply.error || !waiting)
+                    return;
+                wanted = undefined;
+                failed = row.t === "toggle" ? (v ? "Couldn't turn it on" : "Couldn't turn it off") : "Couldn't change it";
+            };
             if (row.set)
-                row.set(v);
+                row.set(v, done);
             else
                 root.set(row.key, v);
+        }
+
+        Timer {
+            interval: 10000
+            running: r.waiting
+            onTriggered: r.wanted = undefined
         }
 
         function activate() {
@@ -2337,7 +2387,7 @@ Scope {
                 put(!value);
             else if (row.t === "wallpaper")
                 root.pickerRef.open();
-            else if (row.act)
+            else if (row.act && pending === "")
                 row.act();
         }
 
@@ -2447,7 +2497,7 @@ Scope {
                     color: r.row.t === "ro" ? Theme.tok.fgMuted : Theme.tok.fg
                 }
                 Label {
-                    readonly property string sub: r.row.t === "wallpaper" ? (r.value === "" ? "blooms" : r.value.replace(/^.*\//, "")) : r.row.sub ?? ""
+                    readonly property string sub: r.failed !== "" ? r.failed : r.row.t === "wallpaper" ? (r.value === "" ? "blooms" : r.value.replace(/^.*\//, "")) : r.row.sub ?? ""
                     visible: sub !== "" && !(r.activeFocus && r.row.key)
                     width: parent.width
                     text: sub
@@ -2455,7 +2505,7 @@ Scope {
                     font.pixelSize: 12
                     lineHeight: 17
                     lineHeightMode: Text.FixedHeight
-                    color: Theme.tok.fgFaint
+                    color: r.failed !== "" ? Theme.tok.urgent : Theme.tok.fgFaint
                 }
                 // The focused row shows its config key, ready to copy.
                 Row {
@@ -2503,7 +2553,7 @@ Scope {
                 implicitWidth: 34
                 implicitHeight: 20
                 radius: 10
-                color: r.value ? Theme.tok.accent : Theme.tok.lineStrong
+                color: r.showing ? Theme.tok.accent : Theme.tok.lineStrong
 
                 Hit {
                     anchors.fill: parent
@@ -2514,12 +2564,16 @@ Scope {
                     }
                 }
                 Rectangle {
-                    x: r.value ? 16 : 2
+                    x: r.showing ? 16 : 2
                     y: 2
                     width: 16
                     height: 16
                     radius: 8
                     color: "#FFFFFF"
+
+                    Pulse on opacity {
+                        waiting: r.waiting
+                    }
 
                     Behavior on x {
                         NumberAnimation {
@@ -2534,7 +2588,8 @@ Scope {
 
             Segmented {
                 options: r.options
-                value: r.value
+                value: r.showing
+                waiting: r.waiting
                 onPicked: v => {
                     r.forceActiveFocus();
                     r.put(v);
@@ -2793,10 +2848,14 @@ Scope {
                     id: actionLabel
 
                     anchors.centerIn: parent
-                    text: r.row.btn
+                    text: r.pending || r.row.btn
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                     color: r.row.danger ? Theme.tok.urgent : Theme.tok.fg
+
+                    Pulse on opacity {
+                        waiting: r.pending !== ""
+                    }
                 }
             }
         }

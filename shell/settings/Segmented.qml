@@ -8,6 +8,7 @@ Rectangle {
     property var options: []
     property var value
     property bool dim: false
+    property bool waiting: false
     signal picked(var value)
 
     implicitWidth: segRow.implicitWidth + 6
@@ -37,6 +38,9 @@ Rectangle {
                 radius: 7
                 color: on ? Theme.tok.segSel : "transparent"
 
+                Pulse on opacity {
+                    waiting: seg.waiting && option.on
+                }
                 Hit {
                     anchors.fill: parent
                     enabled: !seg.dim

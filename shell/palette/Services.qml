@@ -18,6 +18,8 @@ Item {
     property bool longLog: false
     property string wantUnit
     property string problem
+    // The unit an action waits on and what its row says meanwhile, as "Pausing…".
+    property var acting: ({ unit: "", text: "" })
 
     readonly property var filters: ["All", "Scripts", "Services", "At login"]
     readonly property var kinds: ["", "script", "service", "login"]
@@ -59,6 +61,7 @@ Item {
         selected = 0;
         longLog = false;
         problem = "";
+        acting = { unit: "", text: "" };
         wantUnit = unit ?? "";
         Pocod.call("services.list", {}, () => root.pickWanted());
         pickWanted();
@@ -87,11 +90,13 @@ Item {
         });
     }
 
-    function act(op, extra) {
+    function act(op, extra, text) {
         const i = current;
-        if (!i)
+        if (!i || acting.unit !== "")
             return;
+        acting = { unit: i.unit || i.file, text: text };
         Pocod.call(op, Object.assign({ unit: i.unit, kind: i.kind, enabled: i.enabled, file: i.file }, extra ?? {}), reply => {
+            root.acting = { unit: "", text: "" };
             root.problem = reply.error ?? "";
             root.load();
         });
@@ -107,8 +112,8 @@ Item {
         if (!i)
             return [];
         return [
-            { icon: "play", label: i.kind === "script" ? "Run now" : i.kind === "login" ? "Start it now" : "Restart", key: "↵", enabled: i.unit !== "", run: () => root.act("services.run") },
-            { icon: i.enabled ? "pause" : "play", label: i.enabled ? "Pause" : "Resume", key: "space", run: () => root.act(i.kind === "login" ? "services.enable" : "services.pause", { on: !i.enabled }) },
+            { icon: "play", label: i.kind === "script" ? "Run now" : i.kind === "login" ? "Start it now" : "Restart", key: "↵", enabled: i.unit !== "", run: () => root.act("services.run", null, i.kind === "service" ? "Restarting…" : "Starting…") },
+            { icon: i.enabled ? "pause" : "play", label: i.enabled ? "Pause" : "Resume", key: "space", run: () => root.act(i.kind === "login" ? "services.enable" : "services.pause", { on: !i.enabled }, i.enabled ? "Pausing…" : "Resuming…") },
             { icon: "note", label: longLog ? "Less of the log" : "Full log", key: "l", run: () => {
                     root.longLog = !root.longLog;
                     root.load();
@@ -350,18 +355,26 @@ Item {
 
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: ["fail", "restart", "ok"].includes(row.i.state)
+                                visible: !statusLabel.waits && ["fail", "restart", "ok"].includes(row.i.state)
                                 icon: row.i.state === "fail" ? "alert" : row.i.state === "restart" ? "restart" : (row.i.status ?? "").startsWith("running") ? "play" : "check"
                                 size: 12
                                 color: row.tone
                             }
                             Label {
+                                id: statusLabel
+
+                                readonly property bool waits: root.acting.unit !== "" && root.acting.unit === (row.i.unit || row.i.file)
+
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, 120)
-                                text: row.i.state === "fail" && root.current === row.i && root.failedRuns >= 2 ? "failed twice" : row.i.status ?? ""
+                                text: waits ? root.acting.text : row.i.state === "fail" && root.current === row.i && root.failedRuns >= 2 ? "failed twice" : row.i.status ?? ""
                                 font.pixelSize: 11
                                 font.weight: row.i.state === "fail" || row.i.state === "restart" ? Font.Bold : Font.Medium
-                                color: row.i.state === "fail" || row.i.state === "restart" ? root.warm : row.i.state === "idle" ? Theme.tok.fgFaint : Theme.tok.fgMuted
+                                color: waits ? Theme.tok.accent : row.i.state === "fail" || row.i.state === "restart" ? root.warm : row.i.state === "idle" ? Theme.tok.fgFaint : Theme.tok.fgMuted
+
+                                Pulse on opacity {
+                                    waiting: statusLabel.waits
+                                }
                             }
                         }
                         Hit {

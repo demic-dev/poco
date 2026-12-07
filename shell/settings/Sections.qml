@@ -8,7 +8,8 @@ import qs
 
 // What each Settings section holds (boards HSettingsGlass, HSettingsSections, HUsage).
 // A row with `key` reads and writes that line of config.toml; `get`/`set` rows reach a
-// service instead. `off` rows aren't built yet: they show the board's value, dimmed.
+// service instead; `set` gets the value and a callback for pocod's reply, which a slow row
+// passes on so a failure shows. `off` rows aren't built yet: they show the board's value, dimmed.
 QtObject {
     id: root
 
@@ -26,6 +27,10 @@ QtObject {
     property var calendars: ({ running: false, items: [] })
     readonly property var link: ({ at: "", name: "" })
     property string linkError: ""
+    // The button whose request runs ("signin", "calendar", "remove"), so it says so and a second
+    // click waits. Read only inside a row's `pending`: reading it while building a page would
+    // rebuild the page.
+    property string waiting: ""
     // Providers goa-daemon syncs for, with what each can do; the browser sign-ins it drives
     // itself through its own dialog, which poco can't open.
     readonly property var goaProviders: [
@@ -44,7 +49,11 @@ QtObject {
             const p = goaProviders.find(x => x.id === a.add);
             const set = (k, v) => form[k] = v;
             const signIn = () => {
+                if (root.waiting !== "")
+                    return;
+                root.waiting = "signin";
                 Pocod.call("accounts.add", { provider: p.id, server: form.server, user: form.user, password: form.password }, r => {
+                    root.waiting = "";
                     root.formError = r.error ?? "";
                     if (!r.error) {
                         form.password = "";
@@ -65,7 +74,7 @@ QtObject {
                         root.formError !== "" ? note("alert", root.formError, "urgent") : null,
                         grp("", [
                             p.id === "owncloud" ? { t: "btn", l: "Never your main password", btn: "Create an app password", act: () => server() !== "" && root.open("https://" + server() + "/settings/user/security") } : null,
-                            { t: "btn", l: "Sign in", btn: "Sign in", act: signIn }
+                            { t: "btn", l: "Sign in", btn: "Sign in", pending: () => root.waiting === "signin" ? "Signing in…" : "", act: signIn }
                         ].filter(x => x))
                     ].filter(x => x)], cap: p.id === "owncloud" ? "Never your main password. The link opens your server's security page in the browser, where you can create one and revoke it later." : "" };
         }
@@ -73,12 +82,21 @@ QtObject {
         const names = { mail: ["note", "Mail"], calendar: ["calendar", "Calendar"], contacts: ["note", "Contacts"], files: ["folder", "Files"] };
         return { icon: "globe", title: live.name, sub: live.who, cols: [[
                     live.attention ? note("alert", "The sign-in expired. Sign in again in GNOME Online Accounts.", "urgent") : null,
-                    grp("", Object.keys(live.services ?? {}).map(k => ({ t: "toggle", l: names[k][1], sub: k === "files" ? "In Files and the file chooser" : "", get: () => live.services[k], set: on => Pocod.call("accounts.set", { path: live.path, service: k, on: on }, () => root.win.refresh()) }))),
-                    grp("", [{ t: "value", l: "Signed in as", v: live.identity }]),
-                    grp("", [{ t: "btn", l: "Remove account", btn: "Remove account", sub: "Drops the local copies of its calendars and contacts; nothing on the server is touched.", danger: true, act: () => Pocod.call("accounts.remove", { path: live.path }, () => {
-                                    root.win.device = null;
+                    grp("", Object.keys(live.services ?? {}).map(k => ({ t: "toggle", l: names[k][1], sub: k === "files" ? "In Files and the file chooser" : "", get: () => live.services[k], set: (on, done) => Pocod.call("accounts.set", { path: live.path, service: k, on: on }, r => {
+                                    done(r);
                                     root.win.refresh();
-                                }) }])
+                                }) }))),
+                    grp("", [{ t: "value", l: "Signed in as", v: live.identity }]),
+                    grp("", [{ t: "btn", l: "Remove account", btn: "Remove account", sub: "Drops the local copies of its calendars and contacts; nothing on the server is touched.", danger: true, pending: () => root.waiting === "remove" ? "Removing…" : "", act: () => {
+                                    if (root.waiting !== "")
+                                        return;
+                                    root.waiting = "remove";
+                                    Pocod.call("accounts.remove", { path: live.path }, () => {
+                                        root.waiting = "";
+                                        root.win.device = null;
+                                        root.win.refresh();
+                                    });
+                                } }])
                 ].filter(x => x)], cap: "Turn off what you don't want synced." };
     }
 
@@ -147,19 +165,25 @@ QtObject {
                     grp("", (audio ? [] : [
                         { t: "value", l: "Battery", v: d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "Not reported" }
                     ]).concat([
-                        { t: "toggle", l: "Connected", get: () => d.connected, set: on => Pocod.call("bt.connect", { device: d.dbusPath, on: on }) }
+                        { t: "toggle", l: "Connected", get: () => d.connected, set: (on, done) => Pocod.call("bt.connect", { device: d.dbusPath, on: on }, done) }
                     ]).concat(pods ? [
-                        { t: "seg", l: "Listening mode", opts: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]], get: () => a().mode ?? "", set: m => Pocod.call("headphones.mode", { mode: m }) },
-                        { t: "toggle", l: "Ear detection", sub: "Pause when you take one out.", get: () => a().ear_pause === true, set: on => Pocod.call("headphones.ear", { on: on }) },
+                        { t: "seg", l: "Listening mode", opts: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]], get: () => a().mode ?? "", set: (m, done) => Pocod.call("headphones.mode", { mode: m }, done) },
+                        { t: "toggle", l: "Ear detection", sub: "Pause when you take one out.", get: () => a().ear_pause === true, set: (on, done) => Pocod.call("headphones.ear", { on: on }, done) },
                         off(sw("Conversational awareness", "", "Tether doesn't offer it yet."), false)
                     ] : audio && /airpods|beats/i.test(d.name) ? [
                         root.tetherAirpods || !Pocod.phone.running
                             ? off(sw("AirPods extras", "", Pocod.phone.running ? "Tether reaches them once they're connected." : "Listening mode, ear detection and battery per bud need Tether running."), root.tetherAirpods)
-                            : { t: "toggle", l: "AirPods extras", sub: "Listening mode, ear detection and battery per bud, through Tether", get: () => a().enabled === true, set: on => Pocod.call("headphones.enable", { on: on }) }
+                            : { t: "toggle", l: "AirPods extras", sub: "Listening mode, ear detection and battery per bud, through Tether", get: () => a().enabled === true, set: (on, done) => Pocod.call("headphones.enable", { on: on }, done) }
                     ] : []).concat(audio ? [
-                        { t: "seg", l: "Microphone for calls", sub: "For every headset. This computer's keeps music at full quality.", opts: [["This computer", "computer"], ["Headphones", "headset"]], get: () => root.headset.mic, set: m => Pocod.call("headphones.mic", { mic: m }, () => root.win.currentChanged()) }
+                        { t: "seg", l: "Microphone for calls", sub: "For every headset. This computer's keeps music at full quality.", opts: [["This computer", "computer"], ["Headphones", "headset"]], get: () => root.headset.mic, set: (m, done) => Pocod.call("headphones.mic", { mic: m }, r => {
+                            done(r);
+                            root.win.currentChanged();
+                        }) }
                     ] : []).concat(audio && root.headset.profiles.length > 1 ? [
-                        { t: "seg", l: "Sound quality", sub: "Higher bitrate drops out sooner at a distance.", opts: root.headset.profiles.map(p => [p.label, p.index]), get: () => root.headset.current, set: i => Pocod.call("headphones.profile", { address: d.address, index: i }, () => root.win.currentChanged()) }
+                        { t: "seg", l: "Sound quality", sub: "Higher bitrate drops out sooner at a distance.", opts: root.headset.profiles.map(p => [p.label, p.index]), get: () => root.headset.current, set: (i, done) => Pocod.call("headphones.profile", { address: d.address, index: i }, r => {
+                            done(r);
+                            root.win.currentChanged();
+                        }) }
                     ] : [])),
                     grp("", [
                         { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the pairing. Re-pair from the device as new.", danger: true, act: () => {
@@ -186,7 +210,7 @@ QtObject {
                     l: i.name,
                     sub: [i.when, i.status].filter(x => x).join(", "),
                     get: () => i.enabled,
-                    set: on => Pocod.call(kind === "service" || kind === "login" ? "services.enable" : "services.pause", { unit: i.unit, kind: i.kind, enabled: i.enabled, file: i.file, on: on })
+                    set: (on, done) => Pocod.call(kind === "service" || kind === "login" ? "services.enable" : "services.pause", { unit: i.unit, kind: i.kind, enabled: i.enabled, file: i.file, on: on }, done)
                 }));
     }
 
@@ -377,12 +401,12 @@ QtObject {
             ]] },
         { group: "HARDWARE", icon: "wifi", title: "Network & Bluetooth", cols: [[
                 grp("Wi-Fi", [
-                    { t: "toggle", l: "Wi-Fi", get: () => Networking.wifiEnabled, set: on => Pocod.call("wifi.enable", { on: on }) },
+                    { t: "toggle", l: "Wi-Fi", get: () => Networking.wifiEnabled, set: (on, done) => Pocod.call("wifi.enable", { on: on }, done) },
                     { t: "devices", list: () => (root.wifi?.networks.values ?? []).filter(n => n.known).map(n => ({ icon: "wifi", l: n.name, sub: n.connected ? "Connected" : "Saved", dot: n.connected ? "ok" : "" })) }
                 ])
             ], [
                 grp("Bluetooth", [
-                    { t: "toggle", l: "Bluetooth", get: () => root.adapter?.enabled ?? false, set: on => Pocod.call("bt.power", { adapter: root.adapter.dbusPath, on: on }) },
+                    { t: "toggle", l: "Bluetooth", get: () => root.adapter?.enabled ?? false, set: (on, done) => Pocod.call("bt.power", { adapter: root.adapter.dbusPath, on: on }, done) },
                     off(sw("Visible to others", "", "Only while this page is open"), false),
                     { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: root.iconOf(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
                 ])
@@ -398,10 +422,16 @@ QtObject {
                     { t: "devices", list: () => root.calendars.items.filter(c => c.removable).map(c => ({ icon: "calendar", l: c.name, sub: c.from, state: "Remove", act: () => Pocod.call("calendar.remove", { path: c.path }, () => root.win.refresh()) })) },
                     { t: "field", l: "Link or file", v: "", hint: "https://…/calendar.ics", set: v => root.link.at = v },
                     { t: "field", l: "Name", v: "", hint: "Optional", set: v => root.link.name = v },
-                    { t: "btn", l: root.linkError || "Add the calendar", btn: "Add", danger: root.linkError !== "", act: () => Pocod.call("calendar.add", { at: root.link.at, name: root.link.name }, r => {
-                                root.linkError = r.error ?? "";
-                                root.win.refresh();
-                            }) }
+                    { t: "btn", l: root.linkError || "Add the calendar", btn: "Add", danger: root.linkError !== "", pending: () => root.waiting === "calendar" ? "Adding…" : "", act: () => {
+                                if (root.waiting !== "")
+                                    return;
+                                root.waiting = "calendar";
+                                Pocod.call("calendar.add", { at: root.link.at, name: root.link.name }, r => {
+                                    root.waiting = "";
+                                    root.linkError = r.error ?? "";
+                                    root.win.refresh();
+                                });
+                            } }
                 ]),
                 grp("Add an account", root.goaProviders.map(p => ({ t: "value", l: p.name, sub: p.what, v: "", chev: true, act: () => {
                             Object.assign(root.form, { server: "", user: "", password: "" });
@@ -414,9 +444,9 @@ QtObject {
                     { t: "phone" },
                     grp("", [
                         sw("Messages (iMessage, SMS)", "phone.messages", "Read and reply here. Off lets another computer have them."),
-                        { t: "toggle", l: "Notifications", sub: "The phone's notifications, as the desktop's own", get: () => root.phone?.notifications ?? false, set: on => Pocod.call("phone.set", { key: "notifications", on: on }) },
+                        { t: "toggle", l: "Notifications", sub: "The phone's notifications, as the desktop's own", get: () => root.phone?.notifications ?? false, set: (on, done) => Pocod.call("phone.set", { key: "notifications", on: on }, done) },
                         sw("Contacts", "phone.contacts", "Names on messages and calls"),
-                        { t: "toggle", l: "Clipboard", sub: "Copy on one, paste on the other", get: () => root.phone?.clipboard ?? false, set: on => Pocod.call("phone.set", { key: "clipboard", on: on }) },
+                        { t: "toggle", l: "Clipboard", sub: "Copy on one, paste on the other", get: () => root.phone?.clipboard ?? false, set: (on, done) => Pocod.call("phone.set", { key: "clipboard", on: on }, done) },
                         off(sw("Files", "", "Tether always takes files from a paired phone, into Downloads"), true),
                         off(sw("One-time codes", "", "Codes from messages and notifications, copied without history"), true)
                     ]),
