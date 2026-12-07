@@ -6,7 +6,8 @@ self:
 let
   cfg = config.programs.poco;
   poco = self.packages.${pkgs.stdenv.hostPlatform.system};
-  mine = [ "poco" ];
+  # Forced: programs.niri maps Access and FileChooser to gtk, and two plain values conflict.
+  mine = lib.mkForce [ "poco" ];
 in
 {
   options.programs.poco = {
