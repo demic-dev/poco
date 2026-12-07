@@ -13,6 +13,10 @@ PanelWindow {
 
     readonly property string mode: Pocod.config.strip?.mode ?? "hidden"
     property bool peeking: false
+    // The pointer is on the strip: on the edge or the gap around the bar (zone), or on the bar.
+    // Two handlers, since a Hit in the bar takes the hover from the zone beneath it: a hover-
+    // enabled MouseArea stops hover reaching the items under it, only its ancestors still get it.
+    readonly property bool hovering: zoneHover.hovered || barHover.hovered
     // "", a panel column ("notifications", "calendar"), "tray", "privacy" or "section",
     // the popup a status icon opens.
     property string open: ""
@@ -144,12 +148,19 @@ PanelWindow {
         }
     }
 
+    onHoveringChanged: {
+        if (hovering)
+            peeking = true;
+        else
+            hoverTimer.restart();
+    }
+
     // Peeking from a key stays for peek.event.hold; from the pointer, until it leaves.
     Timer {
         id: leaveTimer
 
         interval: Theme.tok.peekEventHold
-        onTriggered: if (!zoneHover.hovered)
+        onTriggered: if (!root.hovering)
             root.peeking = false
     }
 
@@ -157,7 +168,7 @@ PanelWindow {
         id: hoverTimer
 
         interval: 300
-        onTriggered: if (!zoneHover.hovered)
+        onTriggered: if (!root.hovering)
             root.peeking = false
     }
 
@@ -175,9 +186,9 @@ PanelWindow {
         }
     }
 
-    // The top edge, and the bar down to its bottom while it shows, as one zone. A mask hole
-    // between the edge and the bar would drop the hover of a pointer resting at the edge, so
-    // the bar would hide and show again.
+    // The top edge, and the gap around the bar down to its bottom while it shows: with the bar,
+    // one hover zone. A mask hole between the edge and the bar would drop the hover of a pointer
+    // resting at the edge, so the bar would hide and show again.
     Item {
         id: zone
 
@@ -186,13 +197,6 @@ PanelWindow {
 
         HoverHandler {
             id: zoneHover
-
-            onHoveredChanged: {
-                if (hovered)
-                    root.peeking = true;
-                else
-                    hoverTimer.restart();
-            }
         }
     }
 
@@ -233,6 +237,10 @@ PanelWindow {
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Theme.tok.curveStandard
             }
+        }
+
+        HoverHandler {
+            id: barHover
         }
 
         // A click on the open panel's empty space stays here instead of reaching the veil,
