@@ -113,6 +113,20 @@ Item {
         { id: "night", icon: "sun", level: 100, label: "Night light", on: Pocod.controls.nightlight, value: Pocod.controls.nightlight ? "19:30 to 07:00" : "Off" }
     ]
     readonly property int connectedCount: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
+    // The AirPods (board HHeadphones): Tether's view of them, empty without Tether, and the
+    // paired ones BlueZ knows, connected first. A pair is AirPods when Tether names its
+    // address or its name says so, as Settings tells them apart.
+    readonly property var pods: Pocod.phone.airpods ?? ({})
+    readonly property bool podsExtras: (pods.address ?? "") !== ""
+    readonly property var podsDevices: (adapter?.devices.values ?? []).filter(d => (d.paired || d.connected) && isPods(d)).sort((a, b) => b.connected - a.connected)
+    readonly property var podsModes: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]]
+    // The key hints while the keys are on the AirPods' listening mode or ear detection.
+    readonly property var podsKeys: ({ mode: [["←→", "listening mode"]], ear: [["↵", "ear detection"]] })
+    // A listening mode or ear detection change waiting on the AirPods: which ("mode", "ear") and
+    // to what, until Tether reports it.
+    property var podsWait: ({ item: "", value: null })
+    readonly property string podsMode: podsWait.item === "mode" ? podsWait.value : pods.mode ?? ""
+    readonly property bool podsEar: podsWait.item === "ear" ? podsWait.value : pods.ear_pause === true
     // The rows ↑↓ walk through: the toggles, then the sliders, then the player.
     property int brightnessBefore: 50
     readonly property var rows: toggles.map(t => t.id).concat(["volume"], source ? ["mic"] : [], Pocod.controls.screen !== null ? ["brightness"] : [], player ? ["media"] : []).filter(id => !hidden.includes(id))
@@ -198,6 +212,18 @@ Item {
         function onEnabledChanged() {
             root.settled("bt");
         }
+    }
+
+    // A ceiling for the AirPods, as for the radios.
+    Timer {
+        id: podsLimit
+
+        interval: 10000
+        onTriggered: root.podsWait = { item: "", value: null }
+    }
+    onPodsChanged: {
+        if (podsWait.item === "mode" ? pods.mode === podsWait.value : podsWait.item === "ear" && (pods.ear_pause === true) === podsWait.value)
+            podsWait = { item: "", value: null };
     }
 
     // The radio changed, from here or elsewhere: whatever waited on it is over.
@@ -307,6 +333,44 @@ Item {
             if (r.error)
                 wifiFailed = { ssid: ssid, why: "Couldn't join" };
         });
+    }
+
+    function isPods(d) {
+        const address = (pods.address ?? "").toLowerCase();
+        return address !== "" && (d.address ?? "").toLowerCase() === address || /airpods/i.test(d.name ?? "");
+    }
+
+    // A headset's battery as its row shows it: each bud's and the case's from Tether for the
+    // AirPods it reaches (or what keeps Tether from them), else BlueZ's one figure.
+    function batteryOf(d) {
+        if (podsExtras && (d.address ?? "").toLowerCase() === pods.address.toLowerCase())
+            return pods.busy || [["left", "L"], ["right", "R"], ["case", "case"]].filter(k => (pods[k[0]] ?? -1) >= 0).map(k => `${k[1]} ${pods[k[0]]}%`).join(" ");
+        return d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "";
+    }
+
+    // Asks the AirPods for a listening mode or ear detection; a second ask waits for the first.
+    function podsSet(item, value) {
+        if (podsWait.item === item || (item === "mode" ? podsMode === value : podsEar === value))
+            return;
+        podsWait = { item: item, value: value };
+        podsLimit.restart();
+        Pocod.call(item === "mode" ? "headphones.mode" : "headphones.ear", item === "mode" ? { mode: value } : { on: value }, r => {
+            if (r.error && podsWait.item === item)
+                podsWait = { item: "", value: null };
+        });
+    }
+
+    // ←→ steps the AirPods' listening mode, as Settings steps a choice; ↵ or Space switches ear
+    // detection. `item` is "mode" or "ear".
+    function podsKey(item, k) {
+        if (item === "mode" && (k === Qt.Key_Left || k === Qt.Key_Right)) {
+            const i = podsModes.findIndex(m => m[1] === podsMode);
+            podsSet("mode", podsModes[Math.max(0, Math.min(podsModes.length - 1, i + (k === Qt.Key_Left ? -1 : 1)))][1]);
+        } else if (item === "ear" && (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space))
+            podsSet("ear", !podsEar);
+        else
+            return false;
+        return true;
     }
 
     // Connects a paired device or disconnects it, or pairs one found nearby.
@@ -578,151 +642,6 @@ Item {
             }
         }
 
-        // The AirPods, while Tether reaches them (board HHeadphones): each bud's battery and
-        // the case's, the listening mode, and ear detection. The top opens Settings.
-        Rectangle {
-            id: podsCard
-
-            readonly property var a: Pocod.phone.airpods
-            readonly property string battery: [["left", "L"], ["right", "R"], ["case", "case"]].filter(k => (a[k[0]] ?? -1) >= 0).map(k => `${k[1]} ${a[k[0]]}%`).join("  ")
-
-            visible: (a.address ?? "") !== ""
-            width: parent.width
-            height: 14 + 40 + 12 + 36 + 8 + 28 + 10
-            radius: 16
-            color: Theme.tok.bgField
-
-            Hit {
-                width: parent.width
-                height: 14 + 40 + 6
-                onClicked: {
-                    Pocod.call("ui", { surface: "settings", section: "Network & Bluetooth" });
-                    root.close();
-                }
-            }
-            Rectangle {
-                x: 14
-                y: 14
-                width: 40
-                height: 40
-                radius: 12
-                color: Theme.tok.onBg
-
-                Icon {
-                    anchors.centerIn: parent
-                    icon: "headphones"
-                    size: 19
-                    color: Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fg
-                }
-            }
-            Column {
-                x: 14 + 40 + 12
-                y: 14 + (40 - height) / 2
-                width: parent.width - x - 40
-
-                Label {
-                    width: parent.width
-                    text: podsCard.a.name ?? ""
-                    font.pixelSize: 14
-                    font.weight: Theme.tok.weightTitle
-                }
-                Label {
-                    width: parent.width
-                    text: podsCard.a.busy ? podsCard.a.busy : podsCard.battery
-                    font.pixelSize: 12
-                    color: Theme.tok.fgFaint
-                }
-            }
-            Icon {
-                anchors.right: parent.right
-                anchors.rightMargin: 14
-                y: 14 + 13
-                icon: "chevron"
-                size: 14
-                color: Theme.tok.fgFaint
-            }
-            // One segmented control, as the output list draws the listening mode.
-            Rectangle {
-                x: 14
-                y: 14 + 40 + 12
-                width: parent.width - 28
-                height: 36
-                radius: 12
-                color: Theme.tok.bgField
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    spacing: 2
-
-                    Repeater {
-                        model: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]]
-
-                        Rectangle {
-                            id: podsMode
-
-                            required property var modelData
-                            readonly property bool on: podsCard.a.mode === modelData[1]
-
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.preferredWidth: podsModeLabel.implicitWidth + 16
-                            radius: 9
-                            color: on ? Theme.tok.segSel : "transparent"
-
-                            Hit {
-                                anchors.fill: parent
-                                onClicked: Pocod.call("headphones.mode", { mode: podsMode.modelData[1] })
-                            }
-                            Label {
-                                id: podsModeLabel
-
-                                anchors.centerIn: parent
-                                text: podsMode.modelData[0]
-                                font.pixelSize: 12
-                                font.weight: podsMode.on ? Font.Bold : Font.Medium
-                                color: podsMode.on ? Theme.tok.fg : Theme.tok.fgMuted
-                            }
-                        }
-                    }
-                }
-            }
-            // Ear detection: pause when a bud comes out.
-            Item {
-                x: 14
-                y: 14 + 40 + 12 + 36 + 8
-                width: parent.width - 28
-                height: 28
-
-                Hit {
-                    anchors.fill: parent
-                    onClicked: Pocod.call("headphones.ear", { on: !podsCard.a.ear_pause })
-                }
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Ear detection"
-                    font.pixelSize: 13
-                }
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    height: 20
-                    radius: 10
-                    color: podsCard.a.ear_pause ? (Theme.skin === "glass" ? Theme.tok.accent : Theme.tok.fg) : Theme.tok.lineStrong
-
-                    Rectangle {
-                        x: podsCard.a.ear_pause ? parent.width - width - 2 : 2
-                        y: 2
-                        width: 16
-                        height: 16
-                        radius: 8
-                        color: "#FFFFFF"
-                    }
-                }
-            }
-        }
-
         Slider {
             id: volumeSlider
 
@@ -738,7 +657,7 @@ Item {
             value: Math.round((root.sink?.audio?.volume ?? 0) * 100)
             isSelected: root.rows[root.at] === "volume"
             chip: root.sink ? (root.sink.nickname || root.sink.description || root.sink.name) : ""
-            chipIcon: (chip).match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
+            chipIcon: /airpods/i.test(chip) ? "airpods" : chip.match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
             onMoved: v => Pocod.call("volume.set", { value: v / 100 })
             onIconClicked: root.toggle("volume")
             onChipClicked: root.open("volume")
@@ -1280,26 +1199,31 @@ Item {
         id: btList
 
         readonly property var all: root.adapter?.devices.values ?? []
-        readonly property var paired: all.filter(d => d.paired || d.connected).sort((a, b) => b.connected - a.connected)
+        readonly property var paired: all.filter(d => (d.paired || d.connected) && !root.isPods(d)).sort((a, b) => b.connected - a.connected)
         // Not paired yet, once BlueZ knows a name (it also lists nameless beacons), and only once
         // a search started here: BlueZ keeps what an earlier search found for a while.
         readonly property var nearby: root.btSearched ? all.filter(d => !d.paired && !d.connected && d.deviceName !== "") : []
-        readonly property var devices: paired.concat(nearby)
-        readonly property int active: devices.findIndex(d => d.connected)
+        readonly property var extras: root.podsExtras ? ["mode", "ear"] : []
+        // What ↑↓ walk, in the order they show: the AirPods, their listening mode and ear
+        // detection, my devices, then nearby ones.
+        readonly property var items: root.podsDevices.concat(extras, paired, nearby)
+        readonly property int active: items.findIndex(d => d.connected === true)
         readonly property string agentName: all.find(d => d.dbusPath === root.agent?.device)?.name ?? "the device"
 
         function key(k, ctrl) {
-            const d = devices[root.selected];
+            const d = items[root.selected];
             if (root.agent?.kind === "confirm" && (k === Qt.Key_Return || k === Qt.Key_Enter))
                 root.answer(true);
             else if (k === Qt.Key_Up)
                 root.selected = Math.max(0, root.selected - 1);
             else if (k === Qt.Key_Down)
-                root.selected = Math.min(devices.length - 1, root.selected + 1);
-            else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && d)
-                root.btAct(d);
+                root.selected = Math.min(items.length - 1, root.selected + 1);
             else if (k === Qt.Key_R && ctrl)
                 discover();
+            else if (typeof d === "string")
+                return root.podsKey(d, k);
+            else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && d)
+                root.btAct(d);
             else
                 return false;
             return true;
@@ -1315,7 +1239,7 @@ Item {
 
         function iconFor(d) {
             const i = d.icon ?? "";
-            return i.includes("head") || i.includes("audio") ? "headphones" : i.includes("keyboard") ? "keyboard" : i.includes("phone") ? "phone" : "bluetooth";
+            return root.isPods(d) ? "airpods" : i.includes("head") || i.includes("audio") ? "headphones" : i.includes("keyboard") ? "keyboard" : i.includes("phone") ? "phone" : "bluetooth";
         }
 
         visible: root.view === "bt"
@@ -1327,7 +1251,7 @@ Item {
         action: root.adapter?.discovering ? "Searching…" : "Search"
         acting: root.adapter?.discovering ?? false
         onActed: discover()
-        keys: root.agent?.kind === "confirm" ? [["↵", "pair"]] : [["↵", "connect or pair"], ["ctrl+r", "search"]]
+        keys: root.agent?.kind === "confirm" ? [["↵", "pair"]] : root.podsKeys[items[root.at]] ?? [["↵", "connect or pair"], ["ctrl+r", "search"]]
 
         // The pairing agent: a code to compare, or to type on the device.
         Rectangle {
@@ -1388,6 +1312,31 @@ Item {
         }
 
         SectionLabel {
+            visible: root.podsDevices.length > 0
+            text: "AirPods"
+        }
+        Group {
+            visible: root.podsDevices.length > 0
+
+            Repeater {
+                model: root.podsDevices
+
+                BtRow {
+                    required property var modelData
+                    required property int index
+
+                    device: modelData
+                    pods: true
+                    at: index
+                    first: index === 0
+                }
+            }
+            PodsRows {
+                at: root.podsDevices.length
+            }
+        }
+
+        SectionLabel {
             visible: btList.paired.length > 0
             text: "My devices"
         }
@@ -1402,7 +1351,7 @@ Item {
                     required property int index
 
                     device: modelData
-                    at: index
+                    at: root.podsDevices.length + btList.extras.length + index
                     first: index === 0
                 }
             }
@@ -1424,7 +1373,7 @@ Item {
                     required property int index
 
                     device: modelData
-                    at: btList.paired.length + index
+                    at: root.podsDevices.length + btList.extras.length + btList.paired.length + index
                     first: index === 0
                 }
             }
@@ -1709,16 +1658,22 @@ Item {
         id: outputList
 
         readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
-        readonly property int active: sinks.findIndex(n => n === root.sink)
-        // The AirPods' listening mode while they're the output; null for any other headset.
-        readonly property var mode: Pocod.phone.airpods.mode && (root.sink?.description ?? "").includes(Pocod.phone.airpods.name) ? Pocod.phone.airpods.mode : null
+        // The AirPods' outputs, matched by name as PipeWire describes a Bluetooth sink.
+        readonly property var podsSinks: sinks.filter(n => root.podsDevices.some(d => d.connected && (n.description ?? "").includes(d.name)))
+        readonly property var otherSinks: sinks.filter(n => !podsSinks.includes(n))
+        readonly property var extras: podsSinks.length > 0 && root.podsExtras ? ["mode", "ear"] : []
+        // What ↑↓ walk, in the order they show.
+        readonly property var items: podsSinks.concat(extras, otherSinks)
+        readonly property int active: items.indexOf(root.sink)
 
         function key(k) {
-            const n = sinks[root.selected];
+            const n = items[root.selected];
             if (k === Qt.Key_Up)
                 root.selected = Math.max(0, root.selected - 1);
             else if (k === Qt.Key_Down)
-                root.selected = Math.min(sinks.length - 1, root.selected + 1);
+                root.selected = Math.min(items.length - 1, root.selected + 1);
+            else if (typeof n === "string")
+                return root.podsKey(n, k);
             else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && n)
                 Pocod.call("audio.default", { node: n.id });
             else
@@ -1728,7 +1683,7 @@ Item {
 
         visible: root.view === "output"
         title: "Output"
-        keys: [["↵", "use it"]]
+        keys: root.podsKeys[items[root.at]] ?? [["↵", "use it"]]
 
         // On its own the list has no volume slider above it: it brings its own.
         Slider {
@@ -1739,82 +1694,49 @@ Item {
             onIconClicked: root.toggle("volume")
         }
 
+        SectionLabel {
+            visible: outputList.podsSinks.length > 0
+            text: "AirPods"
+        }
         Group {
-            Repeater {
-                model: outputList.sinks
+            visible: outputList.podsSinks.length > 0
 
-                ListRow {
+            Repeater {
+                model: outputList.podsSinks
+
+                SinkRow {
                     required property var modelData
                     required property int index
 
-                    isSelected: root.at === index
+                    node: modelData
+                    pods: true
+                    at: index
                     first: index === 0
-                    icon: (modelData.description ?? "").match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
-                    iconColor: modelData === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
-                    label: modelData.nickname || modelData.description || modelData.name
-                    // A Bluetooth headset's battery (board HHeadphones): per bud from Tether for
-                    // AirPods, else from BlueZ.
-                    readonly property var headset: (root.adapter?.devices.values ?? []).find(d => d.connected && d.batteryAvailable && (modelData.description ?? "").includes(d.name)) ?? null
-                    readonly property var pods: Pocod.phone.airpods.name && (modelData.description ?? "").includes(Pocod.phone.airpods.name) ? Pocod.phone.airpods : null
-                    readonly property string battery: pods ? [pods.left >= 0 ? `L ${pods.left}%` : "", pods.right >= 0 ? `R ${pods.right}%` : ""].filter(v => v !== "").join(" ") : headset ? Math.round(headset.battery * 100) + "%" : ""
-                    value: [battery, modelData === root.sink ? "Current" : ""].filter(v => v !== "").join("  ")
-                    onClicked: {
-                        root.selected = index;
-                        Pocod.call("audio.default", { node: modelData.id });
-                    }
                 }
             }
+            PodsRows {
+                visible: outputList.extras.length > 0
+                at: outputList.podsSinks.length
+            }
         }
-
-        // Only for headphones that have one: AirPods, through Tether.
-        Label {
-            visible: outputList.mode !== null
-            text: "Listening mode"
-            font.pixelSize: 12
-            font.weight: Font.Bold
-            color: Theme.tok.fgFaint
+        // A heading only beside the AirPods' own.
+        SectionLabel {
+            visible: outputList.podsSinks.length > 0 && outputList.otherSinks.length > 0
+            text: "Other outputs"
         }
-        Rectangle {
-            visible: outputList.mode !== null
-            width: parent.width
-            height: 36
-            radius: 12
-            color: Theme.tok.bgField
+        Group {
+            visible: outputList.otherSinks.length > 0
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 3
-                spacing: 2
+            Repeater {
+                model: outputList.otherSinks
 
-                Repeater {
-                    model: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]]
+                SinkRow {
+                    required property var modelData
+                    required property int index
 
-                    Rectangle {
-                        id: modeOption
-
-                        required property var modelData
-                        readonly property bool on: outputList.mode === modelData[1]
-
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: modeLabel.implicitWidth + 16
-                        radius: 9
-                        color: on ? Theme.tok.segSel : "transparent"
-
-                        Hit {
-                            anchors.fill: parent
-                            onClicked: Pocod.call("headphones.mode", { mode: modeOption.modelData[1] })
-                        }
-                        Label {
-                            id: modeLabel
-
-                            anchors.centerIn: parent
-                            text: modeOption.modelData[0]
-                            font.pixelSize: 12
-                            font.weight: modeOption.on ? Font.Bold : Font.Medium
-                            color: modeOption.on ? Theme.tok.fg : Theme.tok.fgMuted
-                        }
-                    }
+                    node: modelData
+                    at: outputList.podsSinks.length + outputList.extras.length + index
+                    first: index === 0
                 }
             }
         }
@@ -2406,6 +2328,7 @@ Item {
 
         property bool isSelected
         property bool first
+        property bool clickable: true
 
         signal clicked
 
@@ -2427,6 +2350,7 @@ Item {
         }
         Hit {
             anchors.fill: parent
+            enabled: groupRow.clickable
             onClicked: groupRow.clicked()
         }
     }
@@ -2440,11 +2364,13 @@ Item {
         property string label
         property string value
         property bool secure
+        // A second line under the label, as the board's output rows carry a headset's battery.
+        property string note
         // Waiting on an action: the value pulses. A failure shows its value in the urgent colour.
         property bool busy
         property bool bad
 
-        height: 44
+        height: note !== "" ? 54 : 44
 
         Icon {
             x: 10
@@ -2454,12 +2380,23 @@ Item {
             size: 18
             color: listRow.iconColor
         }
-        Label {
+        Column {
             x: 40
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 50 - rowValue.implicitWidth - (listRow.secure ? 22 : 0)
-            text: listRow.label
-            font.pixelSize: 13
+
+            Label {
+                width: parent.width
+                text: listRow.label
+                font.pixelSize: 13
+            }
+            Label {
+                visible: listRow.note !== ""
+                width: parent.width
+                text: listRow.note
+                font.pixelSize: 12
+                color: Theme.tok.fgFaint
+            }
         }
         Row {
             anchors.right: parent.right
@@ -2493,6 +2430,8 @@ Item {
     component BtRow: ListRow {
         property var device
         property int at
+        // In the AirPods section: the battery on a line of its own, per bud from Tether.
+        property bool pods
         readonly property bool waiting: root.btBusy.device === device.dbusPath
         readonly property bool failed: root.btFailed.device === device.dbusPath
         readonly property string status: device.state === BluetoothDeviceState.Connecting ? "Connecting…" : device.state === BluetoothDeviceState.Disconnecting ? "Disconnecting…" : device.pairing ? "Pairing…" : device.connected ? "Connected" : device.paired ? "Paired" : ""
@@ -2501,12 +2440,127 @@ Item {
         icon: btList.iconFor(device)
         iconColor: device.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
         label: device.name
+        note: pods ? root.batteryOf(device) : ""
         busy: waiting || status.endsWith("…")
         bad: failed && !busy
-        value: waiting ? root.btBusy.text : busy ? status : [failed ? root.btFailed.why : status, device.batteryAvailable ? Math.round(device.battery * 100) + "%" : ""].filter(s => s).join(" · ")
+        value: waiting ? root.btBusy.text : busy ? status : [failed ? root.btFailed.why : status, pods ? "" : root.batteryOf(device)].filter(s => s).join(" · ")
         onClicked: {
             root.selected = at;
             root.btAct(device);
+        }
+    }
+
+    // An output in the list: its battery when it is a Bluetooth headset, and whether it's in use.
+    component SinkRow: ListRow {
+        property var node
+        property int at
+        // In the AirPods section: the battery on a line of its own.
+        property bool pods
+        readonly property var headset: (root.adapter?.devices.values ?? []).find(d => d.connected && (node.description ?? "").includes(d.name)) ?? null
+        readonly property string battery: headset ? root.batteryOf(headset) : ""
+
+        isSelected: root.at === at
+        icon: pods ? "airpods" : (node.description ?? "").match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
+        iconColor: node === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
+        label: node.nickname || node.description || node.name
+        note: pods ? battery : ""
+        value: [pods ? "" : battery, node === root.sink ? "Current" : ""].filter(v => v !== "").join("  ")
+        onClicked: {
+            root.selected = at;
+            Pocod.call("audio.default", { node: node.id });
+        }
+    }
+
+    // The AirPods' listening mode and ear detection, in their section of the Bluetooth and
+    // Output lists while Tether reaches them. `at` is the listening mode's place in the list's
+    // keys; ear detection is the next.
+    component PodsRows: Column {
+        id: podsRows
+
+        property int at
+
+        visible: root.podsExtras
+        width: parent?.width ?? 0
+
+        GroupRow {
+            isSelected: root.at === podsRows.at
+            clickable: false
+            height: 44
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 4
+                spacing: 2
+
+                Repeater {
+                    model: root.podsModes
+
+                    Rectangle {
+                        id: podsMode
+
+                        required property var modelData
+                        readonly property bool on: root.podsMode === modelData[1]
+
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: podsModeLabel.implicitWidth + 16
+                        // Concentric with the row's 10 px corners, 4 px in.
+                        radius: 6
+                        color: on ? Theme.tok.segSel : "transparent"
+
+                        Hit {
+                            anchors.fill: parent
+                            onClicked: {
+                                root.selected = podsRows.at;
+                                root.podsSet("mode", podsMode.modelData[1]);
+                            }
+                        }
+                        Label {
+                            id: podsModeLabel
+
+                            anchors.centerIn: parent
+                            text: podsMode.modelData[0]
+                            font.pixelSize: 12
+                            font.weight: podsMode.on ? Font.Bold : Font.Medium
+                            color: podsMode.on ? Theme.tok.fg : Theme.tok.fgMuted
+
+                            Pulse on opacity {
+                                waiting: podsMode.on && root.podsWait.item === "mode"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        GroupRow {
+            isSelected: root.at === podsRows.at + 1
+            height: 52
+            onClicked: {
+                root.selected = podsRows.at + 1;
+                root.podsSet("ear", !root.podsEar);
+            }
+
+            Column {
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+
+                Label {
+                    text: "Ear detection"
+                    font.pixelSize: 13
+                }
+                Label {
+                    text: "Pause when you take one out."
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
+            }
+            Switch {
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                on: root.podsEar
+                waiting: root.podsWait.item === "ear"
+            }
         }
     }
 

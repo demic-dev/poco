@@ -371,14 +371,18 @@ Item {
                     color: Theme.tok.fg
                 }
             }
-            // A connected headset (HHeadphones): its peek folds into this icon.
+            // A connected headset (HHeadphones): its peek folds into this icon. AirPods are
+            // known the way Controls knows them (ControlsColumn.qml isPods).
             StatusIcon {
-                visible: (Bluetooth.devices.values ?? []).some(d => d.connected && (d.icon ?? "").startsWith("audio"))
+                readonly property var headsets: (Bluetooth.devices.values ?? []).filter(d => d.connected && (d.icon ?? "").startsWith("audio"))
+                readonly property string podsAddress: (Pocod.phone.airpods?.address ?? "").toLowerCase()
+
+                visible: headsets.length > 0
                 view: "bt"
 
                 Icon {
                     anchors.centerIn: parent
-                    icon: "headphones"
+                    icon: parent.headsets.some(d => parent.podsAddress !== "" && (d.address ?? "").toLowerCase() === parent.podsAddress || /airpods/i.test(d.name ?? "")) ? "airpods" : "headphones"
                     size: 19
                     color: Theme.tok.fg
                 }
