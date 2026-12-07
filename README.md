@@ -56,7 +56,7 @@ A source runs under bubblewrap: the store and `/etc` read-only, the provider's o
 
 `poco-greeter` is the login screen (board HLogin): the lock screen's clock and sheet, run by greetd in cage, with a pocod of its own (`POCO_GREETER`) that serves only the look, the people, the modes, the last choices and restart and shut down. It shows the people with an account (uid 1000 and up, a real shell), last first, ← → to switch, and Other… to type a name; the modes from `/etc/poco/modes.toml` or, without one, every Wayland session file (ctrl+1…9); the field with alt+p; restart (mod+r) and shut down (mod+p). Holding shift at ↵ starts a safe session (`POCO_SAFE`, below). A mode with `account = "tv"` logs in as that account, without a password.
 
-The greeter can't read your home, so your pocod copies the look (skin, theme, accent, motion, keycaps, wallpaper) to `/var/lib/poco/greeter` when it changes. Turn it on in NixOS with `programs.poco.greeter = { enable = true; user = "you"; };` from `nixosModules.default`.
+The greeter can't read your home, so your pocod copies the look (skin, theme, accent, motion, keycaps, wallpaper) to `/var/lib/poco/greeter` when it starts and when the look changes. Until that user has logged in once, the login screen has poco's defaults: calm, and a theme that follows the clock (light from 07:00 to 19:30). Turn it on in NixOS with `programs.poco.greeter = { enable = true; user = "you"; };` from `nixosModules.default`.
 
 `/etc/poco/greeter.toml` takes `users = "type-name"` (list nobody) and `power_buttons = false`.
 
