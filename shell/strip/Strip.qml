@@ -6,7 +6,8 @@ import qs.kit
 
 // The peek strip and the panel it opens into (boards HNotify, HBarExpand). Hidden by
 // default: touching the top edge or `poco ui surface=peek` (mod+b) peeks, and it goes when
-// the pointer leaves. A segment, or `poco ui surface=panel column=…` (mod+n), expands it.
+// the pointer leaves. A segment, or `poco ui surface=panel column=…` (mod+n), expands it;
+// `poco ui surface=tray` opens the tray list.
 // Only the expanded panel and the tray popups take the keyboard.
 PanelWindow {
     id: root
@@ -144,6 +145,9 @@ PanelWindow {
                     leaveTimer.restart();
             } else if (msg.surface === "panel") {
                 root.toggleColumn(msg.column ?? "notifications");
+            } else if (msg.surface === "tray") {
+                if (root.open === "tray" || header.trayItems.length > 0)
+                    root.setOpen(root.open === "tray" ? "" : "tray");
             }
         }
     }

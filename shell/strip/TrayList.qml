@@ -3,18 +3,29 @@ import Quickshell.Services.SystemTray
 import qs
 import qs.kit
 
-// All tray items (board HBarExpand): those in the strip, then those behind "+N".
-// h moves the selected one between the two and writes strip.tray.shown.
+// All tray items (board HBarExpand): those in the strip, then those behind the chevron.
+// h, or the eye on a hovered row, moves one between the two and writes strip.tray.shown.
 Surface {
     id: root
 
     property var shownIds: []
     property int selected: 0
+    // The item after the one h moves (before it, for the last): the selection goes there once
+    // strip.tray.shown comes back.
+    property string follow
 
     readonly property var shown: SystemTray.items.values.filter(i => shownIds.includes(i.id))
     readonly property var hidden: SystemTray.items.values.filter(i => !shownIds.includes(i.id))
-    readonly property var all: shown.concat(hidden)
+    // One binding, so a shownIds change updates it once and `follow` sees the final order.
+    readonly property var all: SystemTray.items.values.filter(i => shownIds.includes(i.id)).concat(SystemTray.items.values.filter(i => !shownIds.includes(i.id)))
     readonly property var current: all[selected] ?? null
+
+    onAllChanged: {
+        if (follow === "")
+            return;
+        selected = Math.max(0, all.findIndex(i => i.id === follow));
+        follow = "";
+    }
 
     signal menu(var item)
     signal done
@@ -38,6 +49,7 @@ Surface {
         if (!current)
             return;
         const ids = shownIds.includes(current.id) ? shownIds.filter(id => id !== current.id) : shownIds.concat(current.id);
+        follow = (all[selected + 1] ?? all[selected - 1] ?? current).id;
         Pocod.call("config.set", { key: "strip.tray.shown", value: ids });
     }
 
@@ -51,6 +63,7 @@ Surface {
         width: parent.width
 
         Section {
+            visible: root.shown.length > 0
             text: "In the strip"
             topPadding: 12
         }
@@ -68,7 +81,7 @@ Surface {
         Section {
             visible: root.hidden.length > 0
             text: "Behind +" + root.hidden.length
-            topPadding: 10
+            topPadding: root.shown.length > 0 ? 10 : 12
         }
         Repeater {
             model: root.hidden
@@ -146,6 +159,9 @@ Surface {
             border.width: trayRow.isSelected ? 1.5 : 0
             border.color: Theme.tok.selRing
 
+            HoverHandler {
+                id: rowHover
+            }
             AppIcon {
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
@@ -157,7 +173,7 @@ Surface {
             Label {
                 x: 38
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 48 - status.implicitWidth
+                width: parent.width - 48 - (rowHover.hovered ? 34 : status.implicitWidth)
                 text: trayRow.item.title || trayRow.item.id
                 font.pixelSize: 13
                 color: trayRow.faint ? Theme.tok.fgMuted : Theme.tok.fg
@@ -165,6 +181,7 @@ Surface {
             Label {
                 id: status
 
+                visible: !rowHover.hovered
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
@@ -182,6 +199,35 @@ Surface {
                         root.menu(trayRow.item);
                     else
                         root.activate();
+                }
+            }
+            // On hover, the eye moves the item in or out of the strip, like h.
+            Rectangle {
+                visible: rowHover.hovered
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 26
+                height: 26
+                radius: 13
+                color: eyeHover.hovered ? Theme.tok.selFill : "transparent"
+
+                Icon {
+                    anchors.centerIn: parent
+                    icon: trayRow.faint ? "eye" : "eyeoff"
+                    size: 14
+                    color: eyeHover.hovered ? Theme.tok.fg : Theme.tok.fgMuted
+                }
+                HoverHandler {
+                    id: eyeHover
+                }
+                MouseArea {
+                    cursorShape: Qt.PointingHandCursor
+                    anchors.fill: parent
+                    onClicked: {
+                        root.selected = root.all.indexOf(trayRow.item);
+                        root.toggle();
+                    }
                 }
             }
         }

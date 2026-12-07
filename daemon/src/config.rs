@@ -21,9 +21,6 @@ hidden = []
 [strip]
 mode = "hidden"
 
-[strip.tray]
-shown = []
-
 [pointer]
 size = 24
 style = "skin"
@@ -439,11 +436,13 @@ fn validate(config: &Value) -> Vec<String> {
     {
         problems.push(r#"palette.off: expected a list of built-in providers, like ["cb"]"#.into());
     }
-    let shown = get(config, "strip.tray.shown").as_array();
-    if !shown.is_some_and(|items| items.iter().all(Value::is_string)) {
-        problems.push(
-            "strip.tray.shown: expected a list of tray item ids, [] for the first four".into(),
-        );
+    let shown = get(config, "strip.tray.shown");
+    if !(shown.is_null()
+        || shown
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_string)))
+    {
+        problems.push("strip.tray.shown: expected a list of tray item ids".into());
     }
     problems
 }
@@ -503,6 +502,19 @@ mod tests {
         assert_eq!(
             problems,
             vec![r#"appearance.motion: expected "full", "reduced" or "off""#]
+        );
+    }
+
+    #[test]
+    fn tray_shown_is_unset_by_default_and_may_be_empty() {
+        assert!(load("").unwrap()["strip"]["tray"]["shown"].is_null());
+        assert_eq!(
+            load("[strip.tray]\nshown = []\n").unwrap()["strip"]["tray"]["shown"],
+            json!([])
+        );
+        assert_eq!(
+            load("[strip.tray]\nshown = [1]\n").unwrap_err(),
+            vec!["strip.tray.shown: expected a list of tray item ids"]
         );
     }
 

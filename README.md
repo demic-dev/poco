@@ -98,7 +98,7 @@ off = []           # built-in providers to leave out, by prefix: ["cb", "!"]
 mode = "hidden"    # "hidden", "events" or "always"
 
 [strip.tray]
-shown = []         # tray item ids in the strip; [] for the first four
+# shown = []       # tray item ids in the strip, [] for none; unset, the first four
 
 [pointer]
 size = 24          # 24, 32, 48, 64 or 96 pixels
@@ -180,7 +180,7 @@ From left to right: workspaces (wide is the current one, urgent ones in the urge
 
 While an app captures the screen, a camera or the microphone, the strip shows their icons in a chip: the screen in the urgent colour, a camera in green, the microphone in orange. Clicking it lists which app uses what. While the strip is hidden, a dot sits in the top right corner, over fullscreen windows too, in the colour of the most telling one (the screen, then a camera, then the microphone). The shell reads screen sharing, the microphone and cameras used through PipeWire from PipeWire's active links. pocod adds the programs that hold a camera open themselves (most browsers open it over V4L2), checking `/proc` every 2 s; a camera is a `/dev/video*` that udev marks `:capture:`, which leaves out decoders such as Apple's `avd`.
 
-Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. Right-click a status icon, the media chip or the unread count for its quick choices: Espresso's modes and how long, the headset's disconnect, Wi-Fi on or off, mute and the output, the power profile, Do not disturb and clear all, play and skip. "+N" lists every item; `h` there moves the selected one in or out of the strip and writes `strip.tray.shown`.
+Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. Right-click a status icon, the media chip or the unread count for its quick choices: Espresso's modes and how long, the headset's disconnect, Wi-Fi on or off, mute and the output, the power profile, Do not disturb and clear all, play and skip. The chip at the end of the tray (three dots while nothing is hidden, "+N" and a chevron while N items wait behind it) lists every item, and so does `poco ui surface=tray`. There ↑↓ move, ↵ activates, → opens the item's menu, and `h`, or the eye on a hovered row, moves it in or out of the strip and writes `strip.tray.shown`; the selection goes to the next row. Until you move one, the first four show.
 
 The OSD shows volume changes at the bottom centre and goes 1.2 s after the last one. A headset connecting shows there for 3 s, with its name, whether the sound moved to it, and its battery; a headphones icon joins the strip's status while one is connected.
 

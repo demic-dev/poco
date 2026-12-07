@@ -29,12 +29,9 @@ Item {
     // A right click on a chip: its quick choices (board HMenus).
     signal chipMenu(string view, real x)
 
-    // Tray items in the strip: strip.tray.shown, or the first four.
+    // Tray items in the strip: strip.tray.shown ([] for none), or the first four while it's unset.
     readonly property var trayItems: SystemTray.items.values
-    readonly property var shownIds: {
-        const ids = Pocod.config.strip?.tray?.shown ?? [];
-        return ids.length > 0 ? ids : trayItems.slice(0, 4).map(i => i.id);
-    }
+    readonly property var shownIds: Pocod.config.strip?.tray?.shown ?? trayItems.slice(0, 4).map(i => i.id)
     readonly property var shownTray: trayItems.filter(i => shownIds.includes(i.id))
     readonly property int hiddenTray: trayItems.length - shownTray.length
 
@@ -191,7 +188,6 @@ Item {
                 }
 
                 Item {
-                    visible: root.hiddenTray > 0
                     width: more.implicitWidth + 12
                     height: 26
 
@@ -202,15 +198,17 @@ Item {
                         spacing: 2
 
                         Label {
+                            visible: root.hiddenTray > 0
                             anchors.verticalCenter: parent.verticalCenter
                             text: "+" + root.hiddenTray
                             font.pixelSize: 11
                             font.weight: Font.Bold
                             color: Theme.tok.fgFaint
                         }
+                        // Dots while nothing is hidden: the list still opens, to hide one.
                         Icon {
                             anchors.verticalCenter: parent.verticalCenter
-                            icon: "chevron"
+                            icon: root.hiddenTray > 0 ? "chevron" : "more"
                             size: 11
                             color: Theme.tok.fgFaint
                         }
