@@ -222,6 +222,7 @@ Item {
                 spacing: 1
                 model: root.rows.length
                 boundsBehavior: Flickable.StopAtBounds
+                Fling { view: list }
 
                 delegate: Item {
                     id: row
@@ -535,11 +536,14 @@ Item {
                             clip: true
 
                             Flickable {
+                                id: logFlick
+
                                 anchors.fill: parent
                                 anchors.margins: 10
                                 contentHeight: logText.implicitHeight
                                 contentY: Math.max(0, contentHeight - height)
                                 boundsBehavior: Flickable.StopAtBounds
+                                Fling { view: logFlick }
 
                                 Text {
                                     id: logText

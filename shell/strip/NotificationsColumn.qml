@@ -201,6 +201,7 @@ Item {
         width: parent.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        Fling { view: list }
         spacing: 10
         model: root.rows
 

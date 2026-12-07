@@ -129,6 +129,7 @@ Item {
                 return;
             }
             const key = root.current?.key;
+            const was = root.selected, count = root.rows.length;
             root.snap = reply;
             if (root.order.length === 0)
                 root.reorder();
@@ -140,7 +141,8 @@ Item {
                 root.wantPid = 0;
             }
             root.selected = Math.min(root.selected, Math.max(0, root.rows.length - 1));
-            list.positionViewAtIndex(root.selected, ListView.Contain);
+            if (root.selected !== was || root.rows.length !== count)
+                list.positionViewAtIndex(root.selected, ListView.Contain);
         });
     }
 
@@ -426,6 +428,7 @@ Item {
                     currentIndex: root.selected
                     highlightFollowsCurrentItem: false
                     boundsBehavior: Flickable.StopAtBounds
+                    Fling { view: list }
 
                     delegate: Rectangle {
                         id: row

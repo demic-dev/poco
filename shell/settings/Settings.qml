@@ -561,6 +561,7 @@ Scope {
                                 anchors.margins: 8
                                 clip: true
                                 boundsBehavior: Flickable.StopAtBounds
+                                Fling { view: diffList }
                                 model: root.diff ?? []
 
                                 delegate: Label {
@@ -774,6 +775,7 @@ Scope {
                         spacing: 2
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
+                        Fling { view: navList }
                         model: {
                             const out = [];
                             sections.all.forEach((s, i) => {
@@ -869,6 +871,7 @@ Scope {
                     clip: true
                     contentHeight: page.implicitHeight + 50
                     boundsBehavior: Flickable.StopAtBounds
+                    Fling { view: flick }
 
                     Connections {
                         target: root

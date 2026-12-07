@@ -156,7 +156,7 @@ volume = 0.4       # of the system volume
 off = ["audio-volume-change", "device-added"]
 ```
 
-`motion` follows HMotion's steps (100, 160, 240 and 400 ms, with its enter, exit and standard curves): `reduced` keeps the fades and drops every slide and scale, and turns niri's window animations off; `off` drops the fades too. The steps live in `shell/Theme.qml`: the board's `motion.toml` and its `reduced_motion = "system"` aren't read. Two things still move on their own besides the board's two: the spinner on a button that waits, and a Wi-Fi or Bluetooth row's "Connecting…".
+`motion` follows HMotion's steps (100, 160, 240 and 400 ms, with its enter, exit and standard curves): `reduced` keeps the fades and drops every slide and scale, and turns niri's window animations off; `off` drops the fades too. A list keeps moving for a moment after a touchpad scroll, except with `off`. The steps live in `shell/Theme.qml`: the board's `motion.toml` and its `reduced_motion = "system"` aren't read. Two things still move on their own besides the board's two: the spinner on a button that waits, and a Wi-Fi or Bluetooth row's "Connecting…".
 
 While the machine is busy, motion is off whatever the setting says, and Settings › Appearance › Motion reads "Paused while the machine is busy". pocod reads PSI's `some avg10` every 2 s: busy at 40 % for CPU (more work than cores) or 5 % for memory (half the memory warning), calm again once both are under 20 % and 1 %. niri's window animations don't stop. IO pressure isn't read: on satie it sits above 80 % at idle. A kernel without PSI never pauses motion.
 

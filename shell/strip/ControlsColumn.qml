@@ -2266,6 +2266,7 @@ Item {
             contentHeight: list.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            Fling { view: subFlick }
 
             Column {
                 id: list

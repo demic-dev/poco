@@ -575,6 +575,7 @@ PanelWindow {
                     model: op.rows
                     currentIndex: op.at
                     boundsBehavior: Flickable.StopAtBounds
+                    Fling { view: list }
                     onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
                     delegate: Rectangle {
@@ -1440,6 +1441,7 @@ PanelWindow {
                     contentHeight: tiles.height
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+                    Fling { view: tilesView }
 
                     Connections {
                         function onAtChanged() {

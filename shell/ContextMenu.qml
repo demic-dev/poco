@@ -282,6 +282,7 @@ PanelWindow {
             contentHeight: column.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            Fling { view: flick }
 
             Column {
                 id: column

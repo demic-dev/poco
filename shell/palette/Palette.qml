@@ -708,6 +708,8 @@ PanelWindow {
                     model: root.rows.length
                     currentIndex: root.selected
                     highlightFollowsCurrentItem: false
+                    boundsBehavior: Flickable.StopAtBounds
+                    Fling { view: list }
                     onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
                     delegate: Rectangle {
