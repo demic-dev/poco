@@ -1390,7 +1390,7 @@ PanelWindow {
                 root.answer(Object.assign({ pointer: pointer, quiet: quiet, what: tab === "window" ? "Window shared" : "Screen shared" }, tab === "window" ? { window: current.id } : { output: current.output }));
             }
 
-            implicitHeight: castCol.implicitHeight + 70
+            implicitHeight: castCol.implicitHeight + 16 + 14 + 60
             Keys.onPressed: e => {
                 if (e.key === Qt.Key_Escape)
                     root.cancel();
@@ -1429,98 +1429,122 @@ PanelWindow {
                         }
                     }
                 }
-                Grid {
-                    id: tiles
+                Flickable {
+                    id: tilesView
+
+                    readonly property real rowStep: 130
 
                     width: parent.width
-                    columns: 3
-                    spacing: 10
+                    // Two rows and a third of the next, so the cut row shows there is more to scroll.
+                    height: Math.min(tiles.height, 2 * rowStep + 120 / 3)
+                    contentHeight: tiles.height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    Repeater {
-                        model: ca.items
+                    Connections {
+                        function onAtChanged() {
+                            const top = Math.floor(ca.at / 3) * tilesView.rowStep;
+                            if (top < tilesView.contentY)
+                                tilesView.contentY = top;
+                            else if (top + 120 > tilesView.contentY + tilesView.height)
+                                tilesView.contentY = top + 120 - tilesView.height;
+                        }
 
-                        Rectangle {
-                            id: tile
+                        target: ca
+                    }
+                    Grid {
+                        id: tiles
 
-                            required property var modelData
-                            required property int index
-                            readonly property bool on: index === ca.at
+                        width: parent.width
+                        columns: 3
+                        spacing: 10
 
-                            width: (tiles.width - 20) / 3
-                            height: 120
-                            radius: 12
-                            color: on ? Theme.tok.selectBg : Theme.tok.bgField
-                            border.width: on ? (root.glass ? 2 : 1.5) : 0
-                            border.color: root.glass ? Theme.tok.accent : Qt.alpha(Theme.tok.accent, .6)
+                        Repeater {
+                            model: ca.items
 
-                            Hit {
-                                anchors.fill: parent
-                                onClicked: ca.at = tile.index
-                                onDoubleClicked: ca.share()
-                            }
-                            // A window drawn small: its bar and a few lines.
                             Rectangle {
-                                x: 12
-                                y: 12
-                                width: parent.width - 24
-                                height: 64
-                                radius: 6
-                                color: Theme.dark ? Qt.rgba(1, 1, 1, .05) : Qt.rgba(1, 1, 1, .8)
+                                id: tile
 
+                                required property var modelData
+                                required property int index
+                                readonly property bool on: index === ca.at
+
+                                width: (tiles.width - 20) / 3
+                                height: 120
+                                radius: 12
+                                color: on ? Theme.tok.selectBg : Theme.tok.bgField
+                                border.width: on ? (root.glass ? 2 : 1.5) : 0
+                                border.color: root.glass ? Theme.tok.accent : Qt.alpha(Theme.tok.accent, .6)
+
+                                Hit {
+                                    anchors.fill: parent
+                                    onClicked: ca.at = tile.index
+                                    onDoubleClicked: ca.share()
+                                }
+                                // A window drawn small: its bar and a few lines.
+                                Rectangle {
+                                    x: 12
+                                    y: 12
+                                    width: parent.width - 24
+                                    height: 64
+                                    radius: 6
+                                    color: Theme.dark ? Qt.rgba(1, 1, 1, .05) : Qt.rgba(1, 1, 1, .8)
+
+                                    Row {
+                                        x: 8
+                                        y: 7
+                                        spacing: 4
+
+                                        Repeater {
+                                            model: 3
+
+                                            Rectangle {
+                                                width: 5
+                                                height: 5
+                                                radius: 2.5
+                                                color: Theme.tok.lineStrong
+                                            }
+                                        }
+                                    }
+                                    Column {
+                                        x: 10
+                                        y: 22
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: [.7, .5, .6]
+
+                                            Rectangle {
+                                                required property real modelData
+
+                                                width: (tile.width - 44) * modelData
+                                                height: 4
+                                                radius: 2
+                                                color: Theme.tok.line
+                                            }
+                                        }
+                                    }
+                                }
                                 Row {
-                                    x: 8
-                                    y: 7
-                                    spacing: 4
+                                    x: 12
+                                    y: 86
+                                    width: parent.width - 24
+                                    spacing: 8
 
-                                    Repeater {
-                                        model: 3
-
-                                        Rectangle {
-                                            width: 5
-                                            height: 5
-                                            radius: 2.5
-                                            color: Theme.tok.lineStrong
-                                        }
+                                    AppIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        source: tile.modelData.icon ?? ""
+                                        fallback: "monitor"
+                                        size: 14
+                                        color: Theme.tok.fgMuted
                                     }
-                                }
-                                Column {
-                                    x: 10
-                                    y: 22
-                                    spacing: 6
-
-                                    Repeater {
-                                        model: [.7, .5, .6]
-
-                                        Rectangle {
-                                            required property real modelData
-
-                                            width: (tile.width - 44) * modelData
-                                            height: 4
-                                            radius: 2
-                                            color: Theme.tok.line
-                                        }
+                                    Label {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 22
+                                        text: tile.modelData.title
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
                                     }
-                                }
-                            }
-                            Row {
-                                x: 12
-                                y: 86
-                                width: parent.width - 24
-                                spacing: 8
-
-                                AppIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    source: tile.modelData.icon ?? ""
-                                    fallback: "monitor"
-                                    size: 14
-                                    color: Theme.tok.fgMuted
-                                }
-                                Label {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 22
-                                    text: tile.modelData.title
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
                                 }
                             }
                         }
