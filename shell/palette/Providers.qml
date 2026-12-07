@@ -1,6 +1,9 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Bluetooth
+import Quickshell.Networking
+import Quickshell.Services.UPower
 import qs
 
 // The palette's built-in providers (boards HPalette, HLauncherGlass). A row is a plain object:
@@ -102,6 +105,13 @@ Item {
 
     function commands() {
         const c = (id, title, icon, keyHint, run, extra) => Object.assign({ key: "cmd:" + id, kind: "cmd", title: title, icon: icon, keyHint: keyHint, run: run, note: "" }, extra);
+        const e = Pocod.controls.espresso;
+        const wifi = Networking.devices.values.find(d => d.type === DeviceType.Wifi)?.networks.values.find(n => n.connected) ?? null;
+        const adapter = Bluetooth.defaultAdapter;
+        const btBlocked = !adapter || adapter.state === BluetoothAdapterState.Blocked;
+        const connected = adapter ? adapter.devices.values.filter(d => d.connected).length : 0;
+        const profiles = ["power-saver", "balanced"].concat(PowerProfiles.hasPerformanceProfile ? ["performance"] : []);
+        const profile = ["power-saver", "balanced", "performance"][PowerProfiles.profile] ?? "balanced";
         return [
             c("settings", "Settings", "sliders", "", ui({ surface: "settings" }), { words: "preferences" }),
             c("undo", "Undo", "restart", "mod+z", () => Pocod.call("undo", {}), { note: undo.length > 0 ? undo[0].label : "Nothing to undo" }),
@@ -109,21 +119,32 @@ Item {
             c("push", "Push settings", "upload", "", () => Pocod.call("permanent.push", {})),
             c("notifications", "Notifications", "bell", "mod+n", ui({ surface: "panel", column: "notifications" }), { note: Pocod.unread + " unread" }),
             c("calendar", "Calendar", "calendar", "", ui({ surface: "panel", column: "calendar" })),
+            c("controls", "Controls", "sliders", "mod+c", ui({ surface: "panel", column: "controls" }), { words: "control center quick settings toggles" }),
             c("peek", "Peek strip", "window", "mod+b", ui({ surface: "peek" })),
             c("dnd", "Do not disturb", "moon", "mod+d", () => Pocod.call("dnd.toggle", {}), { note: Pocod.dnd ? "On" : "Off", toggle: Pocod.dnd }),
+            // The notes are the Controls tiles' own values (ControlsColumn.qml allToggles): keep them in step.
+            c("wifi", "Wi-Fi", "wifi", "", Networking.wifiHardwareEnabled ? () => Pocod.call("wifi.enable", { on: !Networking.wifiEnabled }) : null, { note: !Networking.wifiHardwareEnabled ? "Blocked (rfkill)" : !Networking.wifiEnabled ? "Off" : wifi?.name ?? "Not connected", toggle: Networking.wifiEnabled, words: "wifi wireless network internet" }),
+            c("bt", "Bluetooth", "bluetooth", "", btBlocked ? null : () => Pocod.call("bt.power", { adapter: adapter.dbusPath, on: !adapter.enabled }), { note: !adapter ? "No adapter" : btBlocked ? "Blocked (rfkill)" : !adapter.enabled ? "Off" : connected > 0 ? connected + " connected" : "On", toggle: adapter?.enabled ?? false, words: "bt headphones" }),
+            c("espresso", "Espresso", e.mode === 2 ? "doppio" : e.mode === 1 ? "espresso" : "cupidle", "", () => Pocod.call("espresso.toggle", {}), { note: e.mode === 0 ? "Off" : [e.mode === 2 ? "Double" : "On", ({ "1h": "for 1 hour", "3h": "for 3 hours", plugged: "while plugged in" })[e.until]].filter(s => s).join(", "), toggle: e.mode > 0, words: "caffeine awake keep sleep idle inhibit" }),
+            c("night", "Night light", "sun", "", () => Pocod.call("nightlight.toggle", {}), { note: Pocod.controls.nightlight ? "19:30 to 07:00" : "Off", toggle: Pocod.controls.nightlight, words: "warm blue light wlsunset night shift" }),
+            c("power", "Power", "bolt", "", () => Pocod.call("power.set", { profile: profiles[(profiles.indexOf(profile) + 1) % profiles.length] }), { note: ({ "power-saver": "Saver", balanced: "Balanced", performance: "Performance" })[profile], words: "profile saver balanced performance battery" }),
             c("clear", "Clear notifications", "trash", "", () => Pocod.call("notif.clear", {})),
             c("lock", "Lock", "lock", "mod+l", () => Pocod.call("session.lock", {})),
             c("suspend", "Suspend", "moon", "", () => Pocod.call("session.suspend", {})),
             c("session", "Session menu", "power", "mod+esc", ui({ surface: "session" }), { words: "log out restart reboot shut down power off" }),
             c("player", "Player", "music", "mod+.", ui({ surface: "player" }), { note: Media.active ? (Media.active.trackTitle || Media.active.identity) : "Nothing is playing" }),
             c("voice", "Voice", "mic", "mod+v", () => root.openMode("voice"), { keep: true }),
+            c("chars", "Emoji & characters", "sparkle", "mod+;", () => root.openMode("chars"), { keep: true, words: "emoji symbols special characters unicode compose accents" }),
+            c("clip", "Clipboard", "clipboard", "", () => root.openMode("clip"), { keep: true, words: "cb history copy paste" }),
             c("phone", "Pair a phone", "phone", "", ui({ surface: "pair" })),
             c("activity", "Activity", "cube", "ctrl+shift+esc", () => root.openMode("activity"), { keep: true, words: "task manager processes cpu memory" }),
             c("services", "Scripts & services", "terminal", "", () => root.openMode("services"), { keep: true, words: "systemd scripts timers autostart login" }),
-            c("awake", "Keeping it awake", "espresso", "", () => root.openMode("awake"), { keep: true, words: "inhibitors sleep idle" }),
+            c("awake", "Keeping it awake", "espresso", "", () => root.openMode("awake"), { keep: true, words: "espresso inhibitors sleep idle" }),
             c("screenshot", "Screenshot", "region", "", ui({ surface: "capture" }), { words: "capture region window screen" }),
-            c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { words: "video screencast capture" })
-        ].concat(Pocod.phone.phones[0]?.wifi !== true ? [] : [
+            c("record", "Record the screen", "record", "", ui({ surface: "capture", kind: "video" }), { words: "video screencast capture" }),
+            c("inspect", "Inspect", "eye", "mod+shift+i", ui({ surface: "inspect" }), { words: "inspector what is this" }),
+            c("overview", "Overview", "grid", "mod+o", () => Pocod.call("niri.action", { action: { ToggleOverview: {} } }), { words: "workspaces windows" })
+        ].filter(r => !(r.key === "cmd:chars" && off.includes(";")) && !(r.key === "cmd:clip" && off.includes("cb"))).concat(Pocod.phone.phones[0]?.wifi !== true ? [] : [
             // Only while the phone is on Wi-Fi, which sending needs (board HContinuity);
             // Tether can't ring an iPhone.
             c("phonesend", "Send a file to " + Pocod.phone.phones[0].name, "upload", "", () => Pocod.call("phone.send", {}), { words: "phone iphone share" }),

@@ -366,6 +366,8 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 
 ↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `keycaps`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.
 
+Commands are found by name in mixed results too, without `>`: the surfaces (Settings, Controls, Notifications, Calendar, Player, Pair a phone, Activity, Scripts & services, Inspect, niri's Overview), the palette's own modes (Emoji & characters, Clipboard, Keeping it awake, Voice), and the Controls toggles (Wi-Fi, Bluetooth, Do not disturb, Espresso, Night light, Power), each with its state under its name. ↵ on a toggle switches it as its tile does and closes the palette.
+
 Apps start as niri's children through its socket. Apps that run in a terminal start with `xdg-terminal-exec`. The empty palette shows what you ran recently, kept in `~/.local/state/poco/recent.json`.
 
 The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept.
