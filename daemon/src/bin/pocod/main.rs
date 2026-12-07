@@ -257,6 +257,7 @@ async fn session_services(state: &Shared, events: &Events) {
     tokio::spawn(session::watch(state.clone(), events.clone(), locked));
     tokio::spawn(niri::watch(state.clone(), events.clone()));
     tokio::spawn(activity::watch(state.clone(), events.clone()));
+    tokio::spawn(activity::watch_pressure(state.clone(), events.clone()));
     tokio::spawn(services::watch(state.clone(), events.clone()));
     tokio::spawn(edge::watch(state.clone(), events.clone()));
     tokio::spawn(providers::watch(state.clone(), events.clone()));
@@ -449,6 +450,7 @@ async fn handle(
                 let _ = out.send(notifications_event(&st).to_string());
                 let _ = out.send(controls::event(&st).to_string());
                 let _ = out.send(st.niri.event().to_string());
+                let _ = out.send(activity::pressure_event(&st).to_string());
                 let _ = out.send(providers::event(&st).to_string());
                 let _ = out.send(rules::event(&st).to_string());
                 let _ = out.send(portal::casts_event(&st).to_string());

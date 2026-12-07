@@ -20,6 +20,8 @@ Singleton {
     property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null, camera: [] })
     // The app Activity names in the strip for keeping the CPU busy: {key, name, cpu, minutes, history}.
     property var hot: null
+    // CPU or memory pressure is high (PSI, read by pocod): Theme turns motion off.
+    property bool busy: false
     // Scripts, services and login apps (board HServices): {items, system, problems}.
     property var services: ({ items: [], system: 0, problems: [] })
     // niri's windows and workspaces (its IPC's own fields) and whether the overview is open.
@@ -68,6 +70,8 @@ Singleton {
             controls = msg;
         } else if (msg.event === "niri") {
             niri = msg;
+        } else if (msg.event === "pressure") {
+            busy = msg.busy;
         } else if (msg.event === "activity") {
             hot = msg.hot;
         } else if (msg.event === "services") {

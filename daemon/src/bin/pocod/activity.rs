@@ -3,7 +3,7 @@
 //! pocod samples every 10 s for the alerts: a strip chip for an app that keeps the CPU busy,
 //! a notification before memory runs out, one when the machine runs hot.
 
-use crate::{Events, Shared, now, post};
+use crate::{Events, Shared, State, now, post};
 use pocod::notifications::Notification;
 use serde_json::{Value, json};
 use std::{
@@ -21,6 +21,15 @@ const GRACE: Duration = Duration::from_secs(5);
 const HISTORY: usize = 60;
 /// Memory pressure (PSI `some avg10`, in %) that warns before the OOM killer.
 const PRESSURE_WARN: f64 = 10.0;
+/// PSI updates its averages every 2 s (`PSI_FREQ` in kernel/sched/psi.c).
+const PRESSURE_TICK: Duration = Duration::from_secs(2);
+/// CPU pressure (`some avg10`, in %) that pauses motion, and the level it must fall under to
+/// come back. On satie (8 cores) 8 busy loops read 15 and 16 read 57: 40 is more work than cores.
+const CPU_BUSY: f64 = 40.0;
+const CPU_CALM: f64 = 20.0;
+/// Memory pressure that pauses motion: half the warning, so motion stops first.
+const MEMORY_BUSY: f64 = PRESSURE_WARN / 2.0;
+const MEMORY_CALM: f64 = 1.0;
 /// The shell and compositor end themselves from inside: `> restart shell` instead.
 const GUARDED: &[&str] = &["niri", "quickshell", "pocod", "poco"];
 
@@ -68,6 +77,8 @@ pub struct Activity {
     busy_since: HashMap<String, u64>,
     pressure_warned: bool,
     heat_warned: bool,
+    /// CPU or memory pressure is high: the shell turns motion off.
+    pub busy: bool,
 }
 
 fn read(path: &str) -> String {
@@ -261,9 +272,9 @@ fn meminfo() -> HashMap<String, u64> {
         .collect()
 }
 
-/// PSI's `some avg10` for memory, in %.
-fn pressure() -> f64 {
-    read("/proc/pressure/memory")
+/// PSI's `some avg10` for `resource` ("cpu" or "memory"), in %.
+fn pressure(resource: &str) -> f64 {
+    read(&format!("/proc/pressure/{resource}"))
         .split_whitespace()
         .find_map(|f| f.strip_prefix("avg10="))
         .and_then(|v| v.parse().ok())
@@ -507,7 +518,7 @@ impl Sampler {
             "memFree": mem("MemFree"),
             "swapUsed": mem("SwapTotal").saturating_sub(mem("SwapFree")),
             "swapTotal": mem("SwapTotal"),
-            "pressure": pressure(),
+            "pressure": pressure("memory"),
             "down": down,
             "up": up,
             "read": read_b,
@@ -694,6 +705,35 @@ pub async fn action(key: &str, id: u32, state: &Shared, events: &Events) {
     let _ = handle(key, &req, state, events).await;
 }
 
+/// Busy past either BUSY level; once busy, until both are under their CALM level.
+fn busy(was: bool, cpu: f64, memory: f64) -> bool {
+    if was {
+        cpu >= CPU_CALM || memory >= MEMORY_CALM
+    } else {
+        cpu >= CPU_BUSY || memory >= MEMORY_BUSY
+    }
+}
+
+pub fn pressure_event(st: &State) -> Value {
+    json!({ "event": "pressure", "busy": st.activity.busy })
+}
+
+/// Motion pauses while the machine is busy (see CPU_BUSY and MEMORY_BUSY).
+pub async fn watch_pressure(state: Shared, events: Events) {
+    let mut tick = tokio::time::interval(PRESSURE_TICK);
+    loop {
+        tick.tick().await;
+        let (cpu, memory) = (pressure("cpu"), pressure("memory"));
+        let mut st = state.lock().await;
+        let now = busy(st.activity.busy, cpu, memory);
+        if now == st.activity.busy {
+            continue;
+        }
+        st.activity.busy = now;
+        let _ = events.send(pressure_event(&st).to_string());
+    }
+}
+
 /// The alerts, while nothing else asks: every 10 s, a sample of its own.
 pub async fn watch(state: Shared, events: Events) {
     let mut sampler = Sampler::default();
@@ -810,6 +850,16 @@ pub async fn watch(state: Shared, events: Events) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn motion_pauses_under_pressure_and_comes_back_once_both_calm() {
+        assert!(!busy(false, 30.0, 4.0));
+        assert!(busy(false, 45.0, 0.0));
+        assert!(busy(false, 0.0, 6.0));
+        assert!(busy(true, 25.0, 0.0));
+        assert!(busy(true, 0.0, 2.0));
+        assert!(!busy(true, 15.0, 0.5));
+    }
 
     #[test]
     fn app_scopes_name_the_app() {

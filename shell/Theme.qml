@@ -10,7 +10,8 @@ Singleton {
     readonly property string skin: Pocod.config.appearance?.skin ?? "calm"
     readonly property string themeSetting: Pocod.config.appearance?.theme ?? "auto"
     readonly property string accentSetting: Pocod.config.appearance?.accent ?? ""
-    readonly property string motion: Pocod.config.appearance?.motion ?? "full"
+    // The Motion setting, or "off" while the machine is busy.
+    readonly property string motion: Pocod.busy ? "off" : (Pocod.config.appearance?.motion ?? "full")
     // Keycaps: "pc" names the keys (Super, Alt, Ctrl), "mac" draws their symbols (⌘ ⌥ ⌃).
     readonly property bool macKeys: Pocod.config.appearance?.keys === "mac"
 

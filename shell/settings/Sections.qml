@@ -210,7 +210,7 @@ QtObject {
                     off(seg("Density", "", ["Comfortable", "Compact"], "Row height in lists"), "Comfortable")
                 ]),
                 grp("Motion and wallpaper", [
-                    seg("Motion", "appearance.motion", [["Full", "full"], ["Reduced", "reduced"], ["Off", "off"]], "Reduced keeps fades, drops slides"),
+                    seg("Motion", "appearance.motion", [["Full", "full"], ["Reduced", "reduced"], ["Off", "off"]], Pocod.busy ? "Paused while the machine is busy" : "Reduced keeps fades, drops slides"),
                     { t: "wallpaper", l: "Wallpaper", key: "appearance.wallpaper" }
                 ]),
                 { t: "preview", label: "Live preview" }
