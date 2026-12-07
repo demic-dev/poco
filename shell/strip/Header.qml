@@ -339,7 +339,7 @@ Item {
                 spacing: 6
 
                 Repeater {
-                    model: Privacy.order.filter(kind => Privacy[kind])
+                    model: Privacy.kinds
 
                     Icon {
                         required property string modelData

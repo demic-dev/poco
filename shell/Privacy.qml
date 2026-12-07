@@ -43,8 +43,8 @@ Singleton {
     readonly property bool screen: uses.some(u => u.kind === "screen")
     readonly property bool camera: uses.some(u => u.kind === "camera")
     readonly property bool mic: uses.some(u => u.kind === "mic")
-    // The dot shows the most telling one: the screen, then a camera, then the microphone.
-    readonly property color color: screen ? Theme.tok.urgent : camera ? Theme.tok.ok : Theme.tok.mic
+    // The kinds in use, most telling first: the screen, then a camera, then the microphone.
+    readonly property var kinds: order.filter(kind => root[kind])
 
     function icon(kind) {
         return ({ screen: "monitor", camera: "video", mic: "mic" })[kind];
