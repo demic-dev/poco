@@ -1,5 +1,6 @@
 pub mod chars;
 pub mod config;
+pub mod dictionary;
 pub mod notifications;
 pub mod providers;
 pub mod themes;

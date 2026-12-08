@@ -24,6 +24,13 @@
           python3 -c 'import html.entities as e; print("\n".join(f"{c}\t{n}" for c, n in e.codepoint2name.items()))' > $out/entities.tsv
         '';
 
+        # WordNet 3.0's index, data and exception files for `?` (board HLauncherGlass). Copying
+        # the twelve files keeps Tk, which the wordnet package's closure pulls in, out.
+        wordnet = pkgs.runCommand "poco-wordnet" { } ''
+          mkdir -p $out
+          cp ${pkgs.wordnet}/dict/{index,data}.{noun,verb,adj,adv} ${pkgs.wordnet}/dict/{noun,verb,adj,adv}.exc $out/
+        '';
+
         # Renders the pointer theme (board HCursor) from cursors/ in any colours.
         poco-cursors = pkgs.writeShellApplication {
           name = "poco-cursors";
@@ -41,6 +48,7 @@
           version = (builtins.fromTOML (builtins.readFile ./daemon/Cargo.toml)).package.version;
           src = ./daemon;
           cargoLock.lockFile = ./daemon/Cargo.lock;
+          env.POCO_WORDNET = self.packages.${pkgs.stdenv.hostPlatform.system}.wordnet;
           nativeBuildInputs = [ pkgs.makeWrapper ];
           # The portal backend's registration (board HPortals), activated as the user unit.
           preInstall = ''
@@ -48,12 +56,14 @@
             install -Dm444 ${./nix/portal/org.freedesktop.impl.portal.desktop.poco.service} $out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.poco.service
           '';
           # The calculator, clipboard history, night light, volume, shell sounds, themes, typing
-          # characters, screenshots and recording.
+          # characters, screenshots, recording and the dictionaries (curl, tar, xz, gzip, unzip and
+          # sha512sum unpack and check them).
           postInstall = ''
-            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype pkgs.bubblewrap pkgs.curl pkgs.cups pkgs.xdg-utils pkgs.grim pkgs.wf-recorder pkgs.ffmpeg pkgs.satty pkgs.pulseaudio self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
+            wrapProgram $out/bin/pocod --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libqalculate pkgs.wl-clipboard pkgs.wlsunset pkgs.wireplumber pkgs.pipewire pkgs.dconf pkgs.procps pkgs.git pkgs.xdg-terminal-exec pkgs.wtype pkgs.bubblewrap pkgs.curl pkgs.cups pkgs.xdg-utils pkgs.grim pkgs.wf-recorder pkgs.ffmpeg pkgs.satty pkgs.pulseaudio pkgs.gnutar pkgs.xz pkgs.gzip pkgs.unzip pkgs.coreutils self.packages.${pkgs.stdenv.hostPlatform.system}.poco-cursors ]} \
               --set-default POCO_CURSORS ${./cursors} \
               --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo \
-              --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars}
+              --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars} \
+              --set-default POCO_WORDNET ${self.packages.${pkgs.stdenv.hostPlatform.system}.wordnet}
           '';
           meta.mainProgram = "pocod";
         };
@@ -284,6 +294,7 @@
           ];
 
           POCO_CHARS = self.packages.${pkgs.stdenv.hostPlatform.system}.chars;
+          POCO_WORDNET = self.packages.${pkgs.stdenv.hostPlatform.system}.wordnet;
 
           MOTD = ''
             dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones

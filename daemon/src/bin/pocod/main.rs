@@ -9,6 +9,7 @@ mod bus;
 mod capture;
 mod chars;
 mod controls;
+mod dictionaries;
 mod edge;
 mod greeter;
 mod headset;
@@ -70,6 +71,9 @@ pub struct State {
     is_locked: bool,
     undo: undo::History,
     chars: chars::Chars,
+    /// Stops the translate request still running, when a newer one comes.
+    translate: Option<tokio::sync::oneshot::Sender<()>>,
+    dictionaries: dictionaries::Dictionaries,
     niri: niri::Niri,
     activity: activity::Activity,
     services: services::Services,
@@ -153,6 +157,8 @@ async fn run() -> Result<(), String> {
         is_locked: false,
         undo: undo::History::default(),
         chars: chars::Chars::new(state_dir.join("characters.json")),
+        dictionaries: Default::default(),
+        translate: None,
         niri: niri::Niri::default(),
         activity: activity::Activity::default(),
         services: services::Services::default(),
@@ -168,6 +174,8 @@ async fn run() -> Result<(), String> {
     let (events, _) = broadcast::channel::<String>(64);
     reload(&state, &events).await;
     tokio::spawn(chars::refresh(state.clone()));
+    dictionaries::clean();
+    tokio::spawn(dictionaries::refresh(state.clone(), events.clone()));
 
     let (changed, mut on_change) = mpsc::unbounded_channel();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
@@ -190,6 +198,7 @@ async fn run() -> Result<(), String> {
             while on_change.recv().await.is_some() {
                 reload(&state, &events).await;
                 tokio::spawn(chars::refresh(state.clone()));
+                tokio::spawn(dictionaries::refresh(state.clone(), events.clone()));
             }
         }
     });
@@ -452,6 +461,7 @@ async fn handle(
                 let _ = out.send(st.niri.event().to_string());
                 let _ = out.send(activity::pressure_event(&st).to_string());
                 let _ = out.send(providers::event(&st).to_string());
+                let _ = out.send(dictionaries::event(&st).to_string());
                 let _ = out.send(rules::event(&st).to_string());
                 let _ = out.send(portal::casts_event(&st).to_string());
                 let _ = out.send(st.phone.event().to_string());
@@ -599,6 +609,49 @@ async fn handle(
             Ok(answer) => json!({ "answer": answer }),
             Err(e) => json!({ "error": e }),
         },
+        "translate" | "translate.languages" => {
+            let url = state.lock().await.config["translate"]["url"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            if url.is_empty() {
+                json!({ "disabled": "translate", "why": "Translate needs a LibreTranslate server: add it in Settings › Providers › Translate" })
+            } else if op == "translate.languages" {
+                match run::languages(&url).await {
+                    Ok(languages) => json!({ "languages": languages }),
+                    Err(e) => json!({ "error": e }),
+                }
+            } else {
+                let text = req["text"].as_str().unwrap_or_default();
+                let given = |k: &str| req[k].as_str().filter(|v| !v.is_empty());
+                // A server that serves one request at a time would queue every pause in typing
+                // behind the one before: the newer request stops the older, and curl with it.
+                let (stop, mut stopped) = tokio::sync::oneshot::channel();
+                if let Some(old) = state.lock().await.translate.replace(stop) {
+                    let _ = old.send(());
+                }
+                tokio::select! {
+                    done = run::translate(&url, text, given("from"), given("to")) => match done {
+                        Ok(answer) => answer,
+                        Err(e) => json!({ "error": e }),
+                    },
+                    Ok(()) = &mut stopped => json!({ "cancelled": true }),
+                }
+            }
+        }
+        "type" => {
+            let text = req["text"].as_str().unwrap_or_default();
+            match chars::wtype(text).await {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => {
+                    eprintln!("pocod: {e}; copied instead");
+                    match run::copy(text).await {
+                        Ok(()) => json!({ "ok": true, "copied": true }),
+                        Err(e) => json!({ "error": e }),
+                    }
+                }
+            }
+        }
         "clip.list" => json!({ "items": state.lock().await.clipboard }),
         "clip.clear" => {
             state.lock().await.clipboard.clear();
@@ -679,6 +732,8 @@ async fn handle(
             } else if let Some(reply) = permanent::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = chars::handle(op, &req, state, events).await {
+                reply
+            } else if let Some(reply) = dictionaries::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = niri::handle(op, &req).await {
                 reply

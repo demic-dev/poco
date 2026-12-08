@@ -2467,7 +2467,7 @@ Scope {
                 return o;
             return o.concat([[row.fmt(value), value]]).sort((a, b) => (a[1] || 1e9) - (b[1] || 1e9));
         }
-        readonly property bool acts: !off && (["toggle", "seg", "slider", "accent", "wallpaper", "btn"].includes(row.t) || !!row.act)
+        readonly property bool acts: !off && (["toggle", "seg", "slider", "accent", "wallpaper"].includes(row.t) || (row.t === "btn" && (live.btn ?? row.btn) !== "") || !!row.act)
 
         // A switch or segment just changed: the value asked for shows at once and pulses until
         // the real one agrees (a service can take seconds), an error comes back, or 10 s pass.
@@ -2477,6 +2477,9 @@ Scope {
         readonly property var showing: waiting ? wanted : value
         // A button's words while its request runs, as "Signing in…"; "" when idle.
         readonly property string pending: row.pending?.() ?? ""
+        // What a row of live state says now, from `row.live()`: {sub, tone ("waiting" pulses in the
+        // accent, "urgent"), btn, danger}.
+        readonly property var live: row.live?.() ?? ({})
 
         onValueChanged: if (value === wanted)
             wanted = undefined
@@ -2613,7 +2616,7 @@ Scope {
                     color: r.row.t === "ro" ? Theme.tok.fgMuted : Theme.tok.fg
                 }
                 Label {
-                    readonly property string sub: r.failed !== "" ? r.failed : r.row.t === "wallpaper" ? (r.value === "" ? "blooms" : r.value.replace(/^.*\//, "")) : r.row.sub ?? ""
+                    readonly property string sub: r.failed !== "" ? r.failed : r.live.sub ?? (r.row.t === "wallpaper" ? (r.value === "" ? "blooms" : r.value.replace(/^.*\//, "")) : r.row.sub ?? "")
                     visible: sub !== "" && !(r.activeFocus && r.row.key)
                     width: parent.width
                     text: sub
@@ -2621,7 +2624,11 @@ Scope {
                     font.pixelSize: 12
                     lineHeight: 17
                     lineHeightMode: Text.FixedHeight
-                    color: r.failed !== "" ? Theme.tok.urgent : Theme.tok.fgFaint
+                    color: r.failed !== "" || r.live.tone === "urgent" ? Theme.tok.urgent : r.live.tone === "waiting" ? Theme.tok.accent : Theme.tok.fgFaint
+
+                    Pulse on opacity {
+                        waiting: r.live.tone === "waiting"
+                    }
                 }
                 // The focused row shows its config key, ready to copy.
                 Row {
@@ -2987,10 +2994,11 @@ Scope {
             id: action
 
             Rectangle {
+                visible: actionLabel.text !== ""
                 implicitWidth: actionLabel.implicitWidth + 24
                 implicitHeight: 30
                 radius: 8
-                color: r.row.danger ? Qt.alpha(Theme.tok.urgent, Theme.dark ? .14 : .10) : Theme.tok.bgField
+                color: r.live.danger ?? r.row.danger ? Qt.alpha(Theme.tok.urgent, Theme.dark ? .14 : .10) : Theme.tok.bgField
 
                 Hit {
                     anchors.fill: parent
@@ -3001,10 +3009,10 @@ Scope {
                     id: actionLabel
 
                     anchors.centerIn: parent
-                    text: r.pending || r.row.btn
+                    text: r.pending || (r.live.btn ?? r.row.btn)
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
-                    color: r.row.danger ? Theme.tok.urgent : Theme.tok.fg
+                    color: r.live.danger ?? r.row.danger ? Theme.tok.urgent : Theme.tok.fg
 
                     Pulse on opacity {
                         waiting: r.pending !== ""

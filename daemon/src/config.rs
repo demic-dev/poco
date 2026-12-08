@@ -57,6 +57,15 @@ languages = ["en"]
 tips = true
 favourites = ["—", "→", "é", "°", "✓"]
 
+[translate]
+# A LibreTranslate server, "https://tools.lan"; "" turns Translate off.
+url = ""
+
+[define]
+# "ita-eng" (FreeDict, DICT) or "wikdict:fr-en" (WikDict, StarDict). pocod downloads what is
+# listed and removes the rest.
+dictionaries = []
+
 [capture]
 save = true
 folder = "~/Pictures/Screenshots"
@@ -102,6 +111,21 @@ const CHOICES: &[(&str, &[&str])] = &[
         ],
     ),
 ];
+
+/// A FreeDict name (`ita-eng`) or a WikDict one (`wikdict:fr-en`).
+fn dictionary_name(name: &str) -> bool {
+    let (code, pair) = match name.strip_prefix("wikdict:") {
+        Some(pair) => (2, pair),
+        None => (3, name),
+    };
+    let mut parts = pair.split('-');
+    let mut language = || {
+        parts
+            .next()
+            .is_some_and(|l| l.len() == code && l.bytes().all(|b| b.is_ascii_lowercase()))
+    };
+    language() && language() && parts.next().is_none()
+}
 
 /// Reads `user` over the defaults. A config with any problem is rejected whole,
 /// so a bad value is never applied half-way.
@@ -392,6 +416,22 @@ fn validate(config: &Value) -> Vec<String> {
     {
         problems.push(r#"sound.off: expected a list of sound names, like ["device-added"]"#.into());
     }
+    if !get(config, "translate.url").is_string() {
+        problems.push(
+            r#"translate.url: expected a server address like "https://tools.lan", or "" for none"#
+                .into(),
+        );
+    }
+    if !get(config, "define.dictionaries")
+        .as_array()
+        .is_some_and(|items| {
+            items
+                .iter()
+                .all(|i| i.as_str().is_some_and(dictionary_name))
+        })
+    {
+        problems.push(r#"define.dictionaries: expected FreeDict names like "ita-eng" or WikDict ones like "wikdict:fr-en""#.into());
+    }
     if !get(config, "characters.tips").is_boolean() {
         problems.push("characters.tips: expected true or false".into());
     }
@@ -483,6 +523,16 @@ fn to_toml(value: &Value) -> Option<toml_edit::Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn dictionaries_must_be_freedict_names() {
+        let ok = |names: &str| load(&format!("[define]\ndictionaries = {names}\n")).is_ok();
+        assert!(ok(r#"["ita-eng", "wikdict:fr-en"]"#));
+        assert!(!ok(r#"["it-en"]"#));
+        assert!(!ok(r#"["wikdict:fra-eng"]"#));
+        assert!(!ok(r#"["ita-eng-x"]"#));
+        assert!(!ok(r#"[3]"#));
+    }
 
     #[test]
     fn empty_file_gives_the_defaults() {

@@ -116,6 +116,148 @@ async fn qalc(expr: &str) -> Result<String, String> {
     }
 }
 
+/// Where text goes when you chose nothing: English, or Italian for English text.
+fn default_target(detected: &str) -> &'static str {
+    if detected == "en" { "it" } else { "en" }
+}
+
+/// `host` of a server address.
+pub fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split('/').next().unwrap_or(rest)
+}
+
+/// What curl said, in poco's words: the host when it couldn't be reached or took too long,
+/// else its last line (a certificate problem, an HTTP error).
+pub fn curl_error(out: &std::process::Output, host: &str) -> String {
+    match out.status.code() {
+        Some(28) => format!("{host} took too long to answer"),
+        // 6 resolve, 7 connect, 35 and 56 network.
+        Some(6 | 7 | 35 | 56) => format!("Couldn't reach {host}"),
+        _ => String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .last()
+            .unwrap_or("curl failed")
+            .to_string(),
+    }
+}
+
+/// One call to a LibreTranslate server: its reply, or its error text.
+async fn libretranslate(
+    url: &str,
+    text: &str,
+    source: &str,
+    target: &str,
+) -> Result<Value, String> {
+    let host = host(url);
+    // A long text can take a server well past 15 s. The wait costs nothing: a newer request
+    // stops this one.
+    let mut child = Command::new("curl")
+        .args([
+            "-sS",
+            "--max-time",
+            "120",
+            "-H",
+            "Content-Type: application/json",
+            "--data-binary",
+            "@-",
+        ])
+        .arg(format!("{}/translate", url.trim_end_matches('/')))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("curl: {e}"))?;
+    let body = json!({ "q": text, "source": source, "target": target, "format": "text", "alternatives": 2 });
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    stdin
+        .write_all(body.to_string().as_bytes())
+        .await
+        .map_err(|e| format!("curl: {e}"))?;
+    drop(stdin);
+    let out = child
+        .wait_with_output()
+        .await
+        .map_err(|e| format!("curl: {e}"))?;
+    if !out.status.success() {
+        return Err(curl_error(&out, host));
+    }
+    let reply: Value = serde_json::from_slice(&out.stdout)
+        .map_err(|_| format!("{host} didn't answer like LibreTranslate"))?;
+    match reply["error"].as_str() {
+        Some(error) => Err(error.to_string()),
+        None => Ok(reply),
+    }
+}
+
+/// Translates `text` on a LibreTranslate server. Without `from` it detects the language;
+/// `to` is the target you chose, English without one. Text already in that language goes to
+/// the default target instead, unless `from` says what the text is.
+pub async fn translate(
+    url: &str,
+    text: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+) -> Result<Value, String> {
+    let mut target = to.unwrap_or("en").to_string();
+    let mut reply = libretranslate(url, text, from.unwrap_or("auto"), &target).await?;
+    let source = from
+        .map(String::from)
+        .or_else(|| {
+            reply["detectedLanguage"]["language"]
+                .as_str()
+                .map(String::from)
+        })
+        .unwrap_or_default();
+    if from.is_none() && source == target {
+        target = default_target(&source).to_string();
+        reply = libretranslate(url, text, &source, &target).await?;
+    }
+    let translated = reply["translatedText"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let alternatives: Vec<&str> = reply["alternatives"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|a| *a != translated)
+        .collect();
+    Ok(json!({
+        "text": translated,
+        "from": source,
+        "to": target,
+        "detected": from.is_none(),
+        "alternatives": alternatives,
+        "host": host(url),
+    }))
+}
+
+/// What the server translates: `[{code, name, targets}]`, from its `/languages`.
+pub async fn languages(url: &str) -> Result<Value, String> {
+    let host = host(url);
+    let out = Command::new("curl")
+        .args(["-sS", "--max-time", "15"])
+        .arg(format!("{}/languages", url.trim_end_matches('/')))
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|e| format!("curl: {e}"))?;
+    if !out.status.success() {
+        return Err(curl_error(&out, host));
+    }
+    let list: Vec<Value> = serde_json::from_slice(&out.stdout)
+        .map_err(|_| format!("{host} didn't answer like LibreTranslate"))?;
+    Ok(json!(
+        list.iter()
+            .map(|l| json!({ "code": l["code"], "name": l["name"], "targets": l["targets"] }))
+            .collect::<Vec<_>>()
+    ))
+}
+
 /// Keeps the text copied anywhere, newest first, in memory only: copied passwords never
 /// reach the disk, and what a password manager marks as secret is never kept at all.
 pub async fn watch_clipboard(state: Shared) {
@@ -185,6 +327,38 @@ pub async fn copy(text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn curl_names_the_host_it_could_not_reach_or_its_own_complaint() {
+        use std::os::unix::process::ExitStatusExt;
+        let out = |code: i32, stderr: &str| std::process::Output {
+            status: std::process::ExitStatus::from_raw(code << 8),
+            stdout: Vec::new(),
+            stderr: stderr.as_bytes().to_vec(),
+        };
+        assert_eq!(
+            curl_error(&out(28, ""), "tools.lan"),
+            "tools.lan took too long to answer"
+        );
+        assert_eq!(
+            curl_error(&out(7, ""), "tools.lan"),
+            "Couldn't reach tools.lan"
+        );
+        assert_eq!(
+            curl_error(
+                &out(60, "curl: (60) SSL certificate problem\n"),
+                "tools.lan"
+            ),
+            "curl: (60) SSL certificate problem"
+        );
+    }
+
+    #[test]
+    fn english_text_goes_to_italian_and_any_other_to_english() {
+        assert_eq!(default_target("en"), "it");
+        assert_eq!(default_target("fr"), "en");
+        assert_eq!(host("https://tools.lan:5000/x"), "tools.lan:5000");
+    }
 
     #[test]
     fn an_answer_moves_to_the_unit_you_would_say_unless_you_named_one() {

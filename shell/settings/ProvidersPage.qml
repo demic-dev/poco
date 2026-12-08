@@ -21,6 +21,9 @@ Item {
     // The list has the keyboard, so the row ↑↓ select takes it.
     property bool listKeys: false
 
+    readonly property int readyDictionaries: Pocod.dictionaries.filter(d => d.state === "ready").length
+    readonly property string translateUrl: Pocod.config.translate?.url ?? ""
+
     // The built-in providers, by the prefix that turns them off in palette.off.
     readonly property var builtins: [
         { id: "/", group: "SEARCH", icon: "window", name: "Windows", src: "built in, niri", prefix: "/" },
@@ -32,6 +35,8 @@ Item {
         { id: ">", group: "ACTIONS", icon: "terminal", name: "Commands", src: "built in", prefix: ">" },
         { id: "words", group: "ACTIONS", icon: "wand", name: "Plain words", src: "isn't built yet", prefix: "", none: true },
         { id: "=", group: "ANSWERS", icon: "calc", name: "Calculate", src: "built in, qalc", prefix: "=" },
+        { id: "?", group: "ANSWERS", icon: "book", name: "Define", src: `built in, WordNet and ${readyDictionaries} ${readyDictionaries === 1 ? "dictionary" : "dictionaries"}`, prefix: "?" },
+        { id: "tr", group: "ANSWERS", icon: "translate", name: "Translate", src: translateUrl !== "" ? "LibreTranslate " + translateUrl.replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "") : "needs a LibreTranslate server", prefix: "tr" },
         { id: "~", group: "CHAT", icon: "note", name: "Chats", src: "isn't built yet", prefix: "~", none: true },
         { id: "@", group: "CHAT", icon: "sparkle", name: "Agents", src: "isn't built yet", prefix: "@", none: true }
     ]
@@ -307,13 +312,20 @@ Item {
             Status {
                 width: parent.width
                 tone: root.current?.none ? "" : root.off.includes(root.current?.id) ? "" : "ok"
-                text: root.current?.none ? `${root.current.name} isn't built yet: its prefix answers why in the palette.` : root.off.includes(root.current?.id) ? "Off: the palette leaves it out, and its prefix types as text." : "Built into poco. Turning it off hides it from the palette."
+                text: root.current?.none ? `${root.current.name} isn't built yet: its prefix answers why in the palette.` : root.off.includes(root.current?.id) ? "Off: the palette leaves it out, and its prefix types as text." : root.current?.id === "tr" && root.translateUrl === "" ? "Built into poco. It needs a LibreTranslate server: add its address below." : "Built into poco. Turning it off hides it from the palette."
             }
             Group {
                 label: "Trigger"
                 visible: (root.current?.prefix ?? "") !== ""
                 rows: [
                     { l: "Prefix", key: root.current?.prefix ?? "" }
+                ]
+            }
+            Group {
+                label: "Source"
+                visible: root.current?.id === "tr"
+                rows: [
+                    { l: "Server", field: root.translateUrl, mono: true, wide: true, set: v => Pocod.call("config.set", { key: "translate.url", value: v.trim() }) }
                 ]
             }
         }

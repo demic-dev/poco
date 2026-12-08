@@ -30,6 +30,9 @@ Singleton {
     property var providers: []
     // rules.toml (board HCustomize): {name, when, then, active} in words, and its problems.
     property var rules: ({ items: [], problems: [] })
+    // The dictionaries `define.dictionaries` lists (board HLauncherGlass): {name, state (ready,
+    // queued, downloading or failed), percent, error, words, bytes}.
+    property var dictionaries: []
     // Screen casts through poco's portal (board HPortals): {id, app, what}.
     property var casts: []
     // The phone and AirPods through Tether (boards HContinuity, HHeadphones): {running,
@@ -80,6 +83,8 @@ Singleton {
             providers = msg.items;
         } else if (msg.event === "rules") {
             rules = msg;
+        } else if (msg.event === "dictionaries") {
+            dictionaries = msg.items;
         } else if (msg.event === "phones") {
             phone = msg;
         } else if (msg.event === "casts") {

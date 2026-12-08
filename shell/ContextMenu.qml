@@ -124,6 +124,12 @@ PanelWindow {
         return Math.max(0, nav.findIndex(n => n.tile < 0));
     }
 
+    // Where a menu opens: on its checked row, else the first.
+    function startRow() {
+        const checked = nav.findIndex(n => n.tile < 0 && n.entry.checked);
+        return checked >= 0 ? checked : firstRow();
+    }
+
     function move(by) {
         if (current?.tile >= 0) {
             if (by > 0)
@@ -148,7 +154,7 @@ PanelWindow {
         const list = Array.isArray(e.children);
         levels = levels.concat([{ title: e.label, entries: list ? e.children : [], handle: list ? null : e.children }]);
         filter = "";
-        selected = firstRow();
+        selected = startRow();
         slide.from = Theme.px(16);
         slide.restart();
         return true;
@@ -179,7 +185,7 @@ PanelWindow {
         last = spec;
         filter = "";
         levels = [{ title: "", entries: spec.entries ?? [], handle: spec.handle ?? null }];
-        selected = firstRow();
+        selected = startRow();
         keys.forceActiveFocus();
     }
     // Reads `nav` after the filter's bindings have updated: an onFilterChanged handler would

@@ -133,6 +133,12 @@ languages = ["en"] # whose CLDR names search finds: ["en", "it"] finds → as "f
 tips = true        # one tip with the Compose keys after the third insert of a character in a day
 favourites = ["—", "→", "é", "°", "✓"]  # first in `;` before you type
 
+[translate]
+url = ""           # a LibreTranslate server, "https://tools.lan"; "" turns Translate off
+
+[define]
+dictionaries = []  # "ita-eng" (FreeDict, DICT) or "wikdict:fr-en" (WikDict, StarDict); pocod downloads what is listed and removes the rest
+
 [capture]
 save = true        # false: screenshots go only to the clipboard, until the toast's save
 folder = "~/Pictures/Screenshots"
@@ -367,6 +373,8 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 | `cb ` | clip | text copied since pocod started: ↵ copies it again |
 | `=` | calc | `qalc`'s answer: ↵ copies it. An expression typed without `=` gets an answer row too, and so does an amount with no operator: a number with a currency code or sign (`10usd`, `$10`) or with a unit from outside the metric system (`5ft`, `3 cups`, `70°F`). Money comes out in euros and units in metric (°C, litres, km/h) unless you name one with `to` (`10 USD to GBP`). ` in ` doesn't convert: qalc reads it as inches. |
 | `;` | chars | emoji and special characters, below |
+| `?` | define | one card for a word: its senses, similar and opposite words and its translations, below. ↵ copies the selected sense, Tab and ↑↓ move between senses, alt+l asks again in the next language that has the word |
+| `tr ` | translate | the text translated on your LibreTranslate server, below. ↵ copies, ctrl+↵ types it into the window you came from (copies when there is none), ctrl+1 and ctrl+2 copy another wording, Tab swaps the direction, alt+←/→ change the target language, alt+l opens Settings › Region & language |
 | `~` `@` `pw ` | people, agent, pw | not built yet: the palette says so |
 
 ↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `keycaps`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.
@@ -378,6 +386,21 @@ Apps start as niri's children through its socket. Apps that run in a terminal st
 The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept.
 
 Voice, plain words, chats, agents and Bitwarden have their frontend and their ops, which answer that the backend isn't built yet.
+
+### Define
+
+English comes from WordNet 3.0 (`.#wordnet`, read in place): the senses of the most used part of speech first, each with its first example, similar words and, for an adjective, the antonym of itself or of its head (ephemeral: permanent). Inflected forms find their base (`ran`, `flowers`, `happier`). Other languages come from dictionaries that pocod downloads into `~/.local/share/poco/dictionaries/<name>/` for the names in `define.dictionaries`, and removes when a name leaves the list. Two sources:
+
+- FreeDict, named as FreeDict names it (`ita-eng`), from the catalogue at freedict.org, checked against its sha512.
+- WikDict, named `wikdict:fr-en` with its two-letter codes, from download.wikdict.com. Its zip has no checksum: curl's `-f` and `unzip -t` check it.
+
+Settings › Region & language turns a language on or off, and lists a pair added by hand in `config.toml` with its size, its progress and Remove. A language's chip adds both directions with English: the FreeDict name where its build is WikDict's current one, else the WikDict name. A pair that fails shows why, with Try again.
+
+Content that doesn't fit scrolls with the wheel or touchpad. A word is looked up in every ready dictionary and in WordNet. English answers first, then the languages in the order of the list; alt+l goes to the next. The card's senses come from the `X-eng` dictionary (its glosses, in X, where it has them: FreeDict's Italian and Spanish and WikDict's French do, Danish has none, so it shows the translation); the grid shows the first translation into each other language you have. Each language also gets its word forms, built once from kaikki.org's Wiktionary extract (CC BY-SA) into `~/.local/share/poco/dictionaries/forms-xx/forms.tsv` (sorted `form<TAB>lemma`, searched in place; Settings lists it as "Italian word forms" and removes it with the language). So `?fossi` shows essere ("form of essere, also fosso"), and `?case` shows casa. Italian and Spanish also drop attached pronouns (`calpestami`, `mangiarlo`, `cómpralo`). Non-English lookups are case-insensitive, and only English has similar and opposite words. A `?` or `tr ` in `palette.off` types as text.
+
+### Translate
+
+`tr ` sends the text to the LibreTranslate server in `translate.url` after 300 ms of no typing, and detects the language. Every language the server lists at `/languages` is available. The result goes to English, or to Italian for English text. alt+←/→ (or a click on the target chip) cycles the target through the targets the server offers for that source, and the choice holds until the shell restarts. Tab swaps source and target and asks again. With `url = ""` the palette says Translate needs a server, and Settings › Providers › Translate has the field for it. Nothing leaves the machine except the text, to that one address.
 
 ### Emoji and characters
 

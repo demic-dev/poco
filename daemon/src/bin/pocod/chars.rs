@@ -228,7 +228,7 @@ fn used(st: &mut State, events: &Events, base: &str, text: &str, inserted: bool)
     st.chars.save();
 }
 
-async fn wtype(text: &str) -> Result<(), String> {
+pub(crate) async fn wtype(text: &str) -> Result<(), String> {
     let out = Command::new("wtype")
         .args(["-s", TYPE_DELAY_MS, "--", text])
         .output()

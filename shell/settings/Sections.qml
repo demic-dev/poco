@@ -206,6 +206,82 @@ QtObject {
         };
     }
 
+    // The two ISO 639-1 codes of a dictionary named in config.toml: "ita-eng" or "wikdict:fr-en".
+    function dictPair(name) {
+        const wik = name.startsWith("wikdict:");
+        return (wik ? name.slice(8) : name).split("-").map(c => Theme.languages.find(l => l[wik ? 0 : 1] === c)?.[0] ?? c);
+    }
+
+    function codeOf(language) {
+        return Theme.languages.find(l => l[2] === language)[0];
+    }
+
+    // Languages whose dictionaries pocod is looking up the names of: the chip shows on at once
+    // and the row says so until the config lists them.
+    property var flipping: ({})
+
+    // Turning a language on lists its dictionaries to and from English, as pocod names them
+    // (it reads FreeDict's catalogue, which takes a moment); off removes every one that has it
+    // on either side.
+    function flipDictionaries(language) {
+        const code = codeOf(language);
+        const listed = () => Pocod.config.define?.dictionaries ?? [];
+        if (flipping[code])
+            return;
+        if (listed().some(n => dictPair(n).includes(code)))
+            return win.set("define.dictionaries", listed().filter(n => !dictPair(n).includes(code)));
+        flipping = Object.assign({}, flipping, { [code]: true });
+        Pocod.call("dict.list", {}, reply => {
+            const done = Object.assign({}, root.flipping);
+            delete done[code];
+            root.flipping = done;
+            win.set("define.dictionaries", listed().concat((reply.pairs?.[code] ?? []).filter(n => !listed().includes(n))));
+        });
+    }
+
+    // One row per listed dictionary: what it holds or how its download goes, and Remove, or Try
+    // again after a failure. Then a row per language's word forms, which pocod adds and removes
+    // with the language: no button, except Try again.
+    function dictionaryRows() {
+        const forms = (Pocod.dictionaries ?? []).filter(d => d.name.startsWith("forms:")).map(d => {
+            const item = () => Pocod.dictionaries.find(x => x.name === d.name);
+            return {
+                t: "btn",
+                l: `${Theme.languageName(d.name.slice(6))} word forms`,
+                btn: "",
+                live: () => {
+                    const i = item();
+                    if (i?.state === "ready")
+                        return { sub: `${i.words.toLocaleString(Qt.locale("en_US"), "f", 0)} forms, ${(i.bytes / 1e6).toFixed(1)} MB` };
+                    if (i?.state === "failed")
+                        return { sub: "Couldn't build: " + i.error, tone: "urgent", btn: "Try again", danger: false };
+                    if (i?.state === "building")
+                        return { sub: "Reading word forms…", tone: "waiting" };
+                    return { sub: i?.state === "downloading" ? `Downloading… ${i.percent}%` : "Waiting to download…", tone: "waiting" };
+                },
+                act: () => Pocod.call("dict.retry", { name: d.name })
+            };
+        });
+        return (Pocod.config.define?.dictionaries ?? []).map(name => {
+            const item = () => Pocod.dictionaries.find(d => d.name === name);
+            return {
+                t: "btn",
+                l: dictPair(name).map(c => Theme.languageName(c)).join(" → "),
+                btn: "Remove",
+                danger: true,
+                live: () => {
+                    const i = item();
+                    if (i?.state === "ready")
+                        return { sub: `${i.words.toLocaleString(Qt.locale("en_US"), "f", 0)} words, ${(i.bytes / 1e6).toFixed(1)} MB` };
+                    if (i?.state === "failed")
+                        return { sub: "Couldn't download: " + i.error, tone: "urgent", btn: "Try again", danger: false };
+                    return { sub: i?.state === "downloading" ? `Downloading… ${i.percent}%` : "Waiting to download…", tone: "waiting" };
+                },
+                act: () => item()?.state === "failed" ? Pocod.call("dict.retry", { name: name }) : win.set("define.dictionaries", (Pocod.config.define?.dictionaries ?? []).filter(n => n !== name))
+            };
+        }).concat(forms);
+    }
+
     function open(path) {
         Pocod.call("launch", { argv: ["xdg-open", path] });
     }
@@ -553,7 +629,22 @@ QtObject {
                     off(seg("Colour filter", "", ["None", "Grey", "Warm"]), "None")
                 ])
             ]] },
-        { group: "SYSTEM", icon: "globe", title: "Region & language", cols: [[root.notBuilt("Region & language")]] },
+        { group: "SYSTEM", icon: "globe", title: "Region & language", cols: [[
+                grp("", [
+                    off({ t: "select", l: "Language" }, "English"),
+                    off({ t: "select", l: "Formats", sub: "Fri 20/11/2026 14:32 1.234,56" }, "Italy"),
+                    off(seg("Time", "", ["12 h", "24 h"]), "24 h"),
+                    off(seg("Week starts", "", ["Mon", "Sun", "Sat"]), "Mon"),
+                    off(seg("Units", "", ["Metric", "Imperial"]), "Metric"),
+                    off({ t: "select", l: "Time zone", sub: "Set from the network" }, "Europe/Rome")
+                ])
+            ], [
+                grp("Used by the palette", [
+                    { t: "chips", l: "Dictionaries", sub: "English is built in. A language downloads its dictionaries to and from English, from FreeDict or WikDict.", get: () => Theme.languages.filter(l => l[0] !== "en").map(l => (root.flipping[l[0]] || (Pocod.config.define?.dictionaries ?? []).some(n => root.dictPair(n).includes(l[0]))) ? "*" + l[2] : l[2]), live: () => Object.keys(root.flipping).length > 0 ? { sub: "Finding the dictionaries…", tone: "waiting" } : ({}), flip: root.flipDictionaries }
+                ].concat(root.dictionaryRows(), [
+                    off({ t: "chips", l: "Speech languages" }, ["*Italian", "*English"])
+                ]))
+            ]] },
         { group: "SYSTEM", icon: "cube", title: "Default apps", cols: [[root.notBuilt("Default apps")]] },
         { group: "SYSTEM", icon: "restart", title: "Updates & about", cols: [[
                 { t: "about" },

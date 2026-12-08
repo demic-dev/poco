@@ -20,7 +20,7 @@ PanelWindow {
 
     readonly property bool glass: Theme.skin === "glass"
     // Modes that draw their own body instead of the list and preview.
-    readonly property bool ownView: mode === "chars" || mode === "activity" || mode === "services"
+    readonly property bool ownView: mode === "chars" || mode === "activity" || mode === "services" || mode === "define" || mode === "translate"
     readonly property var rows: providers.rows
     readonly property var current: rows[selected] ?? null
     readonly property int shownRows: Math.min(8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
@@ -31,8 +31,8 @@ PanelWindow {
     // No "pt": qalc reads it as a typographic point.
     readonly property var amount: /^(\d[\d.,]*\s*(in|inch(es)?|ft|foot|feet|yd|yards?|mi|miles?|lbs?|pounds?|oz|ounces?|stones?|gal|gallons?|qt|quarts?|pints?|cups?|tbsp|tsp|mph|knots?|acres?|°f|fahrenheit|psi|[a-z]{3})|[$£¥]\s*\d[\d.,]*)$/i
 
-    readonly property var prefixes: ({ ">": "cmd", "/": "find", ".": "apps", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc" })
-    readonly property var words: ({ cb: "clip", pw: "pw", menu: "menubar", people: "contacts" })
+    readonly property var prefixes: ({ ">": "cmd", "/": "find", ".": "apps", "~": "people", "@": "agent", "!": "notif", ";": "chars", "=": "calc", "?": "define" })
+    readonly property var words: ({ cb: "clip", pw: "pw", menu: "menubar", people: "contacts", tr: "translate" })
     // The disabled provider behind each mode that has none yet.
     readonly property var disabledOps: ({ people: "chat.list", agent: "agent.list", pw: "pw.list", voice: "voice.listen", menubar: "menubar.list" })
 
@@ -73,6 +73,10 @@ PanelWindow {
             activity.reset();
         if (m === "services")
             services.reset();
+        if (m === "define")
+            define.reset();
+        if (m === "translate")
+            translate.reset();
         if (m === "awake")
             Pocod.call("activity.awake", {}, reply => providers.awake = reply.items ?? []);
         const op = disabledOps[m];
@@ -332,7 +336,7 @@ PanelWindow {
                                 id: chip
 
                                 anchors.centerIn: parent
-                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode.startsWith("prov:") ? (providers.files.find(p => "prov:" + p.file === root.mode)?.prefix ?? "") : root.mode === "contacts" ? "people" : root.mode
+                                text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode.startsWith("prov:") ? (providers.files.find(p => "prov:" + p.file === root.mode)?.prefix ?? "") : root.mode === "contacts" ? "people" : root.mode === "translate" ? "tr" : root.mode
                                 font.family: root.mode === "chars" ? Theme.tok.fontMono : Theme.tok.fontUi
                                 font.pixelSize: root.mode === "chars" ? 13 : 12
                                 font.weight: Font.Bold
@@ -367,8 +371,10 @@ PanelWindow {
                                 // niri has moved the keyboard to the window behind: `;` can type.
                                 // activeFocus stays true when the window loses the keyboard.
                                 readonly property bool windowActive: Window.active
-                                onWindowActiveChanged: if (!windowActive)
-                                    chars.send()
+                                onWindowActiveChanged: if (!windowActive) {
+                                    chars.send();
+                                    translate.send();
+                                }
                                 onTextChanged: {
                                     root.selected = 0;
                                     if (root.mode === "all" && !providers.step) {
@@ -424,6 +430,14 @@ PanelWindow {
                                         event.accepted = true;
                                         return;
                                     }
+                                    if (root.mode === "define" && event.key !== Qt.Key_Escape && define.key(event)) {
+                                        event.accepted = true;
+                                        return;
+                                    }
+                                    if (root.mode === "translate" && event.key !== Qt.Key_Escape && translate.key(event)) {
+                                        event.accepted = true;
+                                        return;
+                                    }
                                     const ctrl = event.modifiers & Qt.ControlModifier;
                                     const shift = event.modifiers & Qt.ShiftModifier;
                                     if (event.key === Qt.Key_Escape) {
@@ -468,7 +482,7 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: input.text === ""
-                                text: root.mode === "voice" ? "Voice is off" : root.mode === "chars" ? "Search characters…" : root.mode === "activity" ? "Filter apps and processes" : root.mode === "services" ? "Scripts, services and login apps" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
+                                text: root.mode === "voice" ? "Voice is off" : root.mode === "chars" ? "Search characters…" : root.mode === "activity" ? "Filter apps and processes" : root.mode === "services" ? "Scripts, services and login apps" : root.mode === "define" ? "A word" : root.mode === "translate" ? "Text to translate" : providers.step ? (providers.step.choices.length > 0 ? "Value…" : "#RRGGBB") : "Search or run…"
                                 font.pixelSize: Theme.tok.fontInput
                                 color: Theme.tok.fgFaint
                             }
@@ -683,6 +697,31 @@ PanelWindow {
                 active: root.open && root.mode === "services"
                 width: parent.width
                 query: root.mode === "services" ? input.text : ""
+            }
+            Define {
+                id: define
+
+                visible: root.mode === "define"
+                active: root.open && root.mode === "define"
+                width: parent.width
+                query: root.mode === "define" ? input.text : ""
+                onSay: message => root.message = message
+                onClose: root.open = false
+                onTranslate: text => {
+                    root.setMode("translate");
+                    input.text = text;
+                }
+            }
+            Translation {
+                id: translate
+
+                visible: root.mode === "translate"
+                active: root.open && root.mode === "translate"
+                width: parent.width
+                query: root.mode === "translate" ? input.text : ""
+                target: root.target
+                onSay: message => root.message = message
+                onClose: root.open = false
             }
             Rectangle {
                 visible: !root.ownView

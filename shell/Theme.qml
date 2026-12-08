@@ -21,6 +21,14 @@ Singleton {
 
     readonly property var tok: resolve(skin, dark ? "dark" : "light", accentSetting)
 
+    // The languages the palette and Settings name: ISO 639-1, ISO 639-3 (FreeDict's) and the name.
+    readonly property var languages: [["it", "ita", "Italian"], ["en", "eng", "English"], ["de", "deu", "German"], ["fr", "fra", "French"], ["es", "spa", "Spanish"], ["da", "dan", "Danish"]]
+
+    // The name of a language by either code; the code itself when it isn't listed.
+    function languageName(code) {
+        return languages.find(l => l[0] === code || l[1] === code)?.[2] ?? code;
+    }
+
     // A duration from HMotion, or 0 with motion off.
     function ms(name) {
         return motion === "off" ? 0 : tok[name];
