@@ -7,7 +7,7 @@ import Quickshell.Services.Mpris
 import Quickshell.Wayland
 
 // Every app that plays, over MPRIS (board HMedia). `active` is the one that played last;
-// Tab in the player moves to the next. Playing and seeking are requests to the app, so
+// Tab in the player moves to the next, shift+Tab back. Playing and seeking are requests to the app, so
 // they go straight to it rather than through pocod.
 Singleton {
     id: root
@@ -20,9 +20,10 @@ Singleton {
     // The chip shows while something plays or is paused.
     readonly property bool showing: active !== null && active.playbackState !== MprisPlaybackState.Stopped
 
-    function cycle() {
+    // by: 1 the next player, -1 the one before.
+    function cycle(by) {
         if (players.length > 1)
-            last = players[(players.indexOf(active) + 1) % players.length];
+            last = players[(players.indexOf(active) + by + players.length) % players.length];
     }
 
     // What a media key did: `toggle`, `next` or `prev`.

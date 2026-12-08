@@ -43,6 +43,21 @@ QtObject {
         { id: "kerberos", icon: "key", name: "Enterprise login (Kerberos)", what: "Tickets" }
     ]
 
+    function addCalendar() {
+        if (waiting !== "")
+            return;
+        waiting = "calendar";
+        Pocod.call("calendar.add", { at: link.at, name: link.name }, r => {
+            waiting = "";
+            linkError = r.error ?? "";
+            if (!r.error) {
+                link.at = "";
+                link.name = "";
+            }
+            win.refresh();
+        });
+    }
+
     // Settings › Online accounts › an account, or adding one.
     function account(a) {
         if (a.add) {
@@ -67,8 +82,8 @@ QtObject {
             const server = () => form.server.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
             return { icon: "globe", title: "Add " + p.name, sub: p.id === "owncloud" ? "Self-hosted" : p.name, cols: [[
                         grp("", [
-                            { t: "field", l: "Server", v: form.server, hint: p.id === "imap_smtp" ? "imap.example.org" : "cloud.example.org", set: v => set("server", v) },
-                            { t: "field", l: "Username", v: form.user, set: v => set("user", v) },
+                            { t: "field", l: "Server", v: form.server, hint: p.id === "imap_smtp" ? "imap.example.org" : "cloud.example.org", set: v => set("server", v), done: signIn },
+                            { t: "field", l: "Username", v: form.user, set: v => set("user", v), done: signIn },
                             { t: "field", l: p.password, v: form.password, secret: true, set: v => set("password", v), done: signIn }
                         ]),
                         root.formError !== "" ? note("alert", root.formError, "urgent") : null,
@@ -110,8 +125,6 @@ QtObject {
     // The AirPods Tether reaches, as plain values, so a battery change doesn't rebuild the page.
     readonly property string podsAddress: Pocod.phone.airpods.address ?? ""
     readonly property bool tetherAirpods: Pocod.phone.airpods.enabled === true
-    // What's typed in Settings › Screenshots' text fields, saved on ↵.
-    readonly property var captureForm: ({ folder: "", name: "" })
     // The open headset's card in PipeWire: {current, profiles: [{index, label}], mic}.
     property var headset: ({ profiles: [], mic: "headset" })
     readonly property var sink: Pipewire.defaultAudioSink
@@ -304,8 +317,8 @@ QtObject {
         { group: "SHELL", icon: "camera", title: "Screenshots & recording", cols: [[
                 grp("Screenshots", [
                     sw("Save automatically", "capture.save", "Off: only on the clipboard, and Save in the toast keeps it"),
-                    { t: "field", l: "Save to", key: "capture.folder", mono: true, v: Pocod.config.capture?.folder ?? "", set: v => root.captureForm.folder = v, done: () => root.captureForm.folder && root.win.set("capture.folder", root.captureForm.folder) },
-                    { t: "field", l: "File name", key: "capture.name", mono: true, sub: "e.g. 2026-11-20_143205.png", v: Pocod.config.capture?.name ?? "", set: v => root.captureForm.name = v, done: () => root.captureForm.name && root.win.set("capture.name", root.captureForm.name) },
+                    { t: "field", l: "Save to", key: "capture.folder", mono: true },
+                    { t: "field", l: "File name", key: "capture.name", mono: true, sub: "e.g. 2026-11-20_143205.png" },
                     seg("Format", "capture.format", [["PNG", "png"], ["JPG", "jpg"]]),
                     sw("Copy to clipboard", "capture.copy", "A window or a screen is copied by niri either way"),
                     sw("Show the pointer", "capture.pointer")
@@ -418,18 +431,9 @@ QtObject {
                 // refreshes a link every 30 minutes.
                 grp("Calendars by link", !root.calendars.running ? [{ t: "ro", l: "Needs Evolution Data Server", sub: "In NixOS: services.gnome.evolution-data-server.enable", v: "" }] : [
                     { t: "devices", list: () => root.calendars.items.filter(c => c.removable).map(c => ({ icon: "calendar", l: c.name, sub: c.from, state: "Remove", act: () => Pocod.call("calendar.remove", { path: c.path }, () => root.win.refresh()) })) },
-                    { t: "field", l: "Link or file", v: "", hint: "https://…/calendar.ics", set: v => root.link.at = v },
-                    { t: "field", l: "Name", v: "", hint: "Optional", set: v => root.link.name = v },
-                    { t: "btn", l: root.linkError || "Add the calendar", btn: "Add", danger: root.linkError !== "", pending: () => root.waiting === "calendar" ? "Adding…" : "", act: () => {
-                                if (root.waiting !== "")
-                                    return;
-                                root.waiting = "calendar";
-                                Pocod.call("calendar.add", { at: root.link.at, name: root.link.name }, r => {
-                                    root.waiting = "";
-                                    root.linkError = r.error ?? "";
-                                    root.win.refresh();
-                                });
-                            } }
+                    { t: "field", l: "Link or file", v: root.link.at, hint: "https://…/calendar.ics", set: v => root.link.at = v, done: () => root.addCalendar() },
+                    { t: "field", l: "Name", v: root.link.name, hint: "Optional", set: v => root.link.name = v, done: () => root.addCalendar() },
+                    { t: "btn", l: root.linkError || "Add the calendar", btn: "Add", danger: root.linkError !== "", pending: () => root.waiting === "calendar" ? "Adding…" : "", act: () => root.addCalendar() }
                 ]),
                 grp("Add an account", root.goaProviders.map(p => ({ t: "value", l: p.name, sub: p.what, v: "", chev: true, act: () => {
                             Object.assign(root.form, { server: "", user: "", password: "" });

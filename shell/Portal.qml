@@ -169,9 +169,9 @@ PanelWindow {
     }
 
     // FileChooser, open and save in one dialog: places, the folder, and on top the search (to
-    // open) or the name (to save). Tab moves between the top field, the files and the places;
-    // ↓ goes from the field to the files. Saving selects only the name, never the extension,
-    // and a clash turns the button into Replace with Keep both beside it.
+    // open) or the name (to save). Tab moves through the top field, the filter, the files and
+    // the places, then the buttons; ↓ goes from the field to the files. Saving selects only the
+    // name, never the extension, and a clash turns the button into Replace with Keep both beside it.
     Component {
         id: fileDialog
 
@@ -273,12 +273,12 @@ PanelWindow {
             }
             // The keys every pane shares; true when one was used.
             function key(e) {
-                const shift = e.modifiers & Qt.ShiftModifier;
                 if (e.key === Qt.Key_Escape) {
                     root.cancel();
-                } else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {
-                    const order = ["field", "list", "places"];
-                    focusPane(order[(order.indexOf(pane) + (shift || e.key === Qt.Key_Backtab ? 2 : 1)) % 3]);
+                } else if ((e.key === Qt.Key_Tab && pane === "list") || (e.key === Qt.Key_Backtab && pane === "places")) {
+                    // Between the files and the places Tab steps inside nav; anywhere else Qt's
+                    // order goes on: field, filter, files and places, the buttons, back to the field.
+                    focusPane(pane === "list" ? "places" : "list");
                 } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                     if (pane === "places")
                         go(places[place][2]), focusPane("list");
@@ -291,6 +291,7 @@ PanelWindow {
             }
 
             implicitHeight: 560
+            Keys.onEscapePressed: root.cancel()
 
             FolderListModel {
                 id: homeModel
@@ -308,42 +309,6 @@ PanelWindow {
                 showFiles: !root.req.directory
                 nameFilters: op.filters[op.filter]?.globs ?? []
                 sortCaseSensitive: false
-            }
-
-            // The files and the places take keys through this; the field takes its own.
-            Item {
-                id: nav
-
-                Keys.onPressed: e => {
-                    if (op.key(e)) {
-                        e.accepted = true;
-                        return;
-                    }
-                    const list = op.pane === "list";
-                    if (e.key === Qt.Key_Down)
-                        list ? op.at = Math.min(op.rows.length - 1, op.at + 1) : op.place = Math.min(op.places.length - 1, op.place + 1);
-                    else if (e.key === Qt.Key_Up && list && op.at === 0)
-                        op.focusPane("field");
-                    else if (e.key === Qt.Key_Up)
-                        list ? op.at = Math.max(0, op.at - 1) : op.place = Math.max(0, op.place - 1);
-                    else if (e.key === Qt.Key_Left && list)
-                        op.focusPane("places");
-                    else if (e.key === Qt.Key_Right && !list)
-                        op.focusPane("list");
-                    else if (e.key === Qt.Key_Space && list && !op.saving)
-                        op.toggle(op.current);
-                    else if (e.key === Qt.Key_Space && list && op.current && !op.current.dir)
-                        field.text = op.current.name;
-                    else if (e.key === Qt.Key_Backspace)
-                        op.up();
-                    else if (e.text !== "" && !(e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && !op.saving) {
-                        // Typing in the files goes back to searching.
-                        op.focusPane("field");
-                        field.insert(field.length, e.text);
-                    } else
-                        return;
-                    e.accepted = true;
-                }
             }
 
             // The top field: search and paths to open, the name to save.
@@ -366,7 +331,7 @@ PanelWindow {
                     implicitHeight: 38
                     radius: 12
                     color: op.saving ? root.input : Theme.tok.bgField
-                    border.width: op.pane === "field" ? 1.5 : 0
+                    border.width: field.activeFocus ? 1.5 : 0
                     border.color: Qt.alpha(Theme.tok.accent, .6)
 
                     MouseArea {
@@ -406,6 +371,7 @@ PanelWindow {
                         selectedTextColor: Theme.tok.fg
                         selectByMouse: true
                         clip: true
+                        activeFocusOnTab: true
                         onTextChanged: if (!op.saving)
                             op.at = 0
                         onActiveFocusChanged: if (activeFocus)
@@ -439,6 +405,13 @@ PanelWindow {
                     implicitHeight: 38
                     radius: 12
                     color: Theme.tok.bgField
+                    activeFocusOnTab: true
+                    Keys.onPressed: e => {
+                        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                            op.filter = (op.filter + 1) % op.filters.length;
+                            e.accepted = true;
+                        }
+                    }
 
                     Hit {
                         anchors.fill: parent
@@ -469,6 +442,48 @@ PanelWindow {
                             color: Theme.tok.fgFaint
                         }
                     }
+                    FocusRing {}
+                }
+            }
+
+            // The files and the places take keys through this; the field takes its own.
+            Item {
+                id: nav
+
+                activeFocusOnTab: true
+                // Tab from the field or back from a button lands here: the files, or the places if
+                // you left from there.
+                onActiveFocusChanged: if (activeFocus && op.pane === "field")
+                    op.pane = "list"
+                Keys.onPressed: e => {
+                    if (op.key(e)) {
+                        e.accepted = true;
+                        return;
+                    }
+                    const list = op.pane === "list";
+                    if (e.key === Qt.Key_Down)
+                        list ? op.at = Math.min(op.rows.length - 1, op.at + 1) : op.place = Math.min(op.places.length - 1, op.place + 1);
+                    else if (e.key === Qt.Key_Up && list && op.at === 0)
+                        op.focusPane("field");
+                    else if (e.key === Qt.Key_Up)
+                        list ? op.at = Math.max(0, op.at - 1) : op.place = Math.max(0, op.place - 1);
+                    else if (e.key === Qt.Key_Left && list)
+                        op.focusPane("places");
+                    else if (e.key === Qt.Key_Right && !list)
+                        op.focusPane("list");
+                    else if (e.key === Qt.Key_Space && list && !op.saving)
+                        op.toggle(op.current);
+                    else if (e.key === Qt.Key_Space && list && op.current && !op.current.dir)
+                        field.text = op.current.name;
+                    else if (e.key === Qt.Key_Backspace)
+                        op.up();
+                    else if (e.text !== "" && !/[\x00-\x1f\x7f]/.test(e.text) && !(e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && !op.saving) {
+                        // Typing in the files goes back to searching.
+                        op.focusPane("field");
+                        field.insert(field.length, e.text);
+                    } else
+                        return;
+                    e.accepted = true;
                 }
             }
 
@@ -488,7 +503,7 @@ PanelWindow {
                         required property var modelData
                         required property int index
                         readonly property bool here: op.folder === modelData[2]
-                        readonly property bool keyed: op.pane === "places" && index === op.place
+                        readonly property bool keyed: op.pane === "places" && nav.activeFocus && index === op.place
 
                         width: placesCol.width
                         height: 32
@@ -590,7 +605,7 @@ PanelWindow {
                         height: 36
                         radius: 10
                         color: sel || keyed ? Theme.tok.selectBg : "transparent"
-                        border.width: keyed && op.pane === "list" ? 1 : 0
+                        border.width: keyed && op.pane === "list" && nav.activeFocus ? 1 : 0
                         border.color: Theme.tok.selRing
                         // Saving: files are there to see what's taken, and to borrow a name.
                         opacity: op.saving && !modelData.dir ? .55 : 1
@@ -787,6 +802,7 @@ PanelWindow {
 
             property int at: 0
             property bool always: false
+            activeFocusOnTab: true
             readonly property var choices: {
                 const c = (root.req.choices ?? []).slice();
                 const last = root.req.last;
@@ -1192,10 +1208,19 @@ PanelWindow {
                 spacing: 10
 
                 Rectangle {
+                    id: printerButton
+
                     width: parent.width
                     height: 48
                     radius: 12
                     color: Theme.tok.bgField
+                    activeFocusOnTab: true
+                    Keys.onPressed: e => {
+                        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                            pr.choosing = !pr.choosing;
+                            e.accepted = true;
+                        }
+                    }
 
                     Hit {
                         anchors.fill: parent
@@ -1234,6 +1259,7 @@ PanelWindow {
                             rotation: pr.choosing ? 90 : 0
                         }
                     }
+                    FocusRing {}
                 }
                 Repeater {
                     model: pr.choosing ? pr.list : []
@@ -1246,6 +1272,15 @@ PanelWindow {
                         height: 32
                         radius: 9
                         color: index === pr.printer ? Theme.tok.selectBg : "transparent"
+                        activeFocusOnTab: true
+                        Keys.onPressed: e => {
+                            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                pr.printer = index;
+                                pr.choosing = false;
+                                printerButton.forceActiveFocus();
+                                e.accepted = true;
+                            }
+                        }
 
                         Hit {
                             anchors.fill: parent
@@ -1260,6 +1295,7 @@ PanelWindow {
                             text: parent.modelData.name + "  ·  " + parent.modelData.state
                             font.pixelSize: 12
                         }
+                        FocusRing {}
                     }
                 }
                 Choice {
@@ -1293,6 +1329,7 @@ PanelWindow {
                             width: parent.width - 20
                             anchors.verticalCenter: parent.verticalCenter
                             text: "1-3"
+                            activeFocusOnTab: true
                             font.family: Theme.tok.fontMono
                             font.pixelSize: 12
                             color: Theme.tok.fg
@@ -1361,6 +1398,7 @@ PanelWindow {
             Footer {
                 y: pr.implicitHeight - height
                 note: pr.more ? "Fewer options" : "More options"
+                noteLink: true
                 onNoteClicked: pr.more = !pr.more
                 label: "Print"
                 enabled_: pr.list.length > 0
@@ -1403,8 +1441,6 @@ PanelWindow {
                     at = Math.min(items.length - 1, at + 3);
                 else if (e.key === Qt.Key_Up)
                     at = Math.max(0, at - 3);
-                else if (e.key === Qt.Key_Tab)
-                    tab = tab === "window" && screens ? "screen" : windows ? "window" : tab, at = 0;
                 else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
                     share();
                 else
@@ -1440,6 +1476,7 @@ PanelWindow {
                     height: Math.min(tiles.height, 2 * rowStep + 120 / 3)
                     contentHeight: tiles.height
                     clip: true
+                    activeFocusOnTab: true
                     boundsBehavior: Flickable.StopAtBounds
                     Fling { view: tilesView }
 
@@ -1591,6 +1628,7 @@ PanelWindow {
                                     anchors.rightMargin: 12
                                     anchors.verticalCenter: parent.verticalCenter
                                     on: parent.modelData[1]
+                                    activeFocusOnTab: !parent.modelData[2]
                                     onToggled: {
                                         if (parent.index === 1)
                                             ca.pointer = !ca.pointer;
@@ -1623,6 +1661,8 @@ PanelWindow {
         property string label: "OK"
         property bool danger: false
         property bool enabled_: true
+        // The note is a link (Print's More options), not just words.
+        property bool noteLink: false
         signal go
         signal noteClicked
 
@@ -1645,13 +1685,21 @@ PanelWindow {
                 font.pixelSize: 13
                 color: footer.noteDim ? Theme.tok.fgFaint : Theme.tok.fgMuted
                 opacity: footer.noteDim ? .6 : 1
+                activeFocusOnTab: footer.noteLink && footer.note !== ""
+                Keys.onPressed: e => {
+                    if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                        footer.noteClicked();
+                        e.accepted = true;
+                    }
+                }
 
                 Hit {
                     anchors.fill: parent
                     anchors.margins: -6
-                    enabled: footer.note !== ""
+                    enabled: footer.noteLink && footer.note !== ""
                     onClicked: footer.noteClicked()
                 }
+                FocusRing {}
             }
             Row {
                 visible: footer.hintKey !== ""
@@ -1699,6 +1747,14 @@ PanelWindow {
         radius: 11
         color: go ? Theme.tok.goBg : danger ? (root.glass ? Theme.tok.urgent : Qt.alpha(Theme.tok.urgent, Theme.dark ? .22 : .16)) : Theme.tok.bgField
         opacity: enabled_ ? 1 : .45
+        activeFocusOnTab: enabled_
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                if (enabled_)
+                    big.clicked();
+                e.accepted = true;
+            }
+        }
 
         Hit {
             anchors.fill: parent
@@ -1714,6 +1770,7 @@ PanelWindow {
             font.weight: big.go || big.danger ? Font.Bold : Font.DemiBold
             color: big.go ? root.goFg : big.danger ? (root.glass ? (Theme.dark ? "#1A0E0C" : "#FFFFFF") : Theme.tok.urgent) : Theme.tok.fg
         }
+        FocusRing {}
     }
 
     component SmallButton: Rectangle {
@@ -1726,6 +1783,13 @@ PanelWindow {
         implicitHeight: 28
         radius: 8
         color: Theme.tok.bgField
+        activeFocusOnTab: true
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                small.clicked();
+                e.accepted = true;
+            }
+        }
 
         Hit {
             anchors.fill: parent
@@ -1739,6 +1803,7 @@ PanelWindow {
             font.pixelSize: 12
             font.weight: Font.DemiBold
         }
+        FocusRing {}
     }
 
     component Switch: Rectangle {
@@ -1751,6 +1816,13 @@ PanelWindow {
         implicitHeight: 20
         radius: 10
         color: on ? Theme.tok.accent : Theme.tok.lineStrong
+        activeFocusOnTab: true
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space) {
+                sw.toggled();
+                e.accepted = true;
+            }
+        }
 
         Hit {
             anchors.fill: parent
@@ -1764,6 +1836,7 @@ PanelWindow {
             radius: 8
             color: "#FFFFFF"
         }
+        FocusRing {}
     }
 
     component Choice: RowLayout {
@@ -1799,6 +1872,16 @@ PanelWindow {
         implicitHeight: 32
         radius: 10
         color: Theme.tok.bgField
+        activeFocusOnTab: true
+        Keys.onPressed: e => {
+            if (e.key !== Qt.Key_Left && e.key !== Qt.Key_Right)
+                return;
+            const live = options.filter(o => o[1] !== "");
+            const next = live[live.findIndex(o => o[1] === value) + (e.key === Qt.Key_Right ? 1 : -1)];
+            if (next)
+                seg.picked(next[1]);
+            e.accepted = true;
+        }
 
         Row {
             id: segRow
@@ -1840,5 +1923,6 @@ PanelWindow {
                 }
             }
         }
+        FocusRing {}
     }
 }

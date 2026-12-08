@@ -8,8 +8,9 @@ import Quickshell.Wayland
 import qs.kit
 
 // The login screen (board HLogin): the lock screen's clock and sheet, without anything
-// private. Above the sheet the people (← →) and the modes (ctrl+1…9); the sheet has the
-// field (alt+p shows it), restart (mod+r) and shut down (mod+p). Holding shift at ↵ starts
+// private. Above the sheet the people (← →; Other… types a name, Tab on to the password) and
+// the modes (ctrl+1…9); the sheet has the field (alt+p shows it), restart (mod+r) and shut
+// down (mod+p). Holding shift at ↵ starts
 // a safe session: poco's defaults, no overrides (board HCustomize). It runs in cage under
 // greetd, with a pocod of its own (POCO_GREETER) for the people, modes, look and power.
 PanelWindow {
@@ -94,6 +95,8 @@ PanelWindow {
     }
     function key(event) {
         const alt = event.modifiers & Qt.AltModifier, meta = event.modifiers & Qt.MetaModifier, ctrl = event.modifiers & Qt.ControlModifier, shift = event.modifiers & Qt.ShiftModifier;
+        // xkb gives Tab the text "\t" and Delete "\x7f": keys like these type nothing.
+        const typed = event.text !== "" && !/[\x00-\x1f\x7f]/.test(event.text);
         if (event.key === Qt.Key_CapsLock) {
             keyboard = Object.assign({}, keyboard, { caps: !keyboard.caps });
             capsCheck.restart();
@@ -107,6 +110,10 @@ PanelWindow {
                 typing = false;
             else
                 submit(shift);
+        } else if (event.key === Qt.Key_Tab && typing) {
+            typing = false;
+        } else if (event.key === Qt.Key_Backtab && who?.other && !typing) {
+            typing = true;
         } else if (event.key === Qt.Key_Left && password === "" && !typing) {
             person = Math.max(0, person - 1);
             pickMode();
@@ -126,7 +133,7 @@ PanelWindow {
                 typedName = typedName.slice(0, -1);
             else
                 password = password.slice(0, -1);
-        } else if (event.text !== "" && !resting && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))) {
+        } else if (typed && !resting && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))) {
             if (typing)
                 typedName += event.text;
             else

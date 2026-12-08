@@ -640,6 +640,10 @@ PanelWindow {
                 root.move(1);
             } else if (k === Qt.Key_Up) {
                 root.move(-1);
+            } else if (k === Qt.Key_Tab) {
+                root.move(1);
+            } else if (k === Qt.Key_Backtab) {
+                root.move(-1);
             } else if (k === Qt.Key_Right) {
                 if (root.current?.tile >= 0)
                     root.moveTile(1);

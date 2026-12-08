@@ -110,6 +110,10 @@ PanelWindow {
                 } else if (event.key === Qt.Key_Down) {
                     root.selected = Math.min(root.items.length - 1, root.selected + 1);
                     root.armed = -1;
+                } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                    const n = root.items.length;
+                    root.selected = (root.selected + (event.key === Qt.Key_Tab ? 1 : n - 1)) % n;
+                    root.armed = -1;
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     root.choose(root.selected);
                 } else if (letter >= 0) {

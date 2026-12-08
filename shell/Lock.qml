@@ -69,6 +69,8 @@ Scope {
 
     function key(event) {
         const alt = event.modifiers & Qt.AltModifier, meta = event.modifiers & Qt.MetaModifier;
+        // xkb gives Tab the text "\t" and Delete "\x7f": keys like these type nothing.
+        const typed = event.text !== "" && !/[\x00-\x1f\x7f]/.test(event.text);
         const wasUp = sheet;
         sheet = true;
         idleSheet.restart();
@@ -93,7 +95,7 @@ Scope {
             Pocod.call("session.poweroff", {});
         } else if (event.key === Qt.Key_Backspace) {
             password = password.slice(0, -1);
-        } else if (event.text !== "" && !resting && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))) {
+        } else if (typed && !resting && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))) {
             password += event.text;
         } else {
             return;

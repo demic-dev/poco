@@ -15,8 +15,8 @@ Column {
     function key(event) {
         const shift = event.modifiers & Qt.ShiftModifier;
         const k = event.key;
-        if (k === Qt.Key_Tab)
-            Media.cycle();
+        if (k === Qt.Key_Tab || k === Qt.Key_Backtab)
+            Media.cycle(k === Qt.Key_Backtab || shift ? -1 : 1);
         else if (!p)
             return false;
         else if (k === Qt.Key_Space)

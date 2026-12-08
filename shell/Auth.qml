@@ -113,6 +113,7 @@ PanelWindow {
         width: 420
         height: column.implicitHeight
         radius: root.glass ? 20 : 24
+        Keys.onEscapePressed: root.cancel()
 
         MouseArea {
             anchors.fill: parent
@@ -241,6 +242,7 @@ PanelWindow {
                             font.pixelSize: text === "" ? 14 : 18
                             color: Theme.tok.fg
                             focus: true
+                            activeFocusOnTab: true
                             onTextChanged: root.wrong = false
                             Keys.onPressed: event => {
                                 if (event.key === Qt.Key_CapsLock) {
@@ -286,6 +288,13 @@ PanelWindow {
                             opacity: root.checking ? 0.5 : 1
                             // Calm keeps colour off it: the text colour, not the accent.
                             color: input.text === "" ? Theme.tok.bgField : root.glass ? Theme.tok.accent : Theme.tok.fg
+                            activeFocusOnTab: true
+                            Keys.onPressed: e => {
+                                if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                    root.submit();
+                                    e.accepted = true;
+                                }
+                            }
 
                             Icon {
                                 anchors.centerIn: parent
@@ -297,6 +306,7 @@ PanelWindow {
                                 anchors.fill: parent
                                 onClicked: root.submit()
                             }
+                            FocusRing {}
                         }
                     }
                     Label {
@@ -335,7 +345,17 @@ PanelWindow {
                     Hit {
                         width: 90
                         height: parent.height
+                        radius: 10
+                        activeFocusOnTab: true
+                        Keys.onPressed: e => {
+                            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                root.details = !root.details;
+                                e.accepted = true;
+                            }
+                        }
                         onClicked: root.details = !root.details
+
+                        FocusRing {}
                     }
 
                     Rectangle {
@@ -344,6 +364,13 @@ PanelWindow {
                         height: 40
                         radius: 20
                         color: Theme.tok.bgField
+                        activeFocusOnTab: true
+                        Keys.onPressed: e => {
+                            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                root.cancel();
+                                e.accepted = true;
+                            }
+                        }
 
                         Label {
                             id: cancelLabel
@@ -357,6 +384,7 @@ PanelWindow {
                             anchors.fill: parent
                             onClicked: root.cancel()
                         }
+                        FocusRing {}
                     }
                 }
 

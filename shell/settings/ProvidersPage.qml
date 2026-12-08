@@ -18,6 +18,8 @@ Item {
     readonly property color input: Theme.dark ? Qt.rgba(0, 0, 0, glass ? .18 : .14) : Qt.rgba(1, 1, 1, glass ? .7 : .75)
     readonly property color warn: Theme.dark ? (glass ? "#F2C27B" : "#E3C38E") : (glass ? "#9A5B00" : "#8A5A12")
     readonly property var off: Pocod.config.palette?.off ?? []
+    // The list has the keyboard, so the row ↑↓ select takes it.
+    property bool listKeys: false
 
     // The built-in providers, by the prefix that turns them off in palette.off.
     readonly property var builtins: [
@@ -105,6 +107,8 @@ Item {
                 font.pixelSize: 13
                 color: Theme.tok.fg
                 clip: true
+                activeFocusOnTab: true
+                Keys.onEscapePressed: text = ""
                 onTextChanged: root.filter = text
 
                 Label {
@@ -166,10 +170,31 @@ Item {
                                 border.width: on ? 1 : 0
                                 border.color: Qt.alpha(Theme.tok.accent, root.glass ? .55 : .5)
                                 radius: on ? 12 : 0
+                                activeFocusOnTab: on
+                                // ↑↓ moved the selection here while the list had the keyboard.
+                                onOnChanged: if (on && root.listKeys)
+                                    forceActiveFocus()
+                                onActiveFocusChanged: root.listKeys = activeFocus
+                                Keys.onPressed: e => {
+                                    if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) {
+                                        const all = root.groups.flatMap(g => g.rows);
+                                        const next = all[all.findIndex(x => x.id === row.modelData.id) + (e.key === Qt.Key_Down ? 1 : -1)];
+                                        if (next) {
+                                            root.selected = next.id;
+                                            root.view = "detail";
+                                        }
+                                    } else if ((e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && rowSwitch.visible) {
+                                        rowSwitch.toggled();
+                                    } else {
+                                        return;
+                                    }
+                                    e.accepted = true;
+                                }
 
                                 Hit {
                                     anchors.fill: parent
                                     onClicked: {
+                                        row.forceActiveFocus();
                                         root.selected = row.modelData.id;
                                         root.view = "detail";
                                     }
@@ -238,10 +263,15 @@ Item {
                                         color: row.modelData.file ? root.dot(row.modelData.file.status) : row.enabled_ ? Theme.tok.ok : Theme.tok.lineStrong
                                     }
                                     Switch {
+                                        id: rowSwitch
+
                                         visible: !(row.modelData.file?.draft ?? false) && !row.modelData.none
                                         on: row.enabled_
                                         onToggled: row.modelData.file ? Pocod.call("providers.set", { file: row.modelData.id, key: "enabled", value: !row.enabled_ }) : root.toggleBuiltin(row.modelData.id)
                                     }
+                                }
+                                FocusRing {
+                                    inside: true
                                 }
                             }
                         }
@@ -818,6 +848,12 @@ Item {
         implicitHeight: 20
         radius: 10
         color: on ? Theme.tok.accent : Theme.tok.lineStrong
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                sw.toggled();
+                e.accepted = true;
+            }
+        }
 
         Hit {
             anchors.fill: parent
@@ -831,6 +867,7 @@ Item {
             radius: 8
             color: "#FFFFFF"
         }
+        FocusRing {}
     }
 
     component Header: RowLayout {
@@ -878,6 +915,7 @@ Item {
         }
         Switch {
             visible: hd.switchable
+            activeFocusOnTab: hd.switchable
             implicitWidth: 38
             implicitHeight: 22
             on: hd.on
@@ -926,11 +964,19 @@ Item {
                 text: st.link
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
+                activeFocusOnTab: visible
+                Keys.onPressed: e => {
+                    if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                        st.linked();
+                        e.accepted = true;
+                    }
+                }
 
                 Hit {
                     anchors.fill: parent
                     onClicked: st.linked()
                 }
+                FocusRing {}
             }
         }
     }
@@ -972,11 +1018,36 @@ Item {
                         required property int index
                         readonly property var r: modelData
 
+                        readonly property bool acts: !!r.seg || r.sw !== undefined
+
                         width: gCol.width
                         height: Math.max(46, grLabel.implicitHeight + 12)
+                        activeFocusOnTab: acts
+                        Keys.onPressed: e => {
+                            if (r.sw !== undefined && (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) {
+                                r.set(!r.sw);
+                            } else if (r.seg && (e.key === Qt.Key_Left || e.key === Qt.Key_Right)) {
+                                const i = r.seg.findIndex(o => o[1] === r.v);
+                                const next = r.seg[Math.max(0, Math.min(r.seg.length - 1, i + (e.key === Qt.Key_Right ? 1 : -1)))];
+                                if (next && next[1] !== r.v)
+                                    r.set(next[1]);
+                            } else {
+                                return;
+                            }
+                            e.accepted = true;
+                        }
 
+                        // Focus, as a Settings row shows it (HSettingsSections).
                         Rectangle {
-                            visible: gr.index < g.rows.length - 1
+                            visible: gr.activeFocus
+                            anchors.fill: parent
+                            radius: 10
+                            color: Theme.tok.selectBg
+                            border.width: 1
+                            border.color: Theme.tok.selRing
+                        }
+                        Rectangle {
+                            visible: gr.index < g.rows.length - 1 && !gr.activeFocus
                             anchors.bottom: parent.bottom
                             width: parent.width
                             height: 1
@@ -1029,6 +1100,16 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: gr.r.field ?? ""
                                     clip: true
+                                    activeFocusOnTab: true
+                                    // What it held when it took the keyboard, for Esc.
+                                    property string before: ""
+                                    onActiveFocusChanged: if (activeFocus)
+                                        before = text
+                                    Keys.onEscapePressed: {
+                                        text = before;
+                                        if (root.view === "type")
+                                            gr.r.set?.(before);
+                                    }
                                     font.family: gr.r.mono ? Theme.tok.fontMono : Theme.tok.fontUi
                                     font.pixelSize: 12
                                     color: Theme.tok.fg
@@ -1229,6 +1310,13 @@ Item {
                             radius: 7
                             color: Theme.tok.bgField
                             opacity: modelData[1] === "" ? .45 : 1
+                            activeFocusOnTab: modelData[1] !== ""
+                            Keys.onPressed: e => {
+                                if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                    way.picked(modelData[1]);
+                                    e.accepted = true;
+                                }
+                            }
 
                             Hit {
                                 anchors.fill: parent
@@ -1243,6 +1331,7 @@ Item {
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
                             }
+                            FocusRing {}
                         }
                     }
                 }
@@ -1262,6 +1351,8 @@ Item {
                         width: parent.width - 20
                         anchors.verticalCenter: parent.verticalCenter
                         clip: true
+                        activeFocusOnTab: true
+                        Keys.onEscapePressed: text = ""
                         font.family: Theme.tok.fontMono
                         font.pixelSize: 12
                         color: Theme.tok.fg

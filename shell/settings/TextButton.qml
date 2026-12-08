@@ -20,6 +20,14 @@ Rectangle {
     radius: small ? 8 : 10
     color: go ? Theme.tok.goBg : flat ? "transparent" : Theme.tok.bgField
     opacity: enabled_ ? 1 : .45
+    activeFocusOnTab: enabled_
+    Keys.onPressed: e => {
+        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+            if (enabled_)
+                clicked();
+            e.accepted = true;
+        }
+    }
 
     Hit {
         anchors.fill: parent
@@ -46,4 +54,5 @@ Rectangle {
             color: button.go ? (Theme.skin === "glass" ? Theme.tok.onAccent : Theme.dark ? "#16171A" : "#FFFFFF") : button.danger ? Theme.tok.urgent : button.flat ? Theme.tok.fgMuted : Theme.tok.fg
         }
     }
+    FocusRing {}
 }

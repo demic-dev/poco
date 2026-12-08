@@ -12,7 +12,8 @@ import qs.kit
 // The Settings window (boards HSettingsGlass, HSettingsSections, HUsage): `poco ui surface=settings`,
 // optionally with `section=Sound`. Every change goes straight to config.toml through pocod, with
 // no Save button; ctrl+z undoes the last one, as mod+z does anywhere. ctrl+f searches, ctrl+PgUp/PgDn change section,
-// ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the row's config key.
+// Tab and shift+Tab move through everything you can click, ↑↓ move between rows, ←→ change a choice,
+// Space or ↵ toggles, a text field saves when you leave it and Esc puts it back, ctrl+c copies the row's config key.
 Scope {
     id: root
 
@@ -36,7 +37,6 @@ Scope {
     // The review's diff, shown under its files while d is on: `git diff HEAD` of the folder.
     property var diff: null
     // Items of the window, which the rows below reach.
-    property Flickable flickRef: null
     property Item searchRef: null
     property var pickerRef: null
 
@@ -128,6 +128,30 @@ Scope {
         if (i >= 0)
             current = i;
         search = "";
+    }
+
+    // The next row with a control after `from` in Tab order, past buttons, cards and fields;
+    // null at either end. Only SettingRow has `row`. Going down past the last row wraps through
+    // the title bar to the search field, going up past the first reaches it too: both mean the end.
+    function nextRow(from, down) {
+        let next = from.nextItemInFocusChain(down);
+        while (next && next !== from && next !== searchRef && next.row === undefined)
+            next = next.nextItemInFocusChain(down);
+        return next && next !== searchRef && next.row !== undefined ? next : null;
+    }
+
+    // A text field's value for a config key, saved when you leave the field; unchanged sends
+    // nothing. pocod checks the whole file and lists every problem (config::load); `failed`
+    // gets this key's, without the key: "expected a path or a name".
+    function saveField(key, text, failed) {
+        if (String(value(key) ?? "") === text)
+            return;
+        Pocod.call("config.set", { key: key, value: text }, r => {
+            if (!r.error || !failed)
+                return;
+            const mine = (r.problems ?? []).find(p => p.startsWith(key + ": ")) ?? r.error;
+            failed(mine.replace(key + ": ", ""));
+        });
     }
 
     // The row's value as the search list shows it.
@@ -232,7 +256,6 @@ Scope {
                     root.open = false;
             }
             Component.onCompleted: {
-                root.flickRef = flick;
                 root.searchRef = searchField;
                 root.pickerRef = picker;
                 searchField.forceActiveFocus();
@@ -252,6 +275,24 @@ Scope {
                 color: Theme.tok.surface
                 border.width: 1
                 border.color: Theme.tok.line
+
+                // Whatever takes the keyboard in the page scrolls into view: a row, a field, a button.
+                readonly property Item focused: Window.activeFocusItem
+                function inPage(item) {
+                    for (let i = item; i; i = i.parent)
+                        if (i === flick.contentItem)
+                            return true;
+                    return false;
+                }
+                onFocusedChanged: {
+                    if (!inPage(focused))
+                        return;
+                    const p = focused.mapToItem(flick.contentItem, 0, 0);
+                    if (p.y < flick.contentY)
+                        flick.contentY = Math.max(0, p.y - 12);
+                    else if (p.y + focused.height > flick.contentY + flick.height)
+                        flick.contentY = p.y + focused.height - flick.height + 12;
+                }
 
                 Shortcut {
                     sequence: "Ctrl+F"
@@ -336,10 +377,20 @@ Scope {
                                 height: parent.height - 2
 
                                 Rectangle {
+                                    id: commitButton
+
                                     width: commitRow.implicitWidth + 19
                                     height: parent.height
                                     radius: 8
                                     color: parent.parent.count > 0 ? Theme.tok.selectBg : "transparent"
+                                    activeFocusOnTab: gitRow.parent.count > 0
+                                    Keys.onPressed: e => {
+                                        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                            if (gitRow.parent.count > 0)
+                                                root.reviewing = true;
+                                            e.accepted = true;
+                                        }
+                                    }
 
                                     Hit {
                                         anchors.fill: parent
@@ -385,15 +436,30 @@ Scope {
                                             }
                                         }
                                     }
+                                    FocusRing {
+                                        inside: true
+                                    }
                                 }
                                 Rectangle {
                                     width: 1
                                     height: parent.height
                                     color: Theme.tok.lineStrong
                                 }
-                                Item {
+                                Rectangle {
+                                    id: pushButton
+
                                     width: pushRow.implicitWidth + 17
                                     height: parent.height
+                                    radius: 8
+                                    color: "transparent"
+                                    activeFocusOnTab: gitRow.parent.ahead > 0
+                                    Keys.onPressed: e => {
+                                        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                            if (gitRow.parent.ahead > 0)
+                                                root.push();
+                                            e.accepted = true;
+                                        }
+                                    }
 
                                     Hit {
                                         anchors.fill: parent
@@ -440,6 +506,9 @@ Scope {
                                             }
                                         }
                                     }
+                                    FocusRing {
+                                        inside: true
+                                    }
                                 }
                             }
                         }
@@ -485,8 +554,10 @@ Scope {
                     height: reviewColumn.implicitHeight + 32
                     radius: 16
                     onVisibleChanged: {
-                        if (!visible)
+                        if (!visible) {
+                            commitButton.forceActiveFocus();
                             return;
+                        }
                         root.reworded = false;
                         root.draft = root.git.message ?? "";
                         root.reviewError = "";
@@ -512,6 +583,8 @@ Scope {
                             else if (e.key === Qt.Key_D)
                                 Pocod.call("permanent.diff", {}, r => root.diff = (r.diff ?? "").split("\n"));
                             else if (e.key === Qt.Key_H)
+                                message.forceActiveFocus();
+                            else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab)
                                 message.forceActiveFocus();
                             else
                                 return;
@@ -616,6 +689,8 @@ Scope {
                                 }
                                 onAccepted: root.commit(text)
                                 Keys.onEscapePressed: reviewKeys.forceActiveFocus()
+                                Keys.onTabPressed: reviewKeys.forceActiveFocus()
+                                Keys.onBacktabPressed: reviewKeys.forceActiveFocus()
                                 Ibeam {}
                             }
                         }
@@ -735,11 +810,12 @@ Scope {
                             color: Theme.tok.fg
                             selectionColor: Theme.tok.selectBg
                             clip: true
+                            activeFocusOnTab: true
                             Keys.onPressed: e => {
                                 if (e.key === Qt.Key_Escape) {
                                     root.search = "";
                                 } else if (e.key === Qt.Key_Down && root.search === "") {
-                                    searchField.nextItemInFocusChain().forceActiveFocus();
+                                    root.nextRow(searchField, true)?.forceActiveFocus();
                                 } else if (e.key === Qt.Key_Down) {
                                     root.hit = Math.min(root.hits.length - 1, root.hit + 1);
                                 } else if (e.key === Qt.Key_Up) {
@@ -1091,6 +1167,22 @@ Scope {
                         }
                     }
                 }
+
+                // A press outside the page field you're typing in takes the keyboard off it, so it
+                // saves as on Tab, also on a button, a section or empty space, which don't take the
+                // keyboard themselves. The press goes on to whatever is under it.
+                MouseArea {
+                    id: outside
+
+                    anchors.fill: parent
+                    z: 100
+                    onPressed: m => {
+                        const f = frame.focused;
+                        if (f instanceof TextInput && frame.inPage(f) && !f.contains(f.mapFromItem(outside, m.x, m.y)))
+                            flick.forceActiveFocus();
+                        m.accepted = false;
+                    }
+                }
             }
         }
     }
@@ -1319,6 +1411,11 @@ Scope {
                     color: Theme.tok.fgFaint
                 }
                 Row {
+                    id: skinRow
+
+                    // A card has the keyboard, so the card ←→ select takes it.
+                    property bool keys: false
+
                     spacing: 10
 
                     Repeater {
@@ -1337,6 +1434,17 @@ Scope {
                             color: Theme.tok.bgField
                             border.width: on ? 1.5 : 1
                             border.color: on ? Theme.tok.accent : Theme.tok.line
+                            activeFocusOnTab: on
+                            // ←→ chose this skin while a card had the keyboard: the focus follows the selection.
+                            onOnChanged: if (on && skinRow.keys)
+                                forceActiveFocus()
+                            onActiveFocusChanged: skinRow.keys = activeFocus
+                            Keys.onPressed: e => {
+                                if (e.key !== Qt.Key_Left && e.key !== Qt.Key_Right)
+                                    return;
+                                root.set("appearance.skin", e.key === Qt.Key_Left ? "glass" : "calm");
+                                e.accepted = true;
+                            }
 
                             Hit {
                                 anchors.fill: parent
@@ -1407,6 +1515,7 @@ Scope {
                                     font.weight: skinCard.on ? Font.Bold : Font.Medium
                                 }
                             }
+                            FocusRing {}
                         }
                     }
                 }
@@ -1691,6 +1800,13 @@ Scope {
                             height: 36
                             radius: 18
                             color: Theme.dark ? Qt.rgba(1, 1, 1, root.calm ? .07 : .1) : Qt.rgba(1, 1, 1, .7)
+                            activeFocusOnTab: true
+                            Keys.onPressed: e => {
+                                if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                    Pocod.call(modelData[2], {});
+                                    e.accepted = true;
+                                }
+                            }
 
                             Hit {
                                 anchors.fill: parent
@@ -1716,6 +1832,7 @@ Scope {
                                     font.weight: Font.DemiBold
                                 }
                             }
+                            FocusRing {}
                         }
                     }
                 }
@@ -2402,6 +2519,7 @@ Scope {
         }
 
         function step(by) {
+            failed = "";
             if (row.t === "seg") {
                 const i = options.findIndex(o => o[1] === value);
                 const next = options[Math.max(0, Math.min(options.length - 1, i + by))];
@@ -2424,21 +2542,9 @@ Scope {
                 forceActiveFocus();
             }
         }
-        onActiveFocusChanged: {
-            if (!activeFocus)
-                return;
-            const f = root.flickRef;
-            const p = mapToItem(f.contentItem, 0, 0);
-            if (p.y < f.contentY)
-                f.contentY = Math.max(0, p.y - 12);
-            else if (p.y + height > f.contentY + f.height)
-                f.contentY = p.y + height - f.height + 12;
-        }
         Keys.onPressed: e => {
             if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) {
-                const next = nextItemInFocusChain(e.key === Qt.Key_Down);
-                if (next && next !== root.searchRef)
-                    next.forceActiveFocus();
+                root.nextRow(r, e.key === Qt.Key_Down)?.forceActiveFocus();
             } else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) {
                 step(e.key === Qt.Key_Right ? 1 : -1);
             } else if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
@@ -2718,7 +2824,9 @@ Scope {
                 }
             }
         }
-        // A line of text the row keeps itself, such as a server or a password.
+        // A line of text. With a config key it saves when you leave it (Tab, ↵, a click
+        // elsewhere, another section, closing the window); without one it is part of a form:
+        // `set` on each key, ↵ runs `done`. Esc puts back what it held.
         Component {
             id: field
 
@@ -2736,15 +2844,42 @@ Scope {
                     x: 10
                     width: parent.width - 20
                     anchors.verticalCenter: parent.verticalCenter
-                    text: r.row.v ?? ""
+                    // What it held when it took the keyboard, for Esc in a form.
+                    property string before: ""
+                    readonly property string key: r.row.key ?? ""
+
+                    text: key !== "" ? String(r.value ?? "") : r.row.v ?? ""
+                    activeFocusOnTab: true
+                    onActiveFocusChanged: if (activeFocus)
+                        before = text
                     echoMode: r.row.secret ? TextInput.Password : TextInput.Normal
                     clip: true
                     font.family: r.row.mono || r.row.secret ? Theme.tok.fontMono : Theme.tok.fontUi
                     font.pixelSize: 12
                     color: Theme.tok.fg
                     selectByMouse: true
-                    onTextEdited: r.row.set(text)
+                    onTextEdited: {
+                        r.failed = "";
+                        r.row.set?.(text);
+                    }
                     onAccepted: r.row.done?.()
+                    onEditingFinished: if (key !== "")
+                        root.saveField(key, text, why => {
+                            r.failed = "Couldn't save it: " + why;
+                            text = Qt.binding(() => String(r.value ?? ""));
+                        })
+                    // Closing the window or changing section destroys the field without editingFinished.
+                    Component.onDestruction: if (activeFocus && key !== "")
+                        root.saveField(key, text, null)
+                    Keys.onEscapePressed: {
+                        r.failed = "";
+                        if (key !== "") {
+                            text = Qt.binding(() => String(r.value ?? ""));
+                        } else {
+                            text = before;
+                            r.row.set?.(before);
+                        }
+                    }
 
                     Label {
                         visible: fieldInput.text === ""
@@ -2803,6 +2938,13 @@ Scope {
                         color: on ? root.tint : "transparent"
                         border.width: on ? 0 : 1
                         border.color: Theme.tok.line
+                        activeFocusOnTab: !r.off && !!r.row.flip
+                        Keys.onPressed: e => {
+                            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                                r.row.flip?.(chip.modelData.replace(/^\*/, ""));
+                                e.accepted = true;
+                            }
+                        }
 
                         // A row with `flip` turns each chip on and off.
                         TapHandler {
@@ -2819,6 +2961,7 @@ Scope {
                             font.weight: chip.on ? Font.DemiBold : Font.Medium
                             color: chip.on ? Theme.tok.accent : Theme.tok.fgMuted
                         }
+                        FocusRing {}
                     }
                 }
             }
@@ -2968,6 +3111,7 @@ Scope {
                             anchors.fill: parent
                             onClicked: {
                                 r.forceActiveFocus();
+                                r.failed = "";
                                 r.put(swatch.modelData);
                             }
                         }
@@ -2991,6 +3135,15 @@ Scope {
                     color: "transparent"
                     border.width: 1.5
                     border.color: custom.activeFocus ? Theme.tok.accent : Theme.tok.lineStrong
+                    activeFocusOnTab: !custom.visible
+                    Keys.onPressed: e => {
+                        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                            custom.text = r.value;
+                            custom.visible = true;
+                            custom.forceActiveFocus();
+                            e.accepted = true;
+                        }
+                    }
 
                     Hit {
                         anchors.fill: parent
@@ -3001,6 +3154,7 @@ Scope {
                             custom.forceActiveFocus();
                         }
                     }
+                    FocusRing {}
                     Icon {
                         visible: !custom.visible
                         anchors.centerIn: parent
@@ -3012,6 +3166,7 @@ Scope {
                         id: custom
 
                         visible: false
+                        activeFocusOnTab: true
                         anchors.fill: parent
                         leftPadding: 10
                         verticalAlignment: TextInput.AlignVCenter
@@ -3021,18 +3176,24 @@ Scope {
                         validator: RegularExpressionValidator {
                             regularExpression: /#?[0-9a-fA-F]{0,6}/
                         }
-                        onAccepted: {
+                        onAccepted: r.forceActiveFocus()
+                        onEditingFinished: {
+                            if (text === r.value)
+                                return;
                             const hex = text === "" ? "" : "#" + text.replace(/^#/, "").toUpperCase();
                             if (hex === "" || hex.length === 7)
                                 r.put(hex);
-                            visible = false;
-                            r.forceActiveFocus();
+                            else
+                                r.failed = "Couldn't use it: type a colour as #RRGGBB";
                         }
                         onActiveFocusChanged: {
                             if (!activeFocus)
                                 visible = false;
                         }
-                        Keys.onEscapePressed: r.forceActiveFocus()
+                        Keys.onEscapePressed: {
+                            text = r.value;
+                            r.forceActiveFocus();
+                        }
                         Ibeam {}
                     }
                 }
@@ -3044,6 +3205,7 @@ Scope {
             TextButton {
                 text: "Choose…"
                 small: true
+                activeFocusOnTab: false
                 onClicked: root.pickerRef.open()
             }
         }

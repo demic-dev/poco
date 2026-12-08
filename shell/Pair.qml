@@ -42,7 +42,7 @@ PanelWindow {
         pairing = "";
         why = "";
         share = { notifications: true, messages: true, clipboard: false, files: true };
-        keys.forceActiveFocus();
+        sheet.forceActiveFocus();
         Pocod.call("phone.nearby", {}, r => {
             if (r.why || r.error)
                 root.why = (r.why ?? r.error) + ".";
@@ -126,10 +126,15 @@ PanelWindow {
         }
     }
 
-    Item {
-        id: keys
+    Surface {
+        id: sheet
 
+        x: 60
+        width: 400
+        height: 50 + body.implicitHeight + 32
+        radius: root.glass ? 20 : 24
         focus: true
+        activeFocusOnTab: root.step !== "verify"
         Keys.onPressed: e => {
             const k = e.key, enter = k === Qt.Key_Return || k === Qt.Key_Enter;
             const count = root.step === "nearby" ? root.phones.length : root.shareRows.length;
@@ -157,15 +162,6 @@ PanelWindow {
                 return;
             e.accepted = true;
         }
-    }
-
-    Surface {
-        id: sheet
-
-        x: 60
-        width: 400
-        height: 50 + body.implicitHeight + 32
-        radius: root.glass ? 20 : 24
 
         Row {
             x: 16
@@ -431,6 +427,13 @@ PanelWindow {
         width: pillLabel.implicitWidth + 28
         radius: height / 2
         color: go ? root.goBg : fill
+        activeFocusOnTab: true
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                pill.clicked();
+                e.accepted = true;
+            }
+        }
 
         Hit {
             anchors.fill: parent
@@ -451,5 +454,6 @@ PanelWindow {
             font.weight: pill.go ? Font.Bold : Font.DemiBold
             color: pill.go ? root.goFg : Theme.tok.fg
         }
+        FocusRing {}
     }
 }

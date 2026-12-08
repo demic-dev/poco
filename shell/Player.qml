@@ -6,7 +6,7 @@ import qs.kit
 // The full player (board HMedia): `poco ui surface=player` (mod+.), the chip or "> player".
 // From the chip it opens under it (the event carries the chip's x); otherwise centred.
 // Space plays or pauses, ←→ seek 5 s, shift+←→ change track, ↑↓ the app's own volume,
-// s shuffle, r repeat, ↵ or the app's name goes to the app, Tab the next player, Esc closes.
+// s shuffle, r repeat, ↵ or the app's name goes to the app, Tab and shift+Tab the next and previous player, Esc closes.
 PanelWindow {
     id: root
 
@@ -113,7 +113,7 @@ PanelWindow {
 
             width: parent.width
 
-            // Which app is playing; Tab moves to the next one.
+            // Which app is playing; Tab and shift+Tab move between them.
             Item {
                 width: parent.width
                 height: 40
