@@ -42,17 +42,55 @@ Run these from the dev shell:
 
 ## Workflow
 
-A request is trivial or it isn't. Trivial: a change whose whole effect is visible at a glance, like a label, an icon, copy, a token, or a one-line fix whose cause is already known. Implement it directly, no plan.
+Size every request before working on it. A list of things to do gets a size per item.
 
-A message may be a list of things to do. Then act as the orchestrator: take each item through the same workflow below, spawning a subagent per item (worktrees named per item so they don't collide), and report per item.
+- **S**: the cause is known or a quick look finds it, and the diff is small (about 50 lines or less): a label, an icon, copy, a token, a hover fix, a missing case. No plan. Do it yourself in a worktree, or, in a list, hand it to a Sonnet or Haiku subagent with a brief of a few lines: the cause with file:line, the edit, the checks to run.
+- **M**: a bug whose cause needs digging, or a feature inside one existing surface. One planning subagent on Opus at medium effort.
+- **L**: a new surface, a rework across surfaces, or a new pocod op or setting. One planning subagent on Opus at high effort.
 
-Everything else (a new surface, a feature that needs rework, a bug whose cause isn't obvious) is planned first:
+Items of a list that touch the same surface or files form a group: one planner and one implementer for the group, in one worktree named for it.
 
-1. Spawn a planning subagent on a powerful model (Opus, with thinking high). The plan reads the relevant boards, this file and the code, and leaves nothing to chance: how poco works, the styling and tokens, the voice and conventions, corner cases, usability, and a UX pass for consistency and coherency. Detailed enough that a weaker model can implement it to production quality.
-2. Michele approves the plan; feedback refines it until he does.
-3. Spawn an implementing subagent on a weaker model (Sonnet or Haiku) that follows the approved plan exactly, in a worktree under `.worktrees/`.
+For M and L:
+
+1. Spawn the planner with the planner brief and the item or group. It writes the plan to `.worktrees/plans/<slug>.md` and replies with the gist.
+2. Michele approves the gist. Feedback goes to the same planner with SendMessage, not to a new one.
+3. Spawn an implementing subagent on Sonnet (Haiku for a mechanical plan) with the implementer brief, in `.worktrees/<slug>`.
 4. Run the checks, then reply with a testing guide: how to run the worktree (`dev --worktree <name>`), what to test for every part of the change, and, where the change touches the nixos config, how to test that live (a patch or a custom nix shell).
 5. Refine back and forth until Michele approves, then commit and merge to main as usual.
+
+The orchestrator of a list stays thin: every agent that finishes wakes it, and each wake re-reads its whole context. Work from the agents' short replies. Read a whole plan or diff only when a reply says something is wrong, and leave an item's work to its agent once it has one. Run at most 3 implementers at a time: each worktree builds pocod in its own cargo target, and satie has 7.6 GB of RAM. When the items are done, apply them all into one worktree and run `check` there, since the combined tree is what lands. Report per item.
+
+### Planner brief
+
+You plan one item, or one group of items, for poco. You don't implement and you don't change the repo or create worktrees.
+
+- Read the code the item touches, in ranges (`grep -n`, `sed -n`) when a file is long.
+- Read the board it concerns. The artifact tools save the canvas files in the session scratchpad under `artifact-files/4fcb4d26-74a0-4087-8591-48d6ad3cccdb/project/<Board>.dc.html`; read from there when they exist. Grep a board's `renderVals()` for what you need rather than reading it whole.
+- A picture (a `shot`, a rendered variant): render it once, look at it once, then work from what you saw. Every image you open stays in your context for the rest of the run.
+- Git as the agent user needs `git -c safe.directory='*'`, and nix needs `nix develop path:<dir>`. Scratch files go in your scratchpad under `<slug>/`.
+
+The plan is for a Sonnet implementer. It stays under 10 kB for M and 20 kB for L, and holds:
+
+- for a bug, the root cause with file:line evidence; for a feature, how poco works there today, in a few lines
+- the exact edits: files, names in the file's idioms, tokens from `Theme.qml`, copy in the boards' voice
+- corner cases, and the UX choices that keep it consistent with the rest of poco
+- the docs and tests to update, and the `shot` commands to compare
+- open questions, each with a recommended default (what any ordinary app does). If the item is vague, propose a scope. If it isn't poco's fault, say so with evidence and propose the smallest useful thing, maybe nothing.
+
+Leave out what the implementer can read in the code or in this file. Keep the change as simple as the task allows.
+
+Reply in 12 lines or less: the approach, the size (say so if it's smaller than it was sized, so it can go the S route), and the open questions with their defaults.
+
+### Implementer brief
+
+You implement one approved plan, `.worktrees/plans/<slug>.md`, or for an S item the brief in your prompt. Michele approved it with every open-question default.
+
+1. Follow the plan exactly. If the code has moved or a detail is wrong, make the smallest correct deviation and report it. If the plan is wrong in a way that needs a decision, stop and report instead of redesigning.
+2. Create your worktree from the repo root: `git -c safe.directory='*' worktree add .worktrees/<slug> -b <slug> main`. Work only there. Never edit the main checkout or `/home/michele/nixos`: a nixos change goes in `.worktrees/plans/<slug>.nixos.patch`, made with `diff -u` against a copy in your scratchpad.
+3. Don't commit: the change is committed after Michele tests it.
+4. Run `nix develop path:. -c check` from the worktree. If it fails on permissions (`.direnv`, target locks), use `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' nix develop git+file://$PWD -c check`. Keep the worktree's own cargo target: a target shared between worktrees makes `shot` run another branch's pocod. `check` passes with no WARN or ERROR. Run the plan's `shot` commands and look at each picture once.
+5. Write Michele's testing guide to `.worktrees/plans/<slug>.test.md`: how to run it (`nix develop path:.worktrees/<slug> -c dev --worktree <slug>`, from the repo root), and what to try for every part, with the expected result.
+6. Reply in 12 lines or less: files changed, the `check` result (with the failing output if it fails), what `shot` showed, what you couldn't verify, any deviation.
 
 ## Git
 
