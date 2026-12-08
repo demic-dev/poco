@@ -142,26 +142,24 @@ QtObject {
     function note(icon, text, tone, btn, act) {
         return { t: "note", icon: icon, text: text, tone: tone ?? "", btn: btn ?? "", act: act };
     }
-    function iconOf(d) {
-        return /head|audio|ear/.test(d.icon) ? "headphones" : /keyboard/.test(d.icon) ? "keyboard" : /phone/.test(d.icon) ? "phone" : "bluetooth";
-    }
 
     // Settings › Bluetooth › a device (board HHeadphones). Battery comes from BlueZ, or per bud
     // from Tether for AirPods, which also gives listening mode and ear detection; codec and
     // the call microphone come from PipeWire, through pocod (`headset`, fetched on opening).
     function device(d) {
-        const audio = iconOf(d) === "headphones";
+        const icon = Devices.icon(d);
+        const audio = (d.icon ?? "").startsWith("audio");
         const pods = audio && root.podsAddress !== "" && root.podsAddress.toLowerCase() === (d.address ?? "").toLowerCase();
         const a = () => Pocod.phone.airpods;
         const level = (k, l) => a()[k] >= 0 ? `${l} ${a()[k]}%` : "";
         const codec = root.headset.profiles.find(p => p.index === root.headset.current)?.label ?? "";
         return {
-            icon: iconOf(d),
+            icon: icon,
             title: d.name,
             sub: d.connected ? "Connected" + (codec !== "" && codec !== "Automatic" ? " over " + codec : "") : "Paired, not connected",
             cap: audio ? "AirPods add listening mode and ear detection while Tether runs; other headsets show codec choice and battery from BlueZ." : "",
             cols: [[
-                    audio ? { t: "headset", buds: pods || /airpods|buds|pods/i.test(d.name), name: d.name, via: () => d.connected ? "Connected" + (codec !== "" && codec !== "Automatic" ? " over " + codec : "") : "Not connected", bat: () => pods ? [level("left", "L"), level("right", "R"), level("case", "case")].filter(x => x).join("  ") : d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "" } : null,
+                    audio ? { t: "headset", icon: icon, name: d.name, via: () => d.connected ? "Connected" + (codec !== "" && codec !== "Automatic" ? " over " + codec : "") : "Not connected", bat: () => pods ? [level("left", "L"), level("right", "R"), level("case", "case")].filter(x => x).join("  ") : d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "" } : null,
                     grp("", (audio ? [] : [
                         { t: "value", l: "Battery", v: d.batteryAvailable ? Math.round(d.battery * 100) + "%" : "Not reported" }
                     ]).concat([
@@ -383,7 +381,7 @@ QtObject {
             ], [root.niriNote]] },
         { group: "HARDWARE", icon: "volume", title: "Sound", cols: [[
                 grp("Output", [
-                    { t: "devices", list: () => Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio).map(n => ({ icon: /blue|head/i.test(n.name) ? "headphones" : /hdmi/i.test(n.name) ? "monitor" : "speaker", l: n.description || n.name, radio: n === root.sink, act: () => Pocod.call("audio.default", { node: n.id }) })) },
+                    { t: "devices", list: () => Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio).map(n => ({ icon: Devices.sinkIcon(n), l: n.description || n.name, radio: n === root.sink, act: () => Pocod.call("audio.default", { node: n.id }) })) },
                     { t: "slider", l: "Volume", get: () => root.sink?.audio?.volume ?? 0, text: f => `${Math.round(f * 100)}`, set: f => Pocod.call("volume.set", { value: f }) },
                     off(sw("Allow above 100%"), false)
                 ]),
@@ -408,7 +406,7 @@ QtObject {
                 grp("Bluetooth", [
                     { t: "toggle", l: "Bluetooth", get: () => root.adapter?.enabled ?? false, set: (on, done) => Pocod.call("bt.power", { adapter: root.adapter.dbusPath, on: on }, done) },
                     off(sw("Visible to others", "", "Only while this page is open"), false),
-                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: root.iconOf(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
+                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: Devices.icon(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
                 ])
             ]] },
         // Board HAccounts: a face for GNOME Online Accounts. The accounts are read in their own

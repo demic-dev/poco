@@ -114,11 +114,10 @@ Item {
     ]
     readonly property int connectedCount: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
     // The AirPods (board HHeadphones): Tether's view of them, empty without Tether, and the
-    // paired ones BlueZ knows, connected first. A pair is AirPods when Tether names its
-    // address or its name says so, as Settings tells them apart.
+    // paired ones BlueZ knows, connected first. Which pairs are AirPods: Devices.isPods.
     readonly property var pods: Pocod.phone.airpods ?? ({})
     readonly property bool podsExtras: (pods.address ?? "") !== ""
-    readonly property var podsDevices: (adapter?.devices.values ?? []).filter(d => (d.paired || d.connected) && isPods(d)).sort((a, b) => b.connected - a.connected)
+    readonly property var podsDevices: (adapter?.devices.values ?? []).filter(d => (d.paired || d.connected) && Devices.isPods(d)).sort((a, b) => b.connected - a.connected)
     readonly property var podsModes: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]]
     // The key hints while the keys are on the AirPods' listening mode or ear detection.
     readonly property var podsKeys: ({ mode: [["←→", "listening mode"]], ear: [["↵", "ear detection"]] })
@@ -333,11 +332,6 @@ Item {
             if (r.error)
                 wifiFailed = { ssid: ssid, why: "Couldn't join" };
         });
-    }
-
-    function isPods(d) {
-        const address = (pods.address ?? "").toLowerCase();
-        return address !== "" && (d.address ?? "").toLowerCase() === address || /airpods/i.test(d.name ?? "");
     }
 
     // A headset's battery as its row shows it: each bud's and the case's from Tether for the
@@ -657,7 +651,7 @@ Item {
             value: Math.round((root.sink?.audio?.volume ?? 0) * 100)
             isSelected: root.rows[root.at] === "volume"
             chip: root.sink ? (root.sink.nickname || root.sink.description || root.sink.name) : ""
-            chipIcon: /airpods/i.test(chip) ? "airpods" : chip.match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
+            chipIcon: Devices.sinkIcon(root.sink)
             onMoved: v => Pocod.call("volume.set", { value: v / 100 })
             onIconClicked: root.toggle("volume")
             onChipClicked: root.open("volume")
@@ -1199,7 +1193,7 @@ Item {
         id: btList
 
         readonly property var all: root.adapter?.devices.values ?? []
-        readonly property var paired: all.filter(d => (d.paired || d.connected) && !root.isPods(d)).sort((a, b) => b.connected - a.connected)
+        readonly property var paired: all.filter(d => (d.paired || d.connected) && !Devices.isPods(d)).sort((a, b) => b.connected - a.connected)
         // Not paired yet, once BlueZ knows a name (it also lists nameless beacons), and only once
         // a search started here: BlueZ keeps what an earlier search found for a while.
         readonly property var nearby: root.btSearched ? all.filter(d => !d.paired && !d.connected && d.deviceName !== "") : []
@@ -1235,11 +1229,6 @@ Item {
             root.btSearched = true;
             if (root.adapter?.enabled && !root.adapter.discovering)
                 Pocod.call("bt.discover", { adapter: root.adapter.dbusPath });
-        }
-
-        function iconFor(d) {
-            const i = d.icon ?? "";
-            return root.isPods(d) ? "airpods" : i.includes("head") || i.includes("audio") ? "headphones" : i.includes("keyboard") ? "keyboard" : i.includes("phone") ? "phone" : "bluetooth";
         }
 
         visible: root.view === "bt"
@@ -2437,7 +2426,7 @@ Item {
         readonly property string status: device.state === BluetoothDeviceState.Connecting ? "Connecting…" : device.state === BluetoothDeviceState.Disconnecting ? "Disconnecting…" : device.pairing ? "Pairing…" : device.connected ? "Connected" : device.paired ? "Paired" : ""
 
         isSelected: root.at === at
-        icon: btList.iconFor(device)
+        icon: Devices.icon(device)
         iconColor: device.connected || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
         label: device.name
         note: pods ? root.batteryOf(device) : ""
@@ -2460,7 +2449,7 @@ Item {
         readonly property string battery: headset ? root.batteryOf(headset) : ""
 
         isSelected: root.at === at
-        icon: pods ? "airpods" : (node.description ?? "").match(/head|buds|pods|XM/i) ? "headphones" : "speaker"
+        icon: Devices.sinkIcon(node)
         iconColor: node === root.sink || isSelected ? Theme.tok.accent : Theme.tok.fgMuted
         label: node.nickname || node.description || node.name
         note: pods ? battery : ""

@@ -253,7 +253,7 @@ PanelWindow {
 
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "headphones"
+                icon: root.headset ? Devices.icon(root.headset) : "headphones"
                 size: 22
                 color: Theme.tok.fg
             }

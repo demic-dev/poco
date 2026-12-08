@@ -1745,7 +1745,17 @@ Scope {
 
                     HeadsetArt {
                         anchors.centerIn: parent
-                        buds: hcard.b.buds
+                        visible: hcard.b.icon !== "speaker"
+                        buds: hcard.b.icon === "airpods" || hcard.b.icon === "earbuds"
+                    }
+                    // The board draws only headphones and earbuds: a speaker shows its icon, in
+                    // the drawing's line colour.
+                    Icon {
+                        anchors.centerIn: parent
+                        visible: hcard.b.icon === "speaker"
+                        icon: "speaker"
+                        size: 40
+                        color: root.calm ? Theme.tok.fgMuted : Theme.tok.accent
                     }
                 }
                 Column {
