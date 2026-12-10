@@ -48,6 +48,11 @@ QtObject {
     property var xkb: null
     property var zones: null
     property var apps: null
+    // Settings › Shortcuts, from pocod's keys.list: {poco, niri}, null until the first answer. What
+    // the filter box holds and whether only clashes show are changed in place, like `form`.
+    property var keys: null
+    property string keyQuery: ""
+    property bool onlyClashes: false
     // The last Export, Import or Reset that failed ({kind, text}), and Reset waiting for a second press.
     property var configFailed: ({ kind: "", text: "" })
     property bool resetArmed: false
@@ -171,6 +176,20 @@ QtObject {
         return 6500 - Math.round(f * 48) * 100;
     }
 
+    // How a shortcut shows in a Key: the keys of poco's own `id`, or `fallback` until the list loads.
+    function keyOf(id, fallback) {
+        return keys?.poco.find(k => k.id === id)?.keys ?? fallback;
+    }
+    // The rows of one group of the Shortcuts page, through the filter box and "Show conflicts".
+    function shortcuts(kind) {
+        const q = keyQuery.trim().toLowerCase();
+        return (keys?.[kind] ?? []).filter(k => (!onlyClashes || k.clash) && (q === "" || [k.label, k.action, k.combo, k.keys].some(t => (t ?? "").toLowerCase().includes(q))));
+    }
+    // Clashing combos, each counted once.
+    function clashCount() {
+        const rows = (keys?.poco ?? []).concat(keys?.niri ?? []).filter(k => k.clash);
+        return new Set(rows.map(k => win.norm(k.combo))).size;
+    }
     function sw(l, key, sub) {
         return { t: "toggle", l: l, key: key, sub: sub };
     }
@@ -610,7 +629,7 @@ QtObject {
             ]] },
         { group: "SHELL", icon: "search", title: "Palette", cols: [[
                 grp("Opening", [
-                    { t: "key", l: "Open", k: "mod+space" },
+                    { t: "key", l: "Open", get: () => root.keyOf("palette", "mod+space") },
                     off(seg("Position", "", ["Top edge", "Centre"]), "Centre"),
                     off(seg("Width", "", ["Narrow", "Wide", "Full"]), "Narrow"),
                     sw("Preview pane", "palette.preview", "Hidden on screens under 1100 px wide")
@@ -674,7 +693,7 @@ QtObject {
                     seg("Frame rate", "capture.fps", [["30", 30], ["60", 60]]),
                     { t: "chips", l: "Record audio", get: () => [Pocod.config.capture?.mic ? "*Microphone" : "Microphone", Pocod.config.capture?.system ? "*System" : "System"], flip: c => root.win.set(c === "Microphone" ? "capture.mic" : "capture.system", !Pocod.config.capture?.[c === "Microphone" ? "mic" : "system"]) },
                     seg("Countdown", "capture.countdown", [["Off", 0], ["3 s", 3], ["5 s", 5]]),
-                    { t: "key", l: "Stop recording", k: "mod+shift+r" }
+                    { t: "key", l: "Stop recording", get: () => root.keyOf("record", "mod+shift+r") }
                 ])
             ]] },
         { group: "INPUT", icon: "keyboard", title: "Keyboard", cols: [[
@@ -686,7 +705,7 @@ QtObject {
                                     root.win.device = { layout: c };
                                 } })) },
                     root.pick("Add a layout", () => (root.xkb ?? []).filter(x => !root.layoutCodes.includes(x.code)).map(x => [x.name, x.code, x.code]), () => "", (v, done) => Pocod.call("niri.set", { key: "keyboard.layouts", value: root.layoutCodes.concat(v) }, done), { get: () => "Add…", loading: () => root.xkb === null }),
-                    { t: "key", l: "Switch layout", k: "mod+shift+space" }
+                    { t: "key", l: "Switch layout", get: () => root.keyOf("switch_layout", "mod+shift+space") }
                 ]),
                 grp("Typing", [
                     nslider("Repeat delay", "keyboard.repeat_delay", 150, 1000, 50, v => `${v} ms`),
@@ -706,20 +725,17 @@ QtObject {
                 { t: "compose", items: [["é", "e acute"], ["è", "e grave"], ["ñ", "n tilde"], ["ü", "u umlaut"], ["ç", "c cedilla"], ["ß", "sharp s"], ["€", "euro"], ["£", "pound"], ["°", "degree"], ["—", "em dash"], ["–", "en dash"], ["…", "ellipsis"], ["×", "times"], ["÷", "divide"], ["≠", "not equal"], ["≤", "less or equal"], ["→", "arrow right"], ["←", "arrow left"], ["«", "guillemet"], ["±", "plus-minus"], ["©", "copyright"], ["™", "trademark"], ["½", "one half"], ["¿", "inverted question"]] },
                 note("keyboard", "◆ is the Compose key, set above. Press and release it, then type the keys one after another; no holding. Every character's sequence shows in the palette's ;.", "")
             ]] },
-        { group: "INPUT", icon: "key", title: "Shortcuts", cols: [[
-                note("key", "poco's keys are in niri/poco.kdl, which pocod writes. Recording new keys here isn't built yet.", ""),
+        { group: "INPUT", icon: "key", title: "Shortcuts", sub: () => keys ? `${keys.poco.filter(k => k.combo !== "").length + keys.niri.length} shortcuts, mod = ${Theme.macKeys ? "⌘" : "Super"}` : `mod = ${Theme.macKeys ? "⌘" : "Super"}`, cap: "↵ on a row records new keys. Clashes with the compositor are caught as you type, not after.", cols: [[
                 grp("", [seg("Keycaps", "appearance.keys", [["Super Alt Ctrl", "pc"], ["⌘ ⌥ ⌃", "mac"]], "Symbols as on a Mac keyboard")]),
                 grp("", [
-                    { t: "key", l: "Open palette", k: "mod+space" },
-                    { t: "key", l: "Push to talk", k: "mod+v" },
-                    { t: "key", l: "Emoji and characters", k: "mod+;" },
-                    { t: "key", l: "Control center", k: "mod+c" },
-                    { t: "key", l: "Notifications", k: "mod+n" },
-                    { t: "key", l: "Do not disturb", k: "mod+d" },
-                    { t: "key", l: "Lock", k: "mod+l" },
-                    { t: "key", l: "Session menu", k: "mod+esc" },
-                    { t: "key", l: "Window menu", k: "mod+m" }
-                ])
+                    { t: "field", l: "Filter", v: "", hint: "A name or keys", set: v => root.keyQuery = v },
+                    { t: "btn", l: "Clashes", act: () => root.onlyClashes = !root.onlyClashes, live: () => {
+                            const n = root.clashCount();
+                            return { sub: n === 0 ? "None" : "", btn: n === 0 ? "" : root.onlyClashes ? "Show all" : `Show conflicts (${n})` };
+                        } }
+                ]),
+                grp("poco", [{ t: "shortcuts", kind: "poco", empty: () => root.keys === null ? "Loading…" : "No shortcut matches" }]),
+                grp("niri, in config.kdl", [{ t: "shortcuts", kind: "niri", empty: () => root.keys === null ? "Loading…" : root.keyQuery !== "" || root.onlyClashes ? "No shortcut matches" : "config.kdl has no binds" }])
             ]] },
         { group: "INPUT", icon: "pointer", title: "Mouse & touchpad", cols: [[
                 // Board HCursor. Fill and outline are the custom style's; shaking needs a niri hook.
@@ -887,7 +903,7 @@ QtObject {
                 grp("Battery", [
                     { t: "toggle", l: "Stop charging at 80%", key: "power.limit", sub: "Better for long-term battery health", live: () => {
                             const problem = Pocod.controls.limit ?? "";
-                            return problem === "none" ? { sub: "This battery has no charge limit" } : problem !== "" ? { sub: problem, tone: "urgent" } : ({});
+                            return problem === "none" ? { off: true, sub: "This battery has no charge limit" } : problem !== "" ? { sub: problem, tone: "urgent" } : ({});
                         } },
                     seg("Warn at", "power.warn", [["10%", 10], ["15%", 15], ["20%", 20]])
                 ])
@@ -923,7 +939,7 @@ QtObject {
                 ]),
                 grp("Session", [
                     off(seg("At login", "", ["Empty desktop", "Restore last"]), "Empty desktop"),
-                    { t: "key", l: "Session menu", k: "mod+esc" }
+                    { t: "key", l: "Session menu", get: () => root.keyOf("session", "mod+esc") }
                 ])
             ]] },
         { group: "SYSTEM", icon: "eyeoff", title: "Privacy", cols: [[

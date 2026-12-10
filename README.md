@@ -122,6 +122,9 @@ hide_still = 1     # and after this many seconds still; 0 for never
 hot_corner = true  # the top-left corner opens niri's overview
 switcher = "alt"   # niri's Alt+Tab switcher: "alt" (Alt+Tab and Mod+Tab), "mod" (Mod+Tab only) or "off"
 
+[keys]             # poco's shortcuts, by id (Settings › Shortcuts lists them); only the ones you changed
+palette = "Mod+Space"  # niri's names for the keys; "" removes the shortcut
+
 [activity]
 cpu = 80           # an app past this share of the machine…
 cpu_minutes = 2    # …for this long gets a chip in the strip
@@ -286,7 +289,7 @@ No network shows only in the strip's Wi-Fi icon: nothing in poco needs the inter
 
 Every menu poco draws is the same one: tray menus, the strip's chips, notifications (a right click on a toast, a card in the panel or a row of `!`), palette rows and the window menu. It opens beside the pointer and flips near the screen's edges; the Menu key or shift+F10 opens it at the selected row instead. Tiles on top hold the common actions, Close and Trash in the warm colour. Any letter filters the menu, submenus included, and ↵ runs the first match; a row's own one-character key (Espresso's 0 1 2) runs it. A submenu slides in place with a back row on top: → or ↵ opens it, ← or ⌫ comes back. Esc backs out, then closes; so does a click outside. A filter on a tray menu searches only the level you are on, since an app sends its submenus only when they open.
 
-`poco ui surface=menu of=window` (mod+m) opens the focused window's menu: float or tile, full screen, close, move to another workspace on its screen (its number runs it), swap with the next window, move to the other screen, and its app id and PID. It talks to niri over its socket. niri can't bind mod+right-click, so there is no pointer way in. pocod's `poco.kdl` binds mod+m, which takes it from a bind of your own in `config.kdl`.
+`poco ui surface=menu of=window` (mod+m) opens the focused window's menu: float or tile, full screen, close, move to another workspace on its screen (its number runs it), swap with the next window, move to the other screen, and its app id and PID. It talks to niri over its socket. niri can't bind mod+right-click, so there is no pointer way in. pocod's `poco.kdl` binds mod+m, which takes it from a bind of your own in `config.kdl`, unless you change the keys in Settings › Shortcuts.
 
 A notification's menu mutes who sent it (the summary of a chat app's message, `im.*`) or the whole app, for an hour, until 07:00 tomorrow, or until you unmute it from the same menu. Muted notifications go to the history without a toast or a sound. pocod keeps the mutes in `~/.local/state/poco/mutes.json`.
 
@@ -365,6 +368,12 @@ xdg.configFile."niri/config.kdl".source =
 
 A node that shares its line with another (`gaps 8; center-focused-column "never"`) is refused with that message; split the line. `niri/poco.kdl` stays pocod's own file. It sets only the colours of the focus ring and border in `layout`, and no `input` section, so it never replaces your touchpad or xkb blocks.
 
+### Shortcuts
+
+Settings › Shortcuts lists poco's keys (from `daemon/src/keys.rs`, the table `poco.kdl`'s binds are written from) and, under "niri, in config.kdl", the binds of niri's own file. The Filter field matches a name, an action or keys; "Show conflicts (n)" lists only the keys that two binds share. ↵ or a click on a row records new keys: the row says "Press keys…", and the next combination is saved at once (poco's go to `[keys]` in `config.toml`, as the id and niri's name for the keys; a combination equal to the default removes the entry; niri's own binds are renamed in `config.kdl`, keeping their action and properties, through `niri.bind`). ⌫ removes the shortcut, which for a poco key writes `""`, and for a niri bind deletes its line; Esc, or leaving the row, cancels. A combination needs mod, ctrl or alt, except F1 to F24, Print, Pause and Insert. While it records, the window asks niri for its keyboard shortcut inhibitor so niri's own binds reach it; if niri doesn't grant it, the row says so, and the keys niri binds can't be recorded.
+
+A combination another bind has isn't saved: the row says what has it. Over a `config.kdl` bind, ↵ keeps it (poco's bind wins, since `poco.kdl` comes last; niri has no "keep both"); over another poco key, ↵ moves the keys there and the other one is left with none. A niri bind can't take keys a poco key has. mod+z undoes a recording, but not the removal of a niri bind. Media keys can't be recorded from a window: set them in `config.toml` by hand. Super and Mod are the same key.
+
 ### Make permanent
 
 When `~/.config/poco` is (or links to) a folder inside a git repo, the Settings title bar shows "Make permanent" with the number of settings changed since the last commit, counted by comparing `config.toml` with `HEAD`, so hand edits count too. It covers niri's `config.kdl` as well when that file is writable and lives in the same repo (see "niri's settings"), and names its changes the same way (`touchpad tap`, `layout gaps`, or `niri config` for an edit by hand elsewhere in the file). It opens a popover with the files and a message naming the changes (`settings: accent, idle lock`): ↵ commits only those files, Esc closes, d shows the diff (`git diff HEAD` of those files) under the files and hides it again, h rewords, Tab moves between the message and these keys. The arrow beside it runs `git push` and shows how many commits wait. The notification after a commit offers Undo while it is local; a rejected push offers "Pull and push" (`git pull --rebase`, then push). The palette has "Make permanent" and "Push settings". With no repo, the button doesn't show.
@@ -386,7 +395,7 @@ The capture bar (`poco ui surface=capture`, `kind=video`; Print, or "Screenshot"
 - Recording is wf-recorder, into `~/Videos` as `2026-12-04 14-32.mp4`, at `capture.fps`. wf-recorder takes one audio source: with both the microphone and the system sound on, pocod loops them into a null sink (`pactl load-module`) and records that. The chip at the top right stays for the whole recording; mod+shift+p pauses and resumes, mod+shift+r stops. wf-recorder can't pause, so each pause ends a stretch and stop joins them with ffmpeg; WebM and GIF are converted from that at the end.
 - If pocod can't capture, the bar comes back and says why.
 
-Keys in `poco.kdl`: Print opens the bar, shift+Print and mod+shift+s take a region now, alt+Print the focused window, mod+shift+r starts or stops a recording (`poco capture.toggle`), mod+shift+p pauses it (`poco capture.pause`). They replace any of your own binds on the same keys, since `poco.kdl` comes last.
+Keys in `poco.kdl`: Print opens the bar, shift+Print and mod+shift+s take a region now, alt+Print the focused window, mod+shift+r starts or stops a recording (`poco capture.toggle`), mod+shift+p pauses it (`poco capture.pause`). They replace any of your own binds on the same keys, since `poco.kdl` comes last, unless you change them in Settings › Shortcuts.
 
 ## Phone
 

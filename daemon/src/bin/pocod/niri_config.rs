@@ -90,15 +90,15 @@ fn complaint(stderr: &str) -> String {
         .to_string()
 }
 
-async fn set(req: &Value) -> Result<(), String> {
+/// Applies `change` to config.kdl: validated by niri on a copy beside it, then renamed over it.
+async fn write(change: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
     if crate::safe() {
         return Err("Safe start: settings aren't saved until you log in again".into());
     }
-    let key = req["key"].as_str().ok_or("niri.set needs a key")?;
     let _writing = WRITING.lock().await;
     let file = writable()?;
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let edited = niri_config::set(&text, key, &req["value"])?;
+    let edited = change(&text)?;
     if edited == text {
         return Ok(());
     }
@@ -131,18 +131,42 @@ async fn set(req: &Value) -> Result<(), String> {
     }
 }
 
-pub async fn handle(op: &str, req: &Value, events: &Events) -> Option<Value> {
-    if op != "niri.set" {
-        return None;
-    }
-    Some(match set(req).await {
+/// The binds of config.kdl, as the file has them now.
+pub fn binds() -> Vec<niri_config::Bind> {
+    niri_config::binds(&std::fs::read_to_string(path()).unwrap_or_default())
+}
+
+fn reply(done: Result<(), String>, events: &Events) -> Value {
+    match done {
         Ok(()) => {
             let _ = events.send(event().to_string());
             let _ = events.send(json!({ "event": "permanent" }).to_string());
             json!({ "ok": true })
         }
         Err(e) => json!({ "error": e }),
-    })
+    }
+}
+
+/// `niri.bind`: the keys of a config.kdl bind, or `new: ""` to delete it. The caller has checked
+/// the keys against poco's own.
+pub async fn bind(old: &str, new: &str, events: &Events) -> Value {
+    reply(
+        write(|text| niri_config::rebind(text, old, new)).await,
+        events,
+    )
+}
+
+pub async fn handle(op: &str, req: &Value, events: &Events) -> Option<Value> {
+    if op != "niri.set" {
+        return None;
+    }
+    let Some(key) = req["key"].as_str() else {
+        return Some(json!({ "error": "niri.set needs a key" }));
+    };
+    Some(reply(
+        write(|text| niri_config::set(text, key, &req["value"])).await,
+        events,
+    ))
 }
 
 /// Sends the event again when the file changes by hand, or its link is moved.

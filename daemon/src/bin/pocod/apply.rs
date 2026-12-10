@@ -61,6 +61,8 @@ struct Want {
     pointer_outline: String,
     hide_typing: bool,
     hide_still: u64,
+    /// The `[keys]` table as JSON text, so the wanted state stays comparable.
+    keys: String,
 }
 
 fn wanted(st: &State) -> Want {
@@ -87,6 +89,7 @@ fn wanted(st: &State) -> Want {
         pointer_outline: ps("outline"),
         hide_typing: ptr["hide_typing"].as_bool().unwrap_or(true),
         hide_still: ptr["hide_still"].as_u64().unwrap_or(1),
+        keys: st.config["keys"].to_string(),
     }
 }
 
@@ -137,6 +140,7 @@ async fn apply(want: &Want, dark_changed: bool) {
             pointer_size: want.pointer_size,
             hide_typing: want.hide_typing,
             hide_still: want.hide_still,
+            keys: &serde_json::from_str(&want.keys).unwrap_or_default(),
         },
     );
     let (fill, line, shadow) = themes::pointer(

@@ -78,6 +78,21 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
                 format!("Put the {name} back"),
             )
         }
+        "keys.set" | "niri.bind" => {
+            let undo = crate::keys::undo(req, &st.config)?;
+            let what = if op == "keys.set" {
+                "a shortcut"
+            } else {
+                "a niri shortcut"
+            };
+            step(
+                "key",
+                format!("Changed {what}"),
+                "Settings",
+                undo,
+                "The shortcut is back".into(),
+            )
+        }
         "apps.set" => {
             let row = req["row"].as_str()?;
             let old = crate::apps::current(row)?;

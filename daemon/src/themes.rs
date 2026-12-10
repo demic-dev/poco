@@ -332,6 +332,8 @@ pub struct NiriOptions<'a> {
     pub pointer_size: u64,
     pub hide_typing: bool,
     pub hide_still: u64,
+    /// config.toml's `[keys]`: the combos recorded over poco's defaults.
+    pub keys: &'a serde_json::Value,
 }
 
 /// The pointer's fill, outline and shadow opacity (board HCursor's styles): the skin's own,
@@ -423,7 +425,7 @@ layer-rule {{\n    match namespace=\"^poco-tone$\"\n    background-effect {{\n  
 layer-rule {{\n    match namespace=\"^poco-strip$\"\n    background-effect {{\n        noise 0.0\n        saturation 1.0\n    }}\n}}\n\n\
 layer-rule {{\n    match namespace=\"^poco-backdrop$\"\n    place-within-backdrop true\n}}\n\n\
 window-rule {{\n    match app-id=\"^org\\\\.quickshell$\" title=\"^Settings$\"\n    open-floating true\n    geometry-corner-radius 16\n    clip-to-geometry true\n    draw-border-with-background false\n}}\n\n\
-binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mod+V {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=voice\"; }}\n    Mod+Semicolon {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=chars\"; }}\n    Mod+B {{ spawn \"poco\" \"ui\" \"surface=peek\"; }}\n    Mod+N {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=notifications\"; }}\n    Mod+C {{ spawn \"poco\" \"ui\" \"surface=panel\" \"column=controls\"; }}\n    Mod+Period {{ spawn \"poco\" \"ui\" \"surface=player\"; }}\n    Mod+Escape {{ spawn \"poco\" \"ui\" \"surface=session\"; }}\n    Mod+M {{ spawn \"poco\" \"ui\" \"surface=menu\" \"of=window\"; }}\n    Mod+Shift+Space {{ switch-layout \"next\"; }}\n    XF86PowerOff allow-when-locked=true {{ spawn \"poco\" \"power.button\"; }}\n    Mod+Shift+I {{ spawn \"poco\" \"ui\" \"surface=inspect\"; }}\n    Ctrl+Shift+Escape {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=activity\"; }}\n    Mod+L allow-when-locked=true {{ spawn \"poco\" \"session.lock\"; }}\n    Mod+D {{ spawn \"poco\" \"dnd.toggle\"; }}\n    Mod+Z {{ spawn \"poco\" \"undo\"; }}\n    Mod+Shift+Z {{ spawn \"poco\" \"redo\"; }}\n    Mod+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=open\"; }}\n    Mod+Shift+Return {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=second\"; }}\n    Mod+BackSpace {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=dismiss\"; }}\n    Print {{ spawn \"poco\" \"ui\" \"surface=capture\"; }}\n    Shift+Print {{ spawn \"poco\" \"ui\" \"surface=capture\" \"now=region\"; }}\n    Alt+Print {{ spawn \"poco\" \"ui\" \"surface=capture\" \"now=window\"; }}\n    Mod+Shift+S {{ spawn \"poco\" \"ui\" \"surface=capture\" \"now=region\"; }}\n    Mod+Shift+R {{ spawn \"poco\" \"capture.toggle\"; }}\n    Mod+Shift+P {{ spawn \"poco\" \"capture.pause\"; }}\n    Mod+Shift+C {{ spawn \"poco\" \"ui\" \"surface=toast\" \"do=copy\"; }}\n{chats}\n    XF86AudioRaiseVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=5\"; }}\n    XF86AudioLowerVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=-5\"; }}\n    XF86AudioMute allow-when-locked=true {{ spawn \"poco\" \"volume.mute\"; }}\n    Mod+XF86AudioRaiseVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=5\" \"input=true\"; }}\n    Mod+XF86AudioLowerVolume allow-when-locked=true {{ spawn \"poco\" \"volume.step\" \"by=-5\" \"input=true\"; }}\n    Mod+XF86AudioMute repeat=false allow-when-locked=true {{ spawn \"poco\" \"volume.mute\" \"input=true\"; }}\n    XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=5\"; }}\n    XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"brightness.step\" \"by=-5\"; }}\n    Mod+XF86MonBrightnessUp allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=10\"; }}\n    Mod+XF86MonBrightnessDown allow-when-locked=true {{ spawn \"poco\" \"kbd.step\" \"by=-10\"; }}\n    XF86AudioNext allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=next\"; }}\n    XF86AudioPrev allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=prev\"; }}\n    XF86AudioPlay allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n    XF86AudioPause allow-when-locked=true {{ spawn \"poco\" \"ui\" \"surface=media\" \"do=toggle\"; }}\n}}\n\nswitch-events {{\n    lid-close {{ spawn \"poco\" \"lid.close\"; }}\n}}\n",
+binds {{\n{binds}}}\n\nswitch-events {{\n    lid-close {{ spawn \"poco\" \"lid.close\"; }}\n}}\n",
         a = p.accent,
         line = p.line,
         u = p.urgent,
@@ -433,13 +435,7 @@ binds {{\n    Mod+Space {{ spawn \"poco\" \"ui\" \"surface=palette\"; }}\n    Mo
         hot_corners = hot_corners,
         switcher = switcher,
         saturation = if skin == "glass" { "1.5" } else { "1.1" },
-        // Pinned chats open the palette's chats, which aren't built yet.
-        chats = (1..=9)
-            .map(|n| format!(
-                "    Mod+Alt+{n} {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=people\"; }}"
-            ))
-            .collect::<Vec<_>>()
-            .join("\n"),
+        binds = crate::keys::binds(o.keys),
     )
 }
 
@@ -456,6 +452,7 @@ mod tests {
             pointer_size: 24,
             hide_typing: true,
             hide_still: 1,
+            keys: &serde_json::Value::Null,
         }
     }
 
@@ -521,6 +518,19 @@ mod tests {
             )
         );
         assert!(kdl.contains("switch-events {\n    lid-close { spawn \"poco\" \"lid.close\"; }"));
+    }
+
+    #[test]
+    fn recorded_keys_replace_the_default_binds_in_poco_kdl() {
+        let kdl = niri(
+            &palette("calm", true, ""),
+            &NiriOptions {
+                keys: &serde_json::json!({ "dnd": "Ctrl+Alt+K", "undo": "" }),
+                ..opts("calm", "full")
+            },
+        );
+        assert!(kdl.contains("    Ctrl+Alt+K { spawn \"poco\" \"dnd.toggle\"; }\n"));
+        assert!(!kdl.contains("Mod+D ") && !kdl.contains("\"undo\""));
     }
 
     #[test]

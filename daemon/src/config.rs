@@ -604,6 +604,20 @@ fn validate(config: &Value) -> Vec<String> {
     {
         problems.push("strip.tray.shown: expected a list of tray item ids".into());
     }
+    if let Some(keys) = config["keys"].as_object() {
+        for (id, combo) in keys {
+            let known = crate::keys::KEYS.iter().any(|k| k.id == id);
+            if !known
+                || !combo
+                    .as_str()
+                    .is_some_and(|c| c.is_empty() || crate::keys::valid(c))
+            {
+                problems.push(format!(
+                    r#"keys.{id}: expected keys like "Mod+Shift+K", or "" for none"#
+                ));
+            }
+        }
+    }
     problems
 }
 
@@ -790,5 +804,13 @@ mod tests {
     #[test]
     fn set_refuses_a_bad_value_and_changes_nothing() {
         assert!(set("", "appearance.accent", &json!("blue")).is_err());
+    }
+
+    #[test]
+    fn keys_table_rejects_unknown_ids_and_bad_combos() {
+        assert!(load("[keys]\npalette = \"Ctrl+Alt+K\"\ndnd = \"\"\n").is_ok());
+        assert!(load("[keys]\npalette = \"K\"\n").is_err());
+        assert!(load("[keys]\nnope = \"Mod+K\"\n").is_err());
+        assert!(load("[keys]\npalette = 3\n").is_err());
     }
 }

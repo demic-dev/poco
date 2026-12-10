@@ -3,6 +3,7 @@
 //! nodes by path: strings, raw strings, comments, `/-` and braces.
 
 use crate::config::{one_of, short};
+use crate::keys;
 use serde_json::{Map, Value, json};
 
 /// How a setting sits in the file, and what it is when the file doesn't say.
@@ -755,6 +756,79 @@ pub fn read(text: &str) -> Value {
     values.into()
 }
 
+/// A bind of config.kdl: its keys as written, the action in its braces, and its line.
+pub struct Bind {
+    pub combo: String,
+    pub action: String,
+    pub line: usize,
+}
+
+fn bind_children(top: &[Node]) -> impl Iterator<Item = &Node> {
+    top.iter()
+        .filter(|n| !n.skipped && n.name == "binds")
+        .filter_map(|n| n.body.as_ref())
+        .flat_map(|b| &b.nodes)
+        .filter(|n| !n.skipped)
+}
+
+fn action<'a>(text: &'a str, node: &Node) -> &'a str {
+    text[node.end..node.stop]
+        .trim()
+        .trim_start_matches('{')
+        .trim_end_matches('}')
+        .trim()
+        .trim_end_matches(';')
+        .trim()
+}
+
+/// The binds of every top-level `binds` section; none when the file doesn't scan.
+pub fn binds(text: &str) -> Vec<Bind> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Vec::new();
+    }
+    bind_children(&top)
+        .map(|n| Bind {
+            combo: n.name.clone(),
+            action: action(text, n).to_string(),
+            line: text[..n.start].matches('\n').count() + 1,
+        })
+        .collect()
+}
+
+/// Changes the keys of the bind that has `old` to `new`, or deletes the bind when `new` is empty.
+/// The bind's properties and action stay as they are.
+pub fn rebind(text: &str, old: &str, new: &str) -> Result<String, String> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Err(BROKEN.into());
+    }
+    let wanted = keys::normalize(old);
+    let node = bind_children(&top)
+        .find(|n| keys::normalize(&n.name) == wanted)
+        .ok_or_else(|| format!("config.kdl has no bind on {old}"))?;
+    if new.is_empty() {
+        if !alone(text, node) {
+            return Err(on_one_line(node));
+        }
+        let (from, to) = lines_of(node, text);
+        return Ok(splice(text, from, to, ""));
+    }
+    if !keys::valid(new) {
+        return Err(format!(r#"{new}: expected keys like "Mod+Shift+K""#));
+    }
+    let taken = keys::normalize(new);
+    if let Some(other) =
+        bind_children(&top).find(|n| n.start != node.start && keys::normalize(&n.name) == taken)
+    {
+        return Err(format!(
+            "config.kdl binds {new} to {} already",
+            action(text, other)
+        ));
+    }
+    Ok(splice(text, node.start, node.name_end, new))
+}
+
 /// The text without the lines of the settings, trimmed, and without lines that only open or
 /// close a block, so a block that appears around a new setting isn't a change of its own.
 fn rest(text: &str) -> Vec<String> {
@@ -1127,5 +1201,53 @@ include optional=true "poco.kdl"
         assert_eq!(changed(MICHELE, &edited).unwrap(), ["niri config"]);
         assert_eq!(changed(MICHELE, MICHELE).unwrap(), Vec::<String>::new());
         assert!(changed(MICHELE, "layout {").is_none());
+    }
+
+    const BINDS: &str = "binds {\n    Mod+T repeat=false { spawn \"ghostty\"; }\n    // a note\n    Mod+Shift+E { quit; }\n    /- Mod+X { close-window; }\n    Print { screenshot; }\n    Mod+Left {\n        focus-column-left\n    }\n}\n";
+
+    #[test]
+    fn binds_lists_every_child() {
+        let found: Vec<_> = binds(BINDS)
+            .into_iter()
+            .map(|b| (b.combo, b.action, b.line))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("Mod+T".to_string(), "spawn \"ghostty\"".to_string(), 2),
+                ("Mod+Shift+E".to_string(), "quit".to_string(), 4),
+                ("Print".to_string(), "screenshot".to_string(), 6),
+                ("Mod+Left".to_string(), "focus-column-left".to_string(), 7),
+            ]
+        );
+        assert!(binds("binds {").is_empty());
+    }
+
+    #[test]
+    fn rebind_keeps_properties_and_action() {
+        let out = rebind(BINDS, "Super+t", "Ctrl+Alt+T").unwrap();
+        assert!(out.contains("    Ctrl+Alt+T repeat=false { spawn \"ghostty\"; }\n"));
+        assert_eq!(out.len(), BINDS.len() + 5);
+    }
+
+    #[test]
+    fn rebind_to_empty_deletes_the_line() {
+        let out = rebind(BINDS, "Mod+Shift+E", "").unwrap();
+        assert!(!out.contains("quit"));
+        assert!(out.contains("// a note\n    /- Mod+X"));
+        let multi = rebind(BINDS, "Mod+Left", "").unwrap();
+        assert!(
+            !multi.contains("focus-column-left") && multi.ends_with("Print { screenshot; }\n}\n")
+        );
+    }
+
+    #[test]
+    fn rebind_refuses_a_clash() {
+        assert_eq!(
+            rebind(BINDS, "Mod+T", "Mod+Shift+E").unwrap_err(),
+            "config.kdl binds Mod+Shift+E to quit already"
+        );
+        assert!(rebind(BINDS, "Mod+Q", "Mod+K").is_err());
+        assert!(rebind(BINDS, "Mod+T", "K").is_err());
     }
 }

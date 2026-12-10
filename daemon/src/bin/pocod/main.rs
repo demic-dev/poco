@@ -15,6 +15,7 @@ mod dictionaries;
 mod edge;
 mod greeter;
 mod headset;
+mod keys;
 mod locale;
 mod niri;
 mod niri_config;
@@ -761,6 +762,8 @@ async fn handle(
             } else if let Some(reply) = locale::handle(op, &req, state).await {
                 reply
             } else if let Some(reply) = niri_config::handle(op, &req, events).await {
+                reply
+            } else if let Some(reply) = keys::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = activity::handle(op, &req, state, events).await {
                 reply

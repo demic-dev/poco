@@ -1,6 +1,7 @@
 pub mod chars;
 pub mod config;
 pub mod dictionary;
+pub mod keys;
 pub mod mimeapps;
 pub mod niri_config;
 pub mod notifications;

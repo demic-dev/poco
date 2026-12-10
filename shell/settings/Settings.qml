@@ -24,6 +24,19 @@ Scope {
     property var pendingFocus: null
     property string why: ""
     property string version: ""
+    // Recording a shortcut (Settings › Shortcuts): the row ("poco:<id>" or "niri:<keys>"), the keys
+    // pressed that clash and wait for ↵, why the keys were refused, the row whose request runs, how
+    // the last one failed ({rid, text}), and the row to focus once the list is drawn again (rows are
+    // recreated when it changes).
+    property string recording: ""
+    property string pressed: ""
+    property string recordHint: ""
+    property string saving: ""
+    property var keyFailed: ({ rid: "", text: "" })
+    property string focusKey: ""
+    // niri keeps its own keys unless it grants the shortcut inhibitor; `slow` is half a second into a recording.
+    property bool inhibited: false
+    property bool slow: false
     // Make permanent (board HPermanent): the config folder's git state, from pocod.
     property var git: ({ repo: null })
     property bool reviewing: false
@@ -76,9 +89,85 @@ Scope {
         return keys;
     }
 
+    onRecordingChanged: {
+        pressed = "";
+        recordHint = "";
+        slow = false;
+    }
+
+    // Keys as the daemon compares them (keys::normalize): modifiers in a fixed order, Super as Mod.
+    function norm(combo) {
+        const parts = combo.toLowerCase().split("+");
+        const key = parts.pop();
+        const alias = { super: "mod", win: "mod", control: "ctrl" };
+        const mods = parts.map(m => alias[m] ?? m);
+        return ["mod", "ctrl", "alt", "shift"].filter(m => mods.includes(m)).concat(key).join("+");
+    }
+
+    readonly property var keyNames: [[Qt.Key_Space, "Space"], [Qt.Key_Return, "Return"], [Qt.Key_Enter, "Return"], [Qt.Key_Escape, "Escape"], [Qt.Key_Backspace, "BackSpace"], [Qt.Key_Tab, "Tab"], [Qt.Key_Backtab, "Tab"], [Qt.Key_Semicolon, "Semicolon"], [Qt.Key_Colon, "Semicolon"], [Qt.Key_Period, "Period"], [Qt.Key_Greater, "Period"], [Qt.Key_Comma, "Comma"], [Qt.Key_Less, "Comma"], [Qt.Key_Slash, "Slash"], [Qt.Key_Question, "Slash"], [Qt.Key_Minus, "Minus"], [Qt.Key_Underscore, "Minus"], [Qt.Key_Equal, "Equal"], [Qt.Key_Plus, "Equal"], [Qt.Key_BracketLeft, "BracketLeft"], [Qt.Key_BraceLeft, "BracketLeft"], [Qt.Key_BracketRight, "BracketRight"], [Qt.Key_BraceRight, "BracketRight"], [Qt.Key_QuoteLeft, "Grave"], [Qt.Key_AsciiTilde, "Grave"], [Qt.Key_Apostrophe, "Apostrophe"], [Qt.Key_QuoteDbl, "Apostrophe"], [Qt.Key_Backslash, "Backslash"], [Qt.Key_Bar, "Backslash"], [Qt.Key_Exclam, "1"], [Qt.Key_At, "2"], [Qt.Key_NumberSign, "3"], [Qt.Key_Dollar, "4"], [Qt.Key_Percent, "5"], [Qt.Key_AsciiCircum, "6"], [Qt.Key_Ampersand, "7"], [Qt.Key_Asterisk, "8"], [Qt.Key_ParenLeft, "9"], [Qt.Key_ParenRight, "0"], [Qt.Key_Print, "Print"], [Qt.Key_Pause, "Pause"], [Qt.Key_Insert, "Insert"], [Qt.Key_Delete, "Delete"], [Qt.Key_Left, "Left"], [Qt.Key_Right, "Right"], [Qt.Key_Up, "Up"], [Qt.Key_Down, "Down"], [Qt.Key_Home, "Home"], [Qt.Key_End, "End"], [Qt.Key_PageUp, "Page_Up"], [Qt.Key_PageDown, "Page_Down"]]
+
+    // The key event as niri names it ("Mod+Shift+K"); "" for a key that is only a modifier or has no name.
+    // Shifted symbols are named by the key's unshifted one, as niri matches them.
+    function niriCombo(e) {
+        const k = e.key;
+        const name = (k >= Qt.Key_A && k <= Qt.Key_Z) || (k >= Qt.Key_0 && k <= Qt.Key_9) ? String.fromCharCode(k) : k >= Qt.Key_F1 && k <= Qt.Key_F24 ? `F${k - Qt.Key_F1 + 1}` : keyNames.find(x => x[0] === k)?.[1];
+        if (!name)
+            return "";
+        const m = e.modifiers;
+        return [m & Qt.MetaModifier ? "Mod" : "", m & Qt.ControlModifier ? "Ctrl" : "", m & Qt.AltModifier ? "Alt" : "", m & Qt.ShiftModifier ? "Shift" : ""].filter(x => x).concat(name).join("+");
+    }
+
+    // The same rule as keys::valid: a modifier, unless the key works alone.
+    function usable(combo) {
+        return combo.includes("+") || /^(F\d+|Print|Pause|Insert)$/.test(combo);
+    }
+
+    // The keys as Key draws them, from niri's names.
+    function caps(combo) {
+        const names = { Escape: "esc", Return: "↵", BackSpace: "⌫", Semicolon: ";", Period: ".", Comma: ",", Slash: "/", Minus: "-", Equal: "=", Grave: "`", Apostrophe: "'", Backslash: "\\" };
+        return combo.split("+").map(p => names[p] ?? p.replace("_", " ").toLowerCase()).join("+");
+    }
+
+    // What `combo` collides with besides row `rid`: {kind: "poco", label} or {kind: "niri", action}.
+    function clashOf(combo, rid) {
+        const wanted = norm(combo);
+        const poco = sections.keys?.poco.find(k => "poco:" + k.id !== rid && k.combo !== "" && norm(k.combo) === wanted);
+        if (poco)
+            return { kind: "poco", label: poco.label };
+        const niri = sections.keys?.niri.find(k => "niri:" + k.combo !== rid && norm(k.combo) === wanted);
+        return niri ? { kind: "niri", action: niri.action } : null;
+    }
+
+    // Saves the keys of a row ("" removes them). `take` moves them from the poco key that has them.
+    function recordKey(rid, combo, take) {
+        if (saving !== "")
+            return;
+        saving = rid;
+        recording = "";
+        keyFailed = { rid: "", text: "" };
+        const [kind, id] = [rid.slice(0, rid.indexOf(":")), rid.slice(rid.indexOf(":") + 1)];
+        const done = r => {
+            root.saving = "";
+            if (r.error)
+                root.keyFailed = { rid: rid, text: r.error };
+        };
+        if (combo !== "") {
+            focusKey = kind === "poco" ? rid : "niri:" + combo;
+            focusTimer.restart();
+        }
+        if (kind === "poco")
+            Pocod.call("keys.set", { key: id, combo: combo, take: take }, done);
+        else
+            Pocod.call("niri.bind", { old: id, new: combo }, done);
+    }
+
     function reset() {
         for (const k of keysOf(section))
             Pocod.call("config.unset", { key: k });
+        if (section.title === "Shortcuts")
+            for (const k of sections.keys?.poco ?? [])
+                if (k.keys !== k.default)
+                    Pocod.call("config.unset", { key: "keys." + k.id });
     }
 
     // Only a different answer reaches the rows that show it.
@@ -108,6 +197,11 @@ Scope {
             delete r.id;
             if (JSON.stringify(r) !== JSON.stringify(sections.goa))
                 sections.goa = r;
+        });
+        Pocod.call("keys.list", {}, r => {
+            delete r.id;
+            if (JSON.stringify(r) !== JSON.stringify(sections.keys))
+                sections.keys = r;
         });
         Pocod.call("permanent.status", {}, r => {
             root.git = r;
@@ -240,6 +334,14 @@ Scope {
         objects: [sections.sink, sections.source]
     }
 
+    // The saved row keeps its claim on the keyboard until the page has stopped being rebuilt.
+    Timer {
+        id: focusTimer
+
+        interval: 1500
+        onTriggered: root.focusKey = ""
+    }
+
     // Reset asks for a second press for 5 s.
     Timer {
         interval: 5000
@@ -300,6 +402,16 @@ Scope {
                 item: frame
                 radius: frame.radius
             }
+            ShortcutInhibitor {
+                window: win
+                enabled: root.recording !== ""
+                onActiveChanged: root.inhibited = active
+            }
+            Timer {
+                interval: 500
+                running: root.recording !== ""
+                onTriggered: root.slow = true
+            }
 
             Rectangle {
                 id: frame
@@ -309,6 +421,9 @@ Scope {
                 color: Theme.tok.surface
                 border.width: 1
                 border.color: Theme.tok.line
+
+                Window.onActiveChanged: if (!Window.active)
+                    root.recording = ""
 
                 // Whatever takes the keyboard in the page scrolls into view: a row, a field, a button.
                 readonly property Item focused: Window.activeFocusItem
@@ -1311,7 +1426,7 @@ Scope {
                                 readonly property bool last: index === blockLoader.modelData.rows.length - 1
 
                                 width: rows.width
-                                sourceComponent: modelData.t === "devices" ? devices : single
+                                sourceComponent: modelData.t === "devices" ? devices : modelData.t === "shortcuts" ? shortcuts : single
 
                                 Component {
                                     id: single
@@ -1319,6 +1434,45 @@ Scope {
                                     SettingRow {
                                         row: rowLoader.modelData
                                         last: rowLoader.last
+                                    }
+                                }
+                                Component {
+                                    id: shortcuts
+
+                                    Column {
+                                        readonly property var items: sections.shortcuts(rowLoader.modelData.kind)
+
+                                        Repeater {
+                                            model: parent.items
+
+                                            ShortcutRow {
+                                                required property var modelData
+                                                required property int index
+
+                                                width: rowLoader.width
+                                                item: modelData
+                                                kind: rowLoader.modelData.kind
+                                                last: rowLoader.last && index === parent.items.length - 1
+                                            }
+                                        }
+                                        Label {
+                                            id: emptyText
+
+                                            readonly property string words: rowLoader.modelData.empty()
+
+                                            visible: parent.items.length === 0
+                                            width: parent.width
+                                            height: 48
+                                            leftPadding: 12
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: words
+                                            font.pixelSize: 13
+                                            color: words.endsWith("…") ? Theme.tok.accent : Theme.tok.fgFaint
+
+                                            Pulse on opacity {
+                                                waiting: emptyText.words.endsWith("…")
+                                            }
+                                        }
                                     }
                                 }
                                 Component {
@@ -2486,6 +2640,216 @@ Scope {
         }
     }
 
+    // One shortcut of Settings › Shortcuts (board HSettingsGlass): its name and keys. ↵ or a click
+    // records new keys; the key presses are all taken while it does (Esc cancels, ⌫ removes the
+    // shortcut). Keys that clash wait for ↵; others save at once.
+    component ShortcutRow: Rectangle {
+        id: sc
+
+        required property var item
+        required property string kind
+        property bool last: false
+
+        readonly property var row: ({})
+        readonly property string rid: kind === "poco" ? "poco:" + item.id : "niri:" + item.combo
+        readonly property bool recording: root.recording === rid
+        readonly property bool saving: root.saving === rid
+        readonly property string failed: root.keyFailed.rid === rid ? root.keyFailed.text : ""
+        // What the keys pressed (or, at rest, the row's own) collide with.
+        readonly property var clash: recording ? (root.pressed !== "" ? root.clashOf(root.pressed, rid) : null) : item.clash
+        readonly property string name: !clash ? "" : clash.kind === "poco" ? `“${clash.label}”` : `“${clash.action}”`
+        // Words under the keys: {text, tone, icon}.
+        readonly property var note: {
+            if (failed !== "")
+                return { text: failed, tone: "urgent", icon: "alert" };
+            if (recording && root.recordHint !== "")
+                return { text: root.recordHint, tone: "urgent", icon: "alert" };
+            if (recording && clash) {
+                if (kind === "niri")
+                    return { text: `Taken by ${name}. Press other keys.`, tone: "urgent", icon: "alert" };
+                return { text: clash.kind === "poco" ? `${name} has these keys. ↵ moves them here.` : `config.kdl uses these for ${name}. poco's bind wins: ↵ keeps it, or press other keys.`, tone: "urgent", icon: "alert" };
+            }
+            if (recording)
+                return { text: root.slow && !root.inhibited ? "niri keeps its own keys while recording; ⌫ removes the shortcut" : "⌫ removes the shortcut", tone: "", icon: "keyboard" };
+            if (clash)
+                return { text: kind === "niri" ? `Taken by ${name}.` : clash.kind === "poco" ? `${name} has these keys.` : `config.kdl uses these for ${name}. poco's bind wins.`, tone: "urgent", icon: "alert" };
+            return null;
+        }
+
+        function start() {
+            if (root.saving !== "")
+                return;
+            root.keyFailed = { rid: "", text: "" };
+            root.recording = rid;
+        }
+
+        function press(e) {
+            e.accepted = true;
+            const plain = !(e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier | Qt.MetaModifier));
+            if (plain && e.key === Qt.Key_Escape) {
+                root.recording = "";
+            } else if (plain && e.key === Qt.Key_Backspace) {
+                root.recordKey(rid, "", false);
+            } else if (plain && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && root.pressed !== "") {
+                root.recordKey(rid, root.pressed, clash?.kind === "poco");
+            } else {
+                const combo = root.niriCombo(e);
+                if (combo === "")
+                    return;
+                root.recordHint = root.usable(combo) ? "" : "Add mod, ctrl or alt";
+                root.pressed = "";
+                if (root.recordHint !== "")
+                    return;
+                if (root.clashOf(combo, rid))
+                    root.pressed = combo;
+                else
+                    root.recordKey(rid, combo, false);
+            }
+        }
+
+        implicitHeight: 46 + (note ? noteRow.implicitHeight + 2 : 0)
+        radius: activeFocus || recording ? 10 : 0
+        color: recording || activeFocus ? Theme.tok.selectBg : clash || failed !== "" ? Qt.alpha(Theme.tok.urgent, .12) : "transparent"
+        border.width: activeFocus || recording ? (Theme.focusThick ? 2 : 1) : 0
+        border.color: Theme.tok.selRing
+        activeFocusOnTab: true
+        onActiveFocusChanged: if (!activeFocus && recording)
+            root.recording = ""
+        Component.onCompleted: {
+            if (root.focusKey === rid)
+                focusTimer.restart();
+            if (root.focusKey === rid || recording)
+                Qt.callLater(forceActiveFocus);
+        }
+        Keys.onPressed: e => {
+            if (recording) {
+                press(e);
+            } else if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) {
+                root.nextRow(sc, e.key === Qt.Key_Down)?.forceActiveFocus();
+                e.accepted = true;
+            } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
+                start();
+                e.accepted = true;
+            }
+        }
+
+        Hit {
+            anchors.fill: parent
+            onClicked: {
+                sc.forceActiveFocus();
+                sc.start();
+            }
+        }
+        Rectangle {
+            visible: !sc.last && !sc.activeFocus
+            x: 12
+            anchors.bottom: parent.bottom
+            width: parent.width - 24
+            height: 1
+            color: Theme.tok.line
+        }
+        Label {
+            x: 12
+            y: 0
+            height: 46
+            width: parent.width - 24 - caps.width - 10
+            verticalAlignment: Text.AlignVCenter
+            text: sc.item.label ?? sc.item.action
+            elide: Text.ElideRight
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            font.family: sc.kind === "niri" ? Theme.tok.fontMono : Theme.tok.fontUi
+            color: Theme.tok.fg
+        }
+        Item {
+            id: caps
+
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            y: 0
+            height: 46
+            width: Math.max(keycaps.implicitWidth, none.implicitWidth, waiting.implicitWidth)
+
+            Key {
+                id: keycaps
+
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !sc.recording && !sc.saving && keys !== ""
+                keys: sc.item.keys
+            }
+            Label {
+                id: none
+
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !sc.recording && !sc.saving && sc.item.keys === ""
+                text: "None"
+                font.pixelSize: 12
+                color: Theme.tok.fgFaint
+            }
+            Row {
+                id: waiting
+
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: sc.recording || sc.saving
+                spacing: 6
+
+                Rectangle {
+                    visible: sc.recording && root.pressed === ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 7
+                    height: 7
+                    radius: 3.5
+                    color: Theme.tok.accent
+                }
+                Key {
+                    visible: sc.recording && root.pressed !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    keys: root.caps(root.pressed)
+                }
+                Label {
+                    visible: !(sc.recording && root.pressed !== "")
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: sc.saving ? "Saving…" : "Press keys…"
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    color: Theme.tok.accent
+
+                    Pulse on opacity {
+                        waiting: sc.saving
+                    }
+                }
+            }
+        }
+        Row {
+            id: noteRow
+
+            visible: !!sc.note
+            x: 12
+            y: 40
+            width: parent.width - 24
+            spacing: 6
+
+            Icon {
+                y: 2
+                icon: sc.note?.icon ?? "alert"
+                size: 13
+                color: sc.note?.tone === "urgent" ? Theme.tok.urgent : Theme.tok.fgFaint
+            }
+            Label {
+                width: parent.width - 19
+                text: sc.note?.text ?? ""
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+                lineHeight: 17
+                lineHeightMode: Text.FixedHeight
+                color: sc.note?.tone === "urgent" ? Theme.tok.urgent : Theme.tok.fgFaint
+            }
+        }
+    }
+
     // One row of the row kit (HSettingsSections): a label, maybe a second line, one control.
     component SettingRow: Rectangle {
         id: r
@@ -2493,7 +2857,7 @@ Scope {
         required property var row
         property bool last: false
 
-        readonly property bool off: row.off === true
+        readonly property bool off: row.off === true || live.off === true
         readonly property var value: off ? row.v : row.get ? row.get() : row.key ? root.value(row.key) : row.v
         readonly property var options: {
             const o = row.opts ?? [];
@@ -2513,7 +2877,7 @@ Scope {
         readonly property string pending: row.pending?.() ?? ""
         signal answered
         // What a row of live state says now, from `row.live()`: {sub, tone ("waiting" pulses in the
-        // accent, "urgent"), btn, danger}.
+        // accent, "urgent"), btn, danger, off (dims the row while the system has no such thing)}.
         readonly property var live: row.live?.() ?? ({})
 
         onValueChanged: if (value === wanted)
@@ -3035,8 +3399,24 @@ Scope {
         Component {
             id: keycaps
 
-            Key {
-                keys: r.row.k
+            Item {
+                implicitWidth: caps.visible ? caps.implicitWidth : none.implicitWidth
+                implicitHeight: 18
+
+                Key {
+                    id: caps
+
+                    visible: keys !== ""
+                    keys: r.row.get ? r.value : r.row.k
+                }
+                Label {
+                    id: none
+
+                    visible: !caps.visible
+                    text: "None"
+                    font.pixelSize: 12
+                    color: Theme.tok.fgFaint
+                }
             }
         }
         Component {
