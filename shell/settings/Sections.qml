@@ -973,7 +973,7 @@ QtObject {
                     grp("", [
                         ...(hidden ? [
                             text("Network name", "ssid", "", { autofocus: true }),
-                            { t: "seg", l: "Security", opts: [["None", "open"], ["WPA2 or WPA3", "psk"], ["WPA3 only", "sae"], ["Enterprise", "eap"]], get: () => root.joinSecurity, set: choose("joinSecurity") }
+                            pick("Security", () => [["None", "open"], ["WPA2 or WPA3", "psk"], ["WPA3 only", "sae"], ["Enterprise", "eap"]], () => root.joinSecurity, choose("joinSecurity"))
                         ] : []),
                         ...(kind === "psk" || kind === "sae" ? [text("Password", "password", "", { secret: true, autofocus: !hidden })] : []),
                         ...(kind === "eap" ? eap : []),

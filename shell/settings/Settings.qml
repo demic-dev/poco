@@ -1159,7 +1159,7 @@ Scope {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: entry.s?.title ?? ""
                                     font.pixelSize: Theme.fs(13)
-                                    font.weight: entry.on ? (root.calm ? Font.DemiBold : Font.Bold) : Font.Medium
+                                    font.weight: entry.on ? Font.DemiBold : Font.Medium
                                 }
                                 HoverHandler {
                                     id: hover
@@ -3915,33 +3915,26 @@ Scope {
         Component {
             id: select
 
-            Rectangle {
-                implicitWidth: r.row.inert ? selectRow.implicitWidth : Math.min(240, selectRow.implicitWidth + 18)
-                implicitHeight: 32
-                radius: 9
-                color: r.row.inert ? "transparent" : Theme.tok.bgField
-                border.color: r.row.inert ? "transparent" : Theme.tok.line
+            // Closed, a picker is its value and a chevron, as the other rows' controls sit
+            // (GGalleryControls › Picker); the whole row opens it.
+            Row {
+                spacing: 6
 
-                Row {
-                    id: selectRow
-
-                    x: 10
+                Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-
-                    Label {
-                        text: r.value
-                        font.family: r.row.mono ? Theme.tok.fontMono : Theme.tok.fontUi
-                        font.pixelSize: Theme.fs(r.row.inert ? 13 : 12)
-                        color: r.row.inert ? Theme.tok.fgFaint : Theme.tok.fg
-                    }
-                    Icon {
-                        visible: r.row.inert !== true
-                        anchors.verticalCenter: parent.verticalCenter
-                        icon: "chevron"
-                        size: 12
-                        color: Theme.tok.fgFaint
-                    }
+                    width: Math.min(implicitWidth, 220)
+                    elide: Text.ElideRight
+                    text: r.value
+                    font.family: r.row.mono ? Theme.tok.fontMono : Theme.tok.fontUi
+                    font.pixelSize: Theme.fs(13)
+                    color: r.row.inert ? Theme.tok.fgFaint : Theme.tok.fgMuted
+                }
+                Icon {
+                    visible: r.row.inert !== true
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "chevron"
+                    size: 12
+                    color: Theme.tok.fgFaint
                 }
             }
         }
