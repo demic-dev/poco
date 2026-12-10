@@ -3615,7 +3615,9 @@ Scope {
             } else if (row.t === "btns") {
                 chosen = Math.max(0, Math.min(row.btns.length - 1, chosen + by));
             } else if (row.t === "slider") {
-                put(Math.max(0, Math.min(1, Math.round((value + by * .05) * 100) / 100)));
+                const f = Math.max(0, Math.min(1, Math.round((value + by * .05) * 100) / 100));
+                row.preview?.(f);
+                put(f);
             }
         }
 
@@ -3860,11 +3862,14 @@ Scope {
                         onPressed: mouse => {
                             r.forceActiveFocus();
                             sliderRow.dragged = at(mouse);
+                            r.row.preview?.(sliderRow.dragged);
                         }
                         onPositionChanged: mouse => {
                             sliderRow.dragged = at(mouse);
                             if (!throttle.running && !r.row.release)
                                 throttle.start();
+                            if (!previewing.running && r.row.preview)
+                                previewing.start();
                         }
                         onReleased: {
                             r.put(Math.round(sliderRow.dragged * 100) / 100);
@@ -3878,6 +3883,14 @@ Scope {
                         function onAnswered() {
                             sliderRow.dragged = -1;
                         }
+                    }
+                    // A preview restarts wlsunset, so it follows the knob at most this often.
+                    Timer {
+                        id: previewing
+
+                        interval: 120
+                        onTriggered: if (sliderRow.dragged >= 0)
+                            r.row.preview(sliderRow.dragged)
                     }
                     Timer {
                         id: throttle

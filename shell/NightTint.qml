@@ -12,7 +12,7 @@ Scope {
     id: root
 
     readonly property real kelvin: Pocod.controls.kelvin ?? 6500
-    readonly property real strength: Pocod.config.nightlight?.tint ?? 0.6
+    readonly property real strength: Pocod.controls.preview?.tint ?? Pocod.config.nightlight?.tint ?? 0.6
     // The whitepoint of `kelvin` (Tanner Helland's fit of the Planckian locus; red is 1 below 6600 K).
     readonly property real green: Math.min(1, Math.max(0, (99.4708025861 * Math.log(kelvin / 100) - 161.1195681661) / 255))
     readonly property real blue: kelvin <= 1900 ? 0 : Math.min(1, Math.max(0, (138.5177312231 * Math.log(kelvin / 100 - 10) - 305.0447927307) / 255))
@@ -44,8 +44,9 @@ Scope {
                 color: root.tint
 
                 Behavior on color {
+                    // A slider's preview follows the knob; the schedule's changes ease in.
                     ColorAnimation {
-                        duration: Theme.ms("calm")
+                        duration: Pocod.controls.preview ? 0 : Theme.ms("calm")
                     }
                 }
             }

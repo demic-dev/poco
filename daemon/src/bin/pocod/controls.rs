@@ -31,14 +31,20 @@ pub struct Controls {
     ends: Option<u64>,
     inhibitor: Option<OwnedFd>,
     warned: bool,
-    nightlight: Option<Child>,
+    /// Night light as the user set it; a preview runs wlsunset without turning it on.
+    nightlight: bool,
+    wlsunset: Option<Child>,
+    /// The warmth and tint shown while a Settings slider moves, until `PREVIEW` after the last move.
+    preview: Option<(u32, Option<f64>)>,
+    preview_serial: u64,
     /// The arguments wlsunset runs with, to restart it when the settings change them.
     nightlight_args: Vec<String>,
     /// Counts the wlsunsets started, so a reader of an old one's stderr knows it is stale.
     nightlight_serial: u64,
     /// The temperature wlsunset last set, in kelvin.
     kelvin: Option<u32>,
-    /// The outputs wlsunset can't reach (no gamma table), which the shell tints instead.
+    /// The outputs wlsunset can't reach (no gamma table), which the shell tints instead. Kept
+    /// while night light is off, so Settings knows to offer the tint's strength.
     tint: BTreeSet<String>,
     plugged: Option<bool>,
     screen: Option<u32>,
@@ -62,8 +68,9 @@ pub fn event(st: &State) -> Value {
     json!({
         "event": "controls",
         "espresso": { "mode": c.espresso, "until": if c.until.is_empty() { "forever" } else { &c.until }, "last": c.last.max(1) },
-        "nightlight": c.nightlight.is_some(),
+        "nightlight": c.nightlight,
         "kelvin": c.kelvin,
+        "preview": c.preview.map(|(kelvin, tint)| json!({ "kelvin": kelvin, "tint": tint })),
         "tint": c.tint,
         "screen": c.screen,
         "keyboard": c.keyboard,
@@ -354,27 +361,44 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
         }
         "brightness.dim" => Ok(json!({ "ok": true })),
         "nightlight.set" | "nightlight.toggle" => {
-            let want = if op == "nightlight.toggle" {
-                st.controls.nightlight.is_none()
-            } else {
-                on
-            };
-            st.controls.nightlight_serial += 1;
-            st.controls.nightlight = if want {
-                let args = nightlight_args(&st.config, time_zone_coordinates());
-                match spawn_nightlight(&args, state, events, st.controls.nightlight_serial) {
-                    Ok(child) => {
-                        st.controls.nightlight_args = args;
-                        Some(child)
-                    }
-                    Err(e) => return Some(json!({ "error": format!("wlsunset: {e}") })),
-                }
-            } else {
-                st.controls.kelvin = None;
-                st.controls.tint.clear();
-                None
-            };
+            let was = st.controls.nightlight;
+            st.controls.nightlight = if op == "nightlight.toggle" { !was } else { on };
+            if let Err(e) = run_nightlight(&mut st, state, events) {
+                st.controls.nightlight = was;
+                return Some(json!({ "error": format!("wlsunset: {e}") }));
+            }
             let _ = events.send(event(&st).to_string());
+            Ok(json!({ "ok": true }))
+        }
+        "nightlight.preview" => {
+            let warmth = req["warmth"]
+                .as_u64()
+                .or_else(|| st.config["nightlight"]["warmth"].as_u64())
+                .unwrap_or(4000)
+                .clamp(1000, 6500) as u32;
+            st.controls.preview = Some((warmth, req["tint"].as_f64()));
+            st.controls.preview_serial += 1;
+            let serial = st.controls.preview_serial;
+            if let Err(e) = run_nightlight(&mut st, state, events) {
+                st.controls.preview = None;
+                return Some(json!({ "error": format!("wlsunset: {e}") }));
+            }
+            // The tint follows at once; wlsunset says the same a moment later.
+            st.controls.kelvin = Some(warmth);
+            let _ = events.send(event(&st).to_string());
+            let (state, events) = (state.clone(), events.clone());
+            tokio::spawn(async move {
+                tokio::time::sleep(PREVIEW).await;
+                let mut st = state.lock().await;
+                if st.controls.preview_serial != serial {
+                    return;
+                }
+                st.controls.preview = None;
+                if let Err(e) = run_nightlight(&mut st, &state, &events) {
+                    eprintln!("pocod: wlsunset: {e}");
+                }
+                let _ = events.send(event(&st).to_string());
+            });
             Ok(json!({ "ok": true }))
         }
         "espresso.set" | "espresso.toggle" => {
@@ -413,6 +437,9 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
     };
     Some(result.unwrap_or_else(|e| json!({ "error": e })))
 }
+
+/// How long a preview stays after the slider's last move.
+const PREVIEW: Duration = Duration::from_secs(3);
 
 fn spawn_nightlight(
     args: &[String],
@@ -482,9 +509,11 @@ async fn follow_nightlight(stderr: ChildStderr, state: Shared, events: Events, s
         return;
     }
     eprintln!("pocod: wlsunset: {last}");
-    st.controls.nightlight = None;
+    st.controls.nightlight = false;
+    st.controls.preview = None;
+    st.controls.wlsunset = None;
+    st.controls.nightlight_args.clear();
     st.controls.kelvin = None;
-    st.controls.tint.clear();
     let _ = events.send(event(&st).to_string());
 }
 
@@ -559,21 +588,39 @@ fn apply_charge_limit(st: &mut State, events: &Events) {
 /// night light, restarted when a changed config gives it other arguments.
 pub fn apply_config(st: &mut State, state: &Shared, events: &Events) {
     apply_charge_limit(st, events);
-    if st.controls.nightlight.is_none() {
-        return;
+    if let Err(e) = run_nightlight(st, state, events) {
+        eprintln!("pocod: wlsunset: {e}");
     }
-    let args = nightlight_args(&st.config, time_zone_coordinates());
-    if args == st.controls.nightlight_args {
-        return;
+}
+
+/// Runs wlsunset as the preview, or else night light, asks, restarting it only when its
+/// arguments change, and stops it when neither wants it.
+fn run_nightlight(st: &mut State, state: &Shared, events: &Events) -> std::io::Result<()> {
+    let c = &st.controls;
+    let args = match c.preview {
+        Some((warmth, _)) => {
+            let mut config = st.config.clone();
+            config["nightlight"]["schedule"] = "always".into();
+            config["nightlight"]["warmth"] = warmth.into();
+            Some(nightlight_args(&config, None))
+        }
+        None if c.nightlight => Some(nightlight_args(&st.config, time_zone_coordinates())),
+        None => None,
+    };
+    let Some(args) = args else {
+        st.controls.wlsunset = None;
+        st.controls.nightlight_args.clear();
+        st.controls.kelvin = None;
+        return Ok(());
+    };
+    if st.controls.wlsunset.is_some() && args == st.controls.nightlight_args {
+        return Ok(());
     }
     st.controls.nightlight_serial += 1;
-    match spawn_nightlight(&args, state, events, st.controls.nightlight_serial) {
-        Ok(child) => {
-            st.controls.nightlight = Some(child);
-            st.controls.nightlight_args = args;
-        }
-        Err(e) => eprintln!("pocod: wlsunset: {e}"),
-    }
+    let child = spawn_nightlight(&args, state, events, st.controls.nightlight_serial)?;
+    st.controls.wlsunset = Some(child);
+    st.controls.nightlight_args = args;
+    Ok(())
 }
 
 /// Latitude and longitude of the system's time zone, from tzdata's zone.tab (zone1970.tab

@@ -396,9 +396,6 @@ QtObject {
     function cpick(l, key, choices, sub) {
         return pick(l, () => choices, () => win.value(key), (v, done) => Pocod.call("config.set", { key: key, value: v }, done), { sub: sub });
     }
-    function npick(l, key, choices, sub) {
-        return pick(l, () => choices, () => nval(key), nset(key), { sub: sub, why: true });
-    }
     // A slider over min..max that writes `key` on release, snapped to `step`.
     function cslider(l, key, min, max, step, text) {
         const snap = f => Math.round((min + Math.round(f * (max - min) / step) * step) * 100) / 100;
@@ -787,7 +784,7 @@ QtObject {
                     ]).concat([
                         { t: "toggle", l: "Connected", get: () => d.connected, set: (on, done) => Pocod.call("bt.connect", { device: d.dbusPath, on: on }, done) }
                     ]).concat(pods ? [
-                        pick("Listening mode", () => [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]], () => a().mode ?? "", (m, done) => Pocod.call("headphones.mode", { mode: m }, done)),
+                        { t: "seg", l: "Listening mode", opts: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]], get: () => a().mode ?? "", set: (m, done) => Pocod.call("headphones.mode", { mode: m }, done) },
                         { t: "toggle", l: "Ear detection", sub: "Pause when you take one out.", get: () => a().ear_pause === true, set: (on, done) => Pocod.call("headphones.ear", { on: on }, done) },
                         off(sw("Conversational awareness", "", "Tether doesn't offer it yet."), false)
                     ] : audio && /airpods|beats/i.test(d.name) ? [
@@ -1097,7 +1094,8 @@ QtObject {
     readonly property string pointerOutline: Pocod.config.pointer?.outline ?? ""
     readonly property bool primaryOff: Pocod.config.clipboard?.primary === "off"
     readonly property string nightSchedule: Pocod.config.nightlight?.schedule ?? "sun"
-    readonly property bool nightTinted: Pocod.controls.nightlight && (Pocod.controls.tint ?? []).length > 0
+    // A display night light can't reach, so it lays a tint over it instead.
+    readonly property bool nightTints: (Pocod.controls.tint ?? []).length > 0
     readonly property string dictNames: (Pocod.config.define?.dictionaries ?? []).join("\n")
     readonly property string formNames: (Pocod.dictionaries ?? []).filter(d => d.name.startsWith("forms:")).map(d => d.name).join("\n")
     readonly property string serviceList: JSON.stringify((Pocod.services.items ?? []).map(i => ({ kind: i.kind, name: i.name, when: i.when, status: i.status, enabled: i.enabled, unit: i.unit, file: i.file })))
@@ -1242,14 +1240,14 @@ QtObject {
                 grp("Typing", [
                     nslider("Repeat delay", "keyboard.repeat_delay", 150, 1000, 50, v => `${v} ms`),
                     nslider("Repeat rate", "keyboard.repeat_rate", 10, 60, 1, v => `${v} / s`),
-                    npick("Compose key", "keyboard.compose", [[root.mac ? "Right ⌘" : "Right Super", "rwin"], [root.mac ? "Right ⌥" : "Right Alt", "ralt"], ["Caps Lock", "caps"], ["Off", ""]]),
-                    root.composeOnCaps ? off(npick("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]], "It's the Compose key"), "") : npick("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]]),
+                    nseg("Compose key", "keyboard.compose", [[root.mac ? "Right ⌘" : "Right Super", "rwin"], [root.mac ? "Right ⌥" : "Right Alt", "ralt"], ["Caps Lock", "caps"], ["Off", ""]]),
+                    root.composeOnCaps ? off(nseg("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]], "It's the Compose key"), "") : nseg("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]]),
                     nsw("Num Lock on at start", "keyboard.numlock"),
                     nsw("Remember per window", "keyboard.per_window", "Each window keeps its own layout")
                 ]),
                 grp("Emoji and characters", [
                     sw("Compose tips", "characters.tips", "After the third insert of a character in a day, one tip says its Compose keys."),
-                    cpick("Skin tone", "characters.skin_tone", [["✋ Default", "none"], ["✋🏻 Light", "light"], ["✋🏼 Medium-light", "medium-light"], ["✋🏽 Medium", "medium"], ["✋🏾 Medium-dark", "medium-dark"], ["✋🏿 Dark", "dark"]]),
+                    seg("Skin tone", "characters.skin_tone", [["✋", "none"], ["✋🏻", "light"], ["✋🏼", "medium-light"], ["✋🏽", "medium"], ["✋🏾", "medium-dark"], ["✋🏿", "dark"]]),
                     chips("Search languages", "characters.languages", Theme.languages.map(l => [l[0], l[2]]), "Names to search characters by, besides the Unicode name", true)
                 ])
             ], [
@@ -1324,15 +1322,15 @@ QtObject {
                 ...root.pickNote,
                 ...root.displayBlocks(),
                 grp("Night light", [
-                    { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, live: () => root.nightTinted ? { sub: "Tinted: this display can't shift its colours" } : ({}), set: (on, done) => Pocod.call("nightlight.set", { on: on }, done) },
+                    { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, live: () => Pocod.controls.nightlight && root.nightTints ? { sub: "Tinted: this display can't shift its colours" } : ({}), set: (on, done) => Pocod.call("nightlight.set", { on: on }, done) },
                     cpick("Schedule", "nightlight.schedule", [["Sunset to sunrise", "sun"], ["Custom", "custom"], ["Always", "always"]], root.nightSchedule === "sun" ? "From your time zone, not your location" : "")
                 ].concat(root.nightSchedule === "custom" ? [
                     { t: "field", l: "From", key: "nightlight.from", mono: true },
                     { t: "field", l: "To", key: "nightlight.to", mono: true }
                 ] : [], [
-                    { t: "slider", l: "Warmth", key: "nightlight.warmth", release: true, get: () => (6500 - (win.value("nightlight.warmth") ?? 4000)) / 4800, text: f => `${kelvin(f)} K`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.warmth", value: kelvin(f) }, done) }
-                ], root.nightTinted ? [
-                    { t: "slider", l: "Tint", key: "nightlight.tint", sub: "Stronger is warmer, and lifts blacks more", release: true, get: () => ((win.value("nightlight.tint") ?? .6) - .2) / .8, text: f => `${Math.round((.2 + f * .8) * 100)}%`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.tint", value: Math.round((.2 + f * .8) * 20) / 20 }, done) }
+                    { t: "slider", l: "Warmth", key: "nightlight.warmth", release: true, preview: f => Pocod.call("nightlight.preview", { warmth: kelvin(f) }), get: () => (6500 - (win.value("nightlight.warmth") ?? 4000)) / 4800, text: f => `${kelvin(f)} K`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.warmth", value: kelvin(f) }, done) }
+                ], root.nightTints ? [
+                    { t: "slider", l: "Tint", key: "nightlight.tint", sub: "Stronger is warmer, and lifts blacks more", release: true, preview: f => Pocod.call("nightlight.preview", { tint: .2 + f * .8 }), get: () => ((win.value("nightlight.tint") ?? .6) - .2) / .8, text: f => `${Math.round((.2 + f * .8) * 100)}%`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.tint", value: Math.round((.2 + f * .8) * 20) / 20 }, done) }
                 ] : []))
             ]] },
         { group: "HARDWARE", icon: "volume", title: "Sound", cols: [[
