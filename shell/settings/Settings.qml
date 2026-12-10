@@ -1346,9 +1346,9 @@ Scope {
                     }
                 }
 
-                // A press outside the page field you're typing in takes the keyboard off it, so it
-                // saves as on Tab, also on a button, a section or empty space, which don't take the
-                // keyboard themselves. The press goes on to whatever is under it.
+                // A press outside whatever has the keyboard takes it off (a field saves as on Tab, a
+                // row loses its selection), also on a button, a section or empty space, which don't
+                // take the keyboard themselves. The press goes on to what is under it.
                 MouseArea {
                     id: outside
 
@@ -1356,7 +1356,7 @@ Scope {
                     z: 100
                     onPressed: m => {
                         const f = frame.focused;
-                        if (f instanceof TextInput && frame.inPage(f) && !f.contains(f.mapFromItem(outside, m.x, m.y)))
+                        if (f && f !== flick && !f.contains(f.mapFromItem(outside, m.x, m.y)))
                             flick.forceActiveFocus();
                         m.accepted = false;
                     }
@@ -2297,13 +2297,37 @@ Scope {
                     x: 78
                     anchors.verticalCenter: parent.verticalCenter
 
-                    Label {
-                        text: "poco " + root.version
-                        font.pixelSize: Theme.fs(17)
-                        font.weight: Font.Bold
+                    Row {
+                        spacing: 8
+
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "poco " + root.version
+                            font.pixelSize: Theme.fs(17)
+                            font.weight: Font.Bold
+                        }
+                        Rectangle {
+                            visible: Pocod.dev
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: devLabel.implicitWidth + 14
+                            height: 20
+                            radius: 6
+                            color: Qt.alpha(Theme.tok.urgent, Theme.dark ? 0.2 : 0.12)
+
+                            Label {
+                                id: devLabel
+
+                                anchors.centerIn: parent
+                                text: "dev"
+                                font.family: Theme.tok.fontMono
+                                font.pixelSize: Theme.fs(11)
+                                font.weight: Font.DemiBold
+                                color: Theme.tok.urgent
+                            }
+                        }
                     }
                     Label {
-                        text: "Built from your Nix flake"
+                        text: Pocod.dev ? "Running from " + Quickshell.shellDir.replace(/\/shell\/?$/, "").replace(Quickshell.env("HOME"), "~") : "Built from your Nix flake"
                         font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
@@ -3259,7 +3283,7 @@ Scope {
 
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    sourceComponent: ({ toggle: toggle, seg: segment, slider: slider, select: select, value: valueText, chips: chips, key: keycaps, ro: readOnly, btn: action, meter: meter, device: device, accent: accent, wallpaper: choose, field: field })[r.row.t] ?? null
+                    sourceComponent: ({ toggle: toggle, seg: segment, slider: slider, select: select, value: valueText, chips: chips, key: keycaps, ro: readOnly, btn: action, device: device, accent: accent, wallpaper: choose, field: field })[r.row.t] ?? null
                 }
             }
         }
@@ -3649,35 +3673,6 @@ Scope {
 
                     Pulse on opacity {
                         waiting: r.pending !== ""
-                    }
-                }
-            }
-        }
-        Component {
-            id: meter
-
-            Row {
-                readonly property int level: Math.round((peak.peak ?? 0) * 10)
-
-                spacing: 2
-
-                PwNodePeakMonitor {
-                    id: peak
-
-                    node: sections.source
-                }
-                Repeater {
-                    model: [4, 6, 9, 12, 15, 17, 14, 11, 8, 6]
-
-                    Rectangle {
-                        required property int modelData
-                        required property int index
-
-                        anchors.bottom: parent.bottom
-                        width: 4
-                        height: modelData
-                        radius: 1
-                        color: index < parent.level ? Theme.tok.ok : Theme.tok.lineStrong
                     }
                 }
             }

@@ -48,6 +48,8 @@ Singleton {
     // isn't reported.
     property var phone: ({ running: false, phones: [], nearby: [], airpods: { enabled: false }, code: null })
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco"
+    // The shell runs from a checkout instead of the Nix store or the folder poco-shell links overrides into.
+    readonly property bool dev: !Quickshell.shellDir.startsWith("/nix/store/") && Quickshell.shellDir.replace(/\/$/, "") !== Quickshell.env("XDG_RUNTIME_DIR") + "/poco-shell"
     readonly property string providersDir: configDir + "/providers"
     readonly property string overrideDir: configDir + "/override"
     readonly property int unread: notifications.filter(n => n.unread).length

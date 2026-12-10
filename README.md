@@ -24,7 +24,7 @@ shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=d
 
 `shot` runs each argument as a command in a headless session (its own sway, D-Bus, PipeWire with one silent sink, and pocod, with `poco` on `PATH`), then saves a screenshot. Send keys with one `wtype` per sequence: `'wtype -s 300 -k Down -s 300 -k Return'`. `POCO_CONFIG=<file>` starts it from that config.
 
-A shell run from a checkout instead of the Nix store marks itself: a red dot and `dev <folder>` (the worktree's name) in the strip, the Controls column, the palette's footer and the Settings title bar.
+A shell run from a checkout instead of the Nix store marks itself: a red dot and `dev <folder>` (the worktree's name) in the strip, the Controls column, the palette's footer and the Settings title bar, and Settings › Updates & about shows `dev` beside the version.
 
 The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`), `.#cursors` (the pointer theme, named `poco`, in calm's colours), `.#poco-cursors` (the script that renders it from `cursors/` in any colours) and `.#manrope`, the interface font, which nixpkgs no longer ships. pocod's wrapper sets `POCO_XKB` (xkeyboard-config's `base.lst`, the layout names), as it sets `POCO_CHARS`; the dev shell sets it too.
 
@@ -413,7 +413,7 @@ mod+z undoes the last thing the shell did through pocod, and mod+shift+z does it
 
 ## Screenshots and recording
 
-The capture bar (`poco ui surface=capture`, `kind=video`; Print, or "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. The options start as `[capture]` in `config.toml` says and last until the shell restarts.
+The capture bar (`poco ui surface=capture`, `kind=video`; Print, or "Screenshot" and "Record the screen" in the palette): Tab switches screenshot and video, 1 2 3 pick region, window or screen, d and p set delay and pointer, m and a set mic and system audio, ↵ captures, Esc closes. Pointer, mic and system audio are `capture.pointer`, `capture.mic` and `capture.system` in `config.toml`, so the bar and Settings › Screenshots & recording show the same choice; the delay lasts until the shell restarts.
 
 - Region opens the selector first: drag to draw, a handle to resize, inside to move; arrows move by 10 px (alt for 1 px), shift+arrows resize, ↵ takes it, Esc goes back to the bar. The label shows size and position in real pixels. Snapping to a window isn't there: Quickshell has no window geometry on niri.
 - A delay counts down on screen first; Esc cancels. A recording counts down `capture.countdown` seconds.

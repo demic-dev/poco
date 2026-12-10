@@ -6,8 +6,9 @@ import qs.kit
 // The capture bar (board HCapture): `poco ui surface=capture`, `kind=video` for recording,
 // `now=region` or `now=window` for a screenshot without the bar. Tab switches screenshot and
 // video, 1 2 3 pick region, window or screen, one letter per option (d delay, p pointer; m
-// mic, a system audio), ↵ captures, Esc closes. The options start as config.toml's [capture]
-// says and last until the shell restarts. A recording counts down capture.countdown seconds.
+// mic, a system audio), ↵ captures, Esc closes. Delay lasts until the shell restarts; pointer,
+// mic and system are config.toml's [capture], so Settings › Screenshots & recording shows the
+// same choice. A recording counts down capture.countdown seconds.
 // If pocod can't capture, the bar comes back and says why.
 PanelWindow {
     id: root
@@ -79,8 +80,25 @@ PanelWindow {
         onCancelled: root.reopen()
     }
 
+    // pointer, mic and system are config.toml's [capture]: they show at once and pocod saves them.
+    function flip(name) {
+        root[name] = !root[name];
+        Pocod.call("config.set", { key: "capture." + name, value: root[name] }, reply => {
+            if (!reply.error)
+                return;
+            root[name] = Pocod.config.capture?.[name] ?? name !== "pointer";
+            root.why = reply.error + ".";
+        });
+    }
+
     Connections {
         target: Pocod
+
+        function onConfigChanged() {
+            root.pointer = Pocod.config.capture?.pointer ?? false;
+            root.mic = Pocod.config.capture?.mic ?? true;
+            root.system = Pocod.config.capture?.system ?? true;
+        }
 
         function onEvent(msg) {
             if (msg.event !== "ui" || msg.surface !== "capture")
@@ -116,11 +134,11 @@ PanelWindow {
             else if (k === Qt.Key_D && !root.video)
                 root.delay = root.delays[(root.delays.indexOf(root.delay) + 1) % root.delays.length];
             else if (k === Qt.Key_P && !root.video)
-                root.pointer = !root.pointer;
+                root.flip("pointer");
             else if (k === Qt.Key_M && root.video)
-                root.mic = !root.mic;
+                root.flip("mic");
             else if (k === Qt.Key_A && root.video)
-                root.system = !root.system;
+                root.flip("system");
             else if (k === Qt.Key_Return || k === Qt.Key_Enter)
                 root.capture();
             else
@@ -227,11 +245,11 @@ PanelWindow {
                         if (key === "d")
                             root.delay = root.delays[(root.delays.indexOf(root.delay) + 1) % root.delays.length];
                         else if (key === "p")
-                            root.pointer = !root.pointer;
+                            root.flip("pointer");
                         else if (key === "m")
-                            root.mic = !root.mic;
+                            root.flip("mic");
                         else
-                            root.system = !root.system;
+                            root.flip("system");
                     }
                 }
             }

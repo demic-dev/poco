@@ -1018,7 +1018,6 @@ QtObject {
             ], [
                 grp("Input", [
                     { t: "devices", list: () => Pipewire.nodes.values.filter(n => !n.isSink && !n.isStream && n.audio).map(n => ({ icon: "mic", l: n.description || n.name, radio: n === root.source, act: () => Pocod.call("audio.default", { node: n.id }) })) },
-                    { t: "meter", l: "Input level" },
                     { t: "slider", l: "Input volume", get: () => root.source?.audio?.volume ?? 0, text: f => `${Math.round(f * 100)}`, set: f => Pocod.call("volume.set", { value: f, input: true }) },
                     off(sw("Noise suppression"), false)
                 ])
