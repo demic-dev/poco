@@ -202,14 +202,14 @@ PanelWindow {
                         Label {
                             width: parent.width
                             text: Media.active?.trackTitle ?? ""
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fs(14)
                             font.weight: Font.Bold
                         }
                         Label {
                             width: parent.width
                             visible: text !== ""
                             text: Media.active?.trackArtist ?? ""
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgMuted
                         }
                     }
@@ -264,14 +264,14 @@ PanelWindow {
                 Label {
                     width: parent.width
                     text: root.headset?.name ?? ""
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fs(14)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     width: parent.width
                     // The sink is named after the device once PipeWire has moved the sound to it.
                     text: (root.headset && (root.sink?.description ?? "").includes(root.headset.name) ? "Sound moved here" : "Connected") + (headsetRow.pods?.mode ? ", " + ({ off: "off", transparency: "transparency", adaptive: "adaptive", anc: "noise cancel" })[headsetRow.pods.mode] : "")
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -284,7 +284,7 @@ PanelWindow {
                 horizontalAlignment: Text.AlignRight
                 text: headsetRow.pods ? [headsetRow.pods.left >= 0 ? "L" + headsetRow.pods.left : "", headsetRow.pods.right >= 0 ? "R" + headsetRow.pods.right : ""].filter(x => x).join(" ") : headsetRow.battery + "%"
                 font.family: Theme.tok.fontMono
-                font.pixelSize: 14
+                font.pixelSize: Theme.fs(14)
                 color: headsetRow.low <= 20 ? Theme.tok.urgent : Theme.tok.fg
             }
         }
@@ -332,7 +332,7 @@ PanelWindow {
                 horizontalAlignment: Text.AlignRight
                 text: root.level
                 font.family: Theme.tok.fontMono
-                font.pixelSize: 14
+                font.pixelSize: Theme.fs(14)
                 color: root.muted ? Theme.tok.fgFaint : Theme.tok.fg
             }
         }

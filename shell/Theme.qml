@@ -19,12 +19,25 @@ Singleton {
     readonly property bool macKeys: Pocod.config.appearance?.keys === "mac"
     // Accessibility › Thicker focus ring.
     readonly property bool focusThick: Pocod.config.accessibility?.thick_focus === true
+    // Accessibility › Reduce transparency and High contrast.
+    readonly property bool solid: Pocod.config.accessibility?.solid === true
+    readonly property bool contrast: Pocod.config.accessibility?.contrast === true
+    // Appearance › Text size: 1 is the skin's own, 0.9 to 1.2 scales every size.
+    readonly property real textScale: Pocod.config.appearance?.text ?? 1
+    // Appearance › Density: "compact" takes 8 px off the height of a row.
+    readonly property bool compact: Pocod.config.appearance?.density === "compact"
 
     // "auto" is light from 07:00 to 19:30, as Settings › Appearance says.
     readonly property int minuteOfDay: Clock.hours * 60 + Clock.minutes
     readonly property bool dark: themeSetting === "dark" || (themeSetting === "auto" && (minuteOfDay < 7 * 60 || minuteOfDay >= 19 * 60 + 30))
 
-    readonly property var tok: resolve(skin, dark ? "dark" : "light", accentSetting, fontSetting, monoSetting)
+    readonly property var tok: resolve(skin, dark ? "dark" : "light", accentSetting, fontSetting, monoSetting, {
+        frost: Pocod.config.appearance?.frost ?? 0.5,
+        corners: Pocod.config.appearance?.corners ?? "soft",
+        text: textScale,
+        solid: solid,
+        contrast: contrast
+    })
 
     // The languages the palette and Settings name: ISO 639-1, ISO 639-3 (FreeDict's) and the name.
     readonly property var languages: [["it", "ita", "Italian"], ["en", "eng", "English"], ["de", "deu", "German"], ["fr", "fra", "French"], ["es", "spa", "Spanish"], ["da", "dan", "Danish"]]
@@ -44,11 +57,22 @@ Singleton {
         return motion === "full" ? distance : 0;
     }
 
+    // A text size in pixels, scaled by Appearance › Text size.
+    function fs(n) {
+        return Math.round(n * textScale);
+    }
+
+    // A row's height, shorter with Appearance › Density on compact.
+    function row(n) {
+        return compact ? n - 8 : n;
+    }
+
     function rgba(r, g, b, a) {
         return Qt.rgba(r / 255, g / 255, b / 255, a);
     }
 
-    function resolve(skin, theme, accent, font, mono) {
+    // `looks` are the Appearance and Accessibility settings; a preview of a skin leaves them out.
+    function resolve(skin, theme, accent, font, mono, looks = { frost: .5, corners: "soft", text: 1, solid: false, contrast: false }) {
         const shared = {
             fontUi: "Manrope",
             fontMono: "JetBrains Mono",
@@ -160,7 +184,28 @@ Singleton {
         // The chosen option of a segmented control, in Settings and Controls.
         t.segSel = light ? "#FFFFFF" : rgba(255, 255, 255, .14);
         // The panels' fill: thinner than `surface`, so more of the blur behind shows through.
-        t.frost = Qt.alpha(t.surface, glass ? .68 : .74);
+        t.frost = Qt.alpha(t.surface, Math.max(.4, Math.min(.98, (glass ? .68 : .74) + (looks.frost - .5) * .4)));
+        // Corners moves only what reads these radii, in Glass; Calm is always round.
+        if (glass) {
+            const k = ({ square: .4, soft: 1, round: 1.3 })[looks.corners] ?? 1;
+            for (const name of ["radiusPanel", "radiusField", "radiusRow", "rBox", "rPanel", "rBtn"])
+                t[name] = Math.round(t[name] * k);
+        }
+        t.fontSize = Math.round(t.fontSize * looks.text);
+        t.fontInput = Math.round(t.fontInput * looks.text);
+        if (looks.contrast) {
+            const fg = t.fg, muted = t.fgMuted;
+            t.fgMuted = fg;
+            t.fgFaint = muted;
+            t.line = Qt.alpha(t.line, Math.min(.5, t.line.a * 2));
+            t.lineStrong = Qt.alpha(t.lineStrong, Math.min(.5, t.lineStrong.a * 2));
+            t.frost = Qt.alpha(t.frost, Math.max(t.frost.a, .92));
+        }
+        if (looks.solid) {
+            t.surface = Qt.alpha(t.surface, 1);
+            t.bg = Qt.alpha(t.bg, 1);
+            t.frost = Qt.alpha(t.frost, 1);
+        }
         return t;
     }
 }

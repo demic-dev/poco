@@ -100,7 +100,7 @@ Column {
                 Label {
                     width: parent.width
                     text: root.p?.trackTitle ?? ""
-                    font.pixelSize: 20
+                    font.pixelSize: Theme.fs(20)
                     font.weight: Font.Bold
                 }
                 Label {
@@ -111,7 +111,7 @@ Column {
                 Label {
                     width: parent.width
                     text: root.p?.trackAlbum ?? ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -163,14 +163,14 @@ Column {
                 Label {
                     text: Media.time(root.p?.position ?? 0)
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fs(11)
                     color: Theme.tok.fgFaint
                 }
                 Label {
                     anchors.right: parent.right
                     text: "−" + Media.time((root.p?.length ?? 0) - (root.p?.position ?? 0))
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fs(11)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -256,7 +256,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Math.round((root.p?.volume ?? 0) * 100)
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                 }
                 Key {
                     id: volumeKey

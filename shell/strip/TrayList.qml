@@ -124,7 +124,7 @@ Surface {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData[1]
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -135,7 +135,7 @@ Surface {
     component Section: Label {
         x: 16
         bottomPadding: 6
-        font.pixelSize: 12
+        font.pixelSize: Theme.fs(12)
         font.weight: Font.Bold
         color: Theme.tok.fgFaint
     }
@@ -175,7 +175,7 @@ Surface {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 48 - (rowHover.hovered ? 34 : status.implicitWidth)
                 text: trayRow.item.title || trayRow.item.id
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: trayRow.faint ? Theme.tok.fgMuted : Theme.tok.fg
             }
             Label {
@@ -186,7 +186,7 @@ Surface {
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 text: trayRow.item.tooltipTitle !== trayRow.item.title ? trayRow.item.tooltipTitle : ""
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
 

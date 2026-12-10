@@ -518,7 +518,7 @@ Scope {
 
                         anchors.centerIn: parent
                         text: "Settings"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.DemiBold
                     }
                     DevMark {
@@ -591,7 +591,7 @@ Scope {
                                         Label {
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: gitRow.parent.count > 0 ? "Make permanent" : "Saved in git"
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.fs(12)
                                             font.weight: Font.Bold
                                             color: gitRow.parent.count > 0 ? Theme.tok.fg : Theme.tok.fgMuted
                                         }
@@ -608,7 +608,7 @@ Scope {
 
                                                 anchors.centerIn: parent
                                                 text: gitRow.parent.count
-                                                font.pixelSize: 11
+                                                font.pixelSize: Theme.fs(11)
                                                 font.weight: Font.Bold
                                                 color: Theme.tok.onAccent
                                             }
@@ -655,7 +655,7 @@ Scope {
                                             visible: gitRow.parent.ahead > 0
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: "↑" + gitRow.parent.ahead
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.fs(11)
                                             font.weight: Font.Bold
                                             color: Theme.tok.accent
                                         }
@@ -781,7 +781,7 @@ Scope {
                         Label {
                             readonly property int count: root.git.changes?.length ?? 0
                             text: `${count === 1 ? "1 change" : count + " changes"} since ${root.git.base ?? ""}`
-                            font.pixelSize: 15
+                            font.pixelSize: Theme.fs(15)
                             font.weight: Font.Bold
                         }
                         Flow {
@@ -805,7 +805,7 @@ Scope {
                                         anchors.centerIn: parent
                                         text: parent.modelData
                                         font.family: Theme.tok.fontMono
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.fs(11)
                                         color: Theme.tok.fgMuted
                                     }
                                 }
@@ -835,7 +835,7 @@ Scope {
                                     text: modelData
                                     textFormat: Text.PlainText
                                     font.family: Theme.tok.fontMono
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     color: modelData.startsWith("+") && !modelData.startsWith("+++") ? Theme.tok.ok : modelData.startsWith("-") && !modelData.startsWith("---") ? Theme.tok.urgent : Theme.tok.fgMuted
                                 }
                             }
@@ -855,7 +855,7 @@ Scope {
                                 rightPadding: 12
                                 verticalAlignment: TextInput.AlignVCenter
                                 font.family: Theme.tok.fontMono
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: Font.Bold
                                 color: Theme.tok.fg
                                 selectionColor: Theme.tok.selectBg
@@ -877,7 +877,7 @@ Scope {
                             width: parent.width
                             text: root.reviewError
                             wrapMode: Text.Wrap
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.urgent
                         }
                         RowLayout {
@@ -889,7 +889,7 @@ Scope {
                             }
                             Label {
                                 text: "diff"
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                             Key {
@@ -897,7 +897,7 @@ Scope {
                             }
                             Label {
                                 text: "reword"
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                             Item {
@@ -922,7 +922,7 @@ Scope {
 
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.committing ? "Committing…" : "Commit"
-                                        font.pixelSize: 13
+                                        font.pixelSize: Theme.fs(13)
                                         font.weight: Font.Bold
                                         color: Theme.tok.onAccent
 
@@ -984,7 +984,7 @@ Scope {
                             text: root.search
                             onTextEdited: root.search = text
                             font.family: Theme.tok.fontUi
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             color: Theme.tok.fg
                             selectionColor: Theme.tok.selectBg
                             clip: true
@@ -1012,7 +1012,7 @@ Scope {
                             Label {
                                 visible: searchField.text === ""
                                 text: "Search settings"
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 color: Theme.tok.fgFaint
                             }
                             Ibeam {}
@@ -1023,7 +1023,7 @@ Scope {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: root.search !== ""
                             text: root.hits.length === 1 ? "1 setting" : `${root.hits.length} settings`
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                         Key {
@@ -1071,7 +1071,7 @@ Scope {
                                 x: 10
                                 y: 10
                                 text: entry.modelData.head ?? ""
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                                 font.letterSpacing: 11 * .04
                                 color: Theme.tok.fgFaint
@@ -1104,7 +1104,7 @@ Scope {
                                     width: parent.width - x - 8
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: entry.s?.title ?? ""
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     font.weight: entry.on ? (root.calm ? Font.DemiBold : Font.Bold) : Font.Medium
                                 }
                                 HoverHandler {
@@ -1172,14 +1172,14 @@ Scope {
 
                                 Label {
                                     text: root.search !== "" ? "Search" : root.section.title
-                                    font.pixelSize: 24
+                                    font.pixelSize: Theme.fs(24)
                                     font.weight: Font.Bold
                                     font.letterSpacing: -.24
                                 }
                                 Label {
                                     visible: text !== ""
                                     text: root.search !== "" ? "" : typeof root.section.sub === "function" ? root.section.sub() : root.section.sub ?? ""
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     color: Theme.tok.fgFaint
                                 }
                             }
@@ -1301,7 +1301,7 @@ Scope {
                                         Label {
                                             width: parent.width
                                             textFormat: Text.StyledText
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.fs(13)
                                             text: {
                                                 const h = hitRow.modelData, esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
                                                 return esc(h.text.slice(0, h.at)) + `<b><font color="${Theme.tok.accent}">` + esc(h.text.slice(h.at, h.at + h.len)) + "</font></b>" + esc(h.text.slice(h.at + h.len));
@@ -1309,7 +1309,7 @@ Scope {
                                         }
                                         Label {
                                             text: hitRow.s.title
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.fs(12)
                                             color: Theme.tok.fgFaint
                                         }
                                     }
@@ -1320,7 +1320,7 @@ Scope {
                                         anchors.rightMargin: 10
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.shown(hitRow.modelData.row)
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         color: Theme.tok.fgMuted
                                     }
                                 }
@@ -1338,7 +1338,7 @@ Scope {
                             visible: root.search === "" && !!root.section.cap
                             text: root.section.cap ?? ""
                             wrapMode: Text.Wrap
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             lineHeight: 20
                             lineHeightMode: Text.FixedHeight
                             color: Theme.tok.fgMuted
@@ -1429,7 +1429,7 @@ Scope {
                 Label {
                     visible: blockLoader.modelData.label !== ""
                     text: blockLoader.modelData.label
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -1495,7 +1495,7 @@ Scope {
                                             leftPadding: 12
                                             verticalAlignment: Text.AlignVCenter
                                             text: words
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.fs(13)
                                             color: words.endsWith("…") ? Theme.tok.accent : Theme.tok.fgFaint
 
                                             Pulse on opacity {
@@ -1529,7 +1529,7 @@ Scope {
                                             leftPadding: 12
                                             verticalAlignment: Text.AlignVCenter
                                             text: "None yet"
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.fs(13)
                                             color: Theme.tok.fgFaint
                                         }
                                     }
@@ -1588,7 +1588,7 @@ Scope {
                     anchors.centerIn: parent
                     visible: arrangement.loading || arrangement.list.length === 0
                     text: arrangement.loading ? "Loading…" : "No display is on"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: arrangement.loading ? Theme.tok.accent : Theme.tok.fgFaint
 
                     Pulse on opacity {
@@ -1646,7 +1646,7 @@ Scope {
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 text: `${card.index + 1} ${card.modelData.label}`
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.Bold
                             }
                             Label {
@@ -1654,7 +1654,7 @@ Scope {
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 text: card.mode ? `${card.mode.w} × ${card.mode.h} at ${card.modelData.scale === 1 ? sections.hz(card.mode) : card.modelData.scale + "×"}` : ""
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgFaint
                             }
                             Rectangle {
@@ -1670,7 +1670,7 @@ Scope {
 
                                     anchors.centerIn: parent
                                     text: "strip"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     font.weight: Font.Bold
                                     color: Theme.tok.fgMuted
                                 }
@@ -1684,7 +1684,7 @@ Scope {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 8
                     text: "←→ choose, shift+arrows move"
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fs(11)
                     color: Theme.tok.fgFaint
                 }
                 TextButton {
@@ -1713,7 +1713,7 @@ Scope {
 
                 Label {
                     text: "Compose key cheat sheet"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -1742,7 +1742,7 @@ Scope {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: parent.modelData[0]
                                 font.family: Theme.tok.fontUi
-                                font.pixelSize: 20
+                                font.pixelSize: Theme.fs(20)
                                 color: Theme.tok.fg
                             }
                             Label {
@@ -1750,7 +1750,7 @@ Scope {
                                 width: parent.width - x - caps.width - 22
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: parent.modelData[1]
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgMuted
                             }
                             Caps {
@@ -1775,7 +1775,7 @@ Scope {
 
                 Label {
                     text: "Skin"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -1880,7 +1880,7 @@ Scope {
                                 }
                                 Label {
                                     text: skinCard.modelData[1]
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     font.weight: skinCard.on ? Font.Bold : Font.Medium
                                 }
                             }
@@ -1919,7 +1919,7 @@ Scope {
 
                 Label {
                     text: "Live preview"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -1980,11 +1980,11 @@ Scope {
                                 Label {
                                     textFormat: Text.StyledText
                                     text: `<b><font color="${Theme.tok.accent}">Blu</font></b>etooth`
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                 }
                                 Label {
                                     text: "2 connected"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     color: Theme.tok.fgFaint
                                 }
                             }
@@ -2021,13 +2021,13 @@ Scope {
                                 }
                                 Label {
                                     text: "Claude Code  now"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     color: Theme.tok.fgFaint
                                 }
                             }
                             Label {
                                 text: "Build log summary is ready"
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.DemiBold
                             }
                         }
@@ -2057,14 +2057,14 @@ Scope {
 
                     Label {
                         text: parent.parent.dev.isLaptopBattery ? Math.round(parent.parent.dev.percentage * 100) + "%" : "No battery"
-                        font.pixelSize: 30
+                        font.pixelSize: Theme.fs(30)
                         font.weight: Font.Bold
                     }
                     Label {
                         readonly property var b: parent.parent
                         visible: b.dev.isLaptopBattery
                         text: b.dev.state === UPowerDeviceState.FullyCharged ? "Fully charged" : b.dev.state === UPowerDeviceState.Charging ? (b.remaining > 0 ? `Charging, full in ${b.span(b.remaining)}` : "Charging") : b.remaining > 0 ? `On battery, about ${b.span(b.remaining)} left` : "On battery"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -2108,13 +2108,13 @@ Scope {
                     Label {
                         width: parent.width
                         text: card.p.name ?? ""
-                        font.pixelSize: 16
+                        font.pixelSize: Theme.fs(16)
                         font.weight: root.calm ? Font.DemiBold : Font.Bold
                     }
                     Label {
                         width: parent.width
                         text: card.p.connected ? card.p.via : card.p.reason || "Not connected"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -2138,7 +2138,7 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         // Tether's figure from the hands-free indicator is a 20% step.
                         text: card.p.battery_step ? `${card.p.battery - 20}–${card.p.battery}%` : (card.p.battery ?? 0) + "%"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: Theme.tok.fgMuted
                     }
                 }
@@ -2150,7 +2150,7 @@ Scope {
                     height: 36
                     verticalAlignment: Text.AlignVCenter
                     text: "Files and the clipboard go over Wi-Fi: open Tether on the phone, on the same network."
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
                 Row {
@@ -2197,7 +2197,7 @@ Scope {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData[1]
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -2253,13 +2253,13 @@ Scope {
                     Label {
                         width: parent.width
                         text: hcard.b.name
-                        font.pixelSize: 16
+                        font.pixelSize: Theme.fs(16)
                         font.weight: root.calm ? Font.DemiBold : Font.Bold
                     }
                     Label {
                         width: parent.width
                         text: hcard.b.via()
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -2270,7 +2270,7 @@ Scope {
                     anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
                     text: hcard.b.bat()
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgMuted
                 }
             }
@@ -2294,12 +2294,12 @@ Scope {
 
                     Label {
                         text: "poco " + root.version
-                        font.pixelSize: 17
+                        font.pixelSize: Theme.fs(17)
                         font.weight: Font.Bold
                     }
                     Label {
                         text: "Built from your Nix flake"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -2318,7 +2318,7 @@ Scope {
 
                         anchors.centerIn: parent
                         text: "Check now"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.Bold
                         color: Theme.tok.onAccent
                     }
@@ -2343,19 +2343,19 @@ Scope {
 
                     Label {
                         text: "Today, " + Qt.formatDate(new Date(), "dddd d MMMM")
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                     Label {
                         text: "0h 00m"
-                        font.pixelSize: 40
+                        font.pixelSize: Theme.fs(40)
                         font.weight: root.calm ? Font.Medium : Font.Bold
                         font.letterSpacing: -.8
                         color: Theme.tok.fgFaint
                     }
                     Label {
                         text: "Nothing counted yet"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: Theme.tok.fgMuted
                     }
                 }
@@ -2382,12 +2382,12 @@ Scope {
                     Label {
                         Layout.fillWidth: true
                         text: "Last 7 days"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                     Label {
                         text: "no average yet"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -2417,7 +2417,7 @@ Scope {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 text: parent.index === 6 ? "Today" : Qt.formatDate(new Date(Date.now() - (6 - parent.index) * 86400000), "ddd")
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: parent.index === 6 ? Font.Bold : Font.Medium
                                 color: parent.index === 6 ? Theme.tok.fg : Theme.tok.fgFaint
                             }
@@ -2448,12 +2448,12 @@ Scope {
 
                             Label {
                                 text: parent.parent.modelData
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                             Label {
                                 text: "–"
-                                font.pixelSize: 18
+                                font.pixelSize: Theme.fs(18)
                                 font.weight: Font.DemiBold
                             }
                         }
@@ -2467,7 +2467,7 @@ Scope {
 
                 Label {
                     text: "Apps"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -2481,7 +2481,7 @@ Scope {
                         x: 14
                         anchors.verticalCenter: parent.verticalCenter
                         text: "No apps counted yet"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -2497,12 +2497,14 @@ Scope {
     // The strip as the previews draw it: workspaces, the clock, status icons.
     component StripMock: Rectangle {
         property bool full: false
+        readonly property var segments: Pocod.config.strip?.segments ?? ["workspaces", "clock", "status", "unread", "media"]
 
         radius: height / 2
         color: Theme.tok.surface
         border.color: Theme.tok.line
 
         Row {
+            visible: parent.segments.includes("workspaces")
             x: 14
             anchors.verticalCenter: parent.verticalCenter
             spacing: 5
@@ -2525,9 +2527,10 @@ Scope {
             }
         }
         Label {
+            visible: parent.segments.includes("clock")
             anchors.centerIn: parent
             text: (Pocod.config.strip?.date ?? true ? Qt.formatDate(Clock.now, "ddd d MMM") + "  " : "") + Clock.time(Clock.now)
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             font.weight: Font.DemiBold
         }
         Row {
@@ -2537,6 +2540,7 @@ Scope {
             spacing: 12
 
             Icon {
+                visible: parent.parent.segments.includes("status")
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "wifi"
                 size: 14
@@ -2544,7 +2548,7 @@ Scope {
                 color: Theme.tok.fgMuted
             }
             Icon {
-                visible: parent.parent.full
+                visible: parent.parent.full && parent.parent.segments.includes("status")
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "volume"
                 size: 14
@@ -2552,7 +2556,7 @@ Scope {
                 color: Theme.tok.fgMuted
             }
             Icon {
-                visible: parent.parent.full
+                visible: parent.parent.full && parent.parent.segments.includes("status")
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "battery"
                 size: 16
@@ -2560,7 +2564,7 @@ Scope {
                 color: Theme.tok.fgMuted
             }
             Rectangle {
-                visible: parent.parent.full
+                visible: parent.parent.full && parent.parent.segments.includes("unread")
                 anchors.verticalCenter: parent.verticalCenter
                 width: 20
                 height: 16
@@ -2570,7 +2574,7 @@ Scope {
                 Label {
                     anchors.centerIn: parent
                     text: "3"
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fs(11)
                     font.weight: Font.Bold
                     color: Theme.tok.fgMuted
                 }
@@ -2779,7 +2783,7 @@ Scope {
             anchors.verticalCenter: parent.verticalCenter
             text: noteBox.block.text ?? ""
             wrapMode: Text.Wrap
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             lineHeight: 18
             lineHeightMode: Text.FixedHeight
             color: Theme.tok.fgMuted
@@ -2937,7 +2941,7 @@ Scope {
             verticalAlignment: Text.AlignVCenter
             text: sc.item.label ?? sc.item.action
             elide: Text.ElideRight
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
             font.weight: Font.Medium
             font.family: sc.kind === "niri" ? Theme.tok.fontMono : Theme.tok.fontUi
             color: Theme.tok.fg
@@ -2966,7 +2970,7 @@ Scope {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !sc.recording && !sc.saving && sc.item.keys === ""
                 text: "None"
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
             Row {
@@ -2994,7 +2998,7 @@ Scope {
                     visible: !(sc.recording && root.pressed !== "")
                     anchors.verticalCenter: parent.verticalCenter
                     text: sc.saving ? "Saving…" : "Press keys…"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.DemiBold
                     color: Theme.tok.accent
 
@@ -3023,7 +3027,7 @@ Scope {
                 width: parent.width - 19
                 text: sc.note?.text ?? ""
                 wrapMode: Text.Wrap
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 lineHeight: 17
                 lineHeightMode: Text.FixedHeight
                 color: sc.note?.tone === "urgent" ? Theme.tok.urgent : Theme.tok.fgFaint
@@ -3115,7 +3119,7 @@ Scope {
             }
         }
 
-        implicitHeight: Math.max(row.t === "wallpaper" ? 64 : 48, labels.implicitHeight + 16, (control.item?.implicitHeight ?? 0) + 16)
+        implicitHeight: Math.max(row.t === "wallpaper" ? 64 : Theme.row(48), labels.implicitHeight + 16, (control.item?.implicitHeight ?? 0) + 16)
         radius: activeFocus ? 10 : 0
         color: activeFocus ? Theme.tok.selectBg : "transparent"
         border.width: activeFocus ? (Theme.focusThick ? 2 : 1) : 0
@@ -3197,7 +3201,7 @@ Scope {
                 Label {
                     width: parent.width
                     text: r.row.l ?? ""
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: r.row.t === "device" ? Font.Medium : Font.DemiBold
                     color: r.row.t === "ro" ? Theme.tok.fgMuted : Theme.tok.fg
                 }
@@ -3207,7 +3211,7 @@ Scope {
                     width: parent.width
                     text: sub
                     wrapMode: Text.Wrap
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     lineHeight: 17
                     lineHeightMode: Text.FixedHeight
                     color: r.failed !== "" || r.live.tone === "urgent" ? Theme.tok.urgent : r.live.tone === "waiting" ? Theme.tok.accent : Theme.tok.fgFaint
@@ -3224,7 +3228,7 @@ Scope {
                     Label {
                         text: r.row.key ?? ""
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fgFaint
                     }
                     Icon {
@@ -3389,7 +3393,7 @@ Scope {
                     horizontalAlignment: Text.AlignRight
                     text: r.off ? r.value[1] : r.row.text(sliderRow.fraction)
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgMuted
                 }
             }
@@ -3414,7 +3418,7 @@ Scope {
                     Label {
                         text: r.value
                         font.family: r.row.mono ? Theme.tok.fontMono : Theme.tok.fontUi
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                     }
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
@@ -3456,7 +3460,7 @@ Scope {
                     echoMode: r.row.secret ? TextInput.Password : TextInput.Normal
                     clip: true
                     font.family: r.row.mono || r.row.secret ? Theme.tok.fontMono : Theme.tok.fontUi
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fg
                     selectByMouse: true
                     onTextEdited: {
@@ -3500,7 +3504,7 @@ Scope {
                         visible: fieldInput.text === ""
                         text: r.row.hint ?? ""
                         font.family: parent.font.family
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                     Ibeam {}
@@ -3518,7 +3522,7 @@ Scope {
                     width: Math.min(250, implicitWidth)
                     text: r.value ?? ""
                     font.family: r.row.mono ? Theme.tok.fontMono : Theme.tok.fontUi
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgMuted
                 }
                 Icon {
@@ -3572,7 +3576,7 @@ Scope {
 
                             anchors.centerIn: parent
                             text: chip.modelData.replace(/^\*/, "")
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             font.weight: chip.on ? Font.DemiBold : Font.Medium
                             color: chip.on ? Theme.tok.accent : Theme.tok.fgMuted
                         }
@@ -3599,7 +3603,7 @@ Scope {
 
                     visible: !caps.visible
                     text: "None"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -3609,7 +3613,7 @@ Scope {
 
             Label {
                 text: r.value
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.italic: true
                 color: Theme.tok.fgFaint
             }
@@ -3634,7 +3638,7 @@ Scope {
 
                     anchors.centerIn: parent
                     text: r.pending || (r.live.btn ?? r.row.btn)
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.DemiBold
                     color: r.live.danger ?? r.row.danger ? Theme.tok.urgent : Theme.tok.fg
 
@@ -3683,7 +3687,7 @@ Scope {
                     visible: !!r.row.state
                     anchors.verticalCenter: parent.verticalCenter
                     text: r.row.state ?? ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
                 Rectangle {
@@ -3803,7 +3807,7 @@ Scope {
                         leftPadding: 10
                         verticalAlignment: TextInput.AlignVCenter
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fg
                         validator: RegularExpressionValidator {
                             regularExpression: /#?[0-9a-fA-F]{0,6}/

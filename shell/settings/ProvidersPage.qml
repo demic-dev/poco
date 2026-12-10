@@ -109,7 +109,7 @@ Item {
                 width: parent.width - 43
                 anchors.verticalCenter: parent.verticalCenter
                 font.family: Theme.tok.fontUi
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: Theme.tok.fg
                 clip: true
                 activeFocusOnTab: true
@@ -119,7 +119,7 @@ Item {
                 Label {
                     visible: filterField.text === ""
                     text: "Filter"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgFaint
                 }
                 Ibeam {}
@@ -141,7 +141,7 @@ Item {
                     leftPadding: 4
                     topPadding: 6
                     text: grp.modelData.label
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fs(11)
                     font.weight: Font.Bold
                     font.letterSpacing: .44
                     color: Theme.tok.fgFaint
@@ -228,14 +228,14 @@ Item {
                                         Label {
                                             width: parent.width
                                             text: row.modelData.name
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.fs(13)
                                             font.weight: Font.DemiBold
                                             color: row.enabled_ ? Theme.tok.fg : Theme.tok.fgFaint
                                         }
                                         Label {
                                             width: parent.width
                                             text: row.modelData.src
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.fs(11)
                                             color: Theme.tok.fgFaint
                                         }
                                     }
@@ -255,7 +255,7 @@ Item {
 
                                             anchors.centerIn: parent
                                             text: "Review"
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.fs(11)
                                             font.weight: Font.Bold
                                             color: Theme.tok.accent
                                         }
@@ -376,7 +376,7 @@ Item {
 
                 Label {
                     text: "Last errors"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -395,7 +395,7 @@ Item {
                         text: fd.p.errors.map(e => e.at + "  " + e.x).join("\n")
                         wrapMode: Text.Wrap
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fgMuted
                     }
                 }
@@ -524,7 +524,7 @@ Item {
                         width: parent.width - 28
                         text: rv.p.text.split("\n").map((l, i) => String(i + 1).padStart(2, " ") + "  " + l).join("\n")
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         lineHeight: 1.35
                         color: Theme.tok.fg
                     }
@@ -536,7 +536,7 @@ Item {
 
                     Label {
                         text: "Asks for"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.Bold
                         color: Theme.tok.fgFaint
                     }
@@ -553,14 +553,14 @@ Item {
 
                             Label {
                                 text: parent.modelData[0]
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: Font.DemiBold
                             }
                             Label {
                                 width: parent.width
                                 text: parent.modelData[1]
                                 font.family: Theme.tok.fontMono
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgMuted
                                 wrapMode: Text.Wrap
                             }
@@ -569,7 +569,7 @@ Item {
                     Label {
                         topPadding: 8
                         text: "Checks"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.Bold
                         color: Theme.tok.fgFaint
                     }
@@ -598,7 +598,7 @@ Item {
                             Label {
                                 width: 220
                                 text: parent.modelData[1]
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -814,7 +814,7 @@ Item {
                 width: parent.width
                 text: tf.tried?.error ?? ""
                 wrapMode: Text.Wrap
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.urgent
             }
             Results {
@@ -914,14 +914,14 @@ Item {
             Label {
                 width: parent.width
                 text: hd.name
-                font.pixelSize: 18
+                font.pixelSize: Theme.fs(18)
                 font.weight: Font.Bold
             }
             Label {
                 width: parent.width
                 text: hd.sub
                 font.family: hd.sub.endsWith(".toml") || hd.sub.includes(".toml ") ? Theme.tok.fontMono : Theme.tok.fontUi
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
         }
@@ -968,13 +968,13 @@ Item {
                 text: st.text
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgMuted
             }
             Label {
                 visible: st.link !== ""
                 text: st.link
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.weight: Font.DemiBold
                 activeFocusOnTab: visible
                 Keys.onPressed: e => {
@@ -1005,7 +1005,7 @@ Item {
 
         Label {
             text: g.label
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             font.weight: Font.Bold
             color: Theme.tok.fgFaint
         }
@@ -1076,7 +1076,7 @@ Item {
 
                                 Layout.fillWidth: true
                                 text: gr.r.l
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.DemiBold
                             }
                             Row {
@@ -1091,7 +1091,7 @@ Item {
                                 }
                                 Label {
                                     text: gr.r.ok ?? ""
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     color: gr.r.bad ? Theme.tok.urgent : Theme.tok.ok
                                 }
                             }
@@ -1123,7 +1123,7 @@ Item {
                                             gr.r.set?.(before);
                                     }
                                     font.family: gr.r.mono ? Theme.tok.fontMono : Theme.tok.fontUi
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     color: Theme.tok.fg
                                     selectByMouse: true
                                     // A provider's own fields save on ↵ or when you leave; a form's on each key.
@@ -1161,7 +1161,7 @@ Item {
                                     anchors.centerIn: parent
                                     width: Math.min(implicitWidth, parent.Layout.maximumWidth - 16)
                                     text: gr.r.chip ?? ""
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     font.weight: Font.DemiBold
                                     color: gr.r.yes ? Theme.tok.accent : Theme.tok.fgMuted
                                 }
@@ -1224,14 +1224,14 @@ Item {
                             Label {
                                 width: parent.width
                                 text: parent.parent.parent.modelData.title
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.DemiBold
                             }
                             Label {
                                 width: parent.width
                                 visible: text !== ""
                                 text: parent.parent.parent.modelData.note
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -1296,7 +1296,7 @@ Item {
 
                 Label {
                     text: way.title
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.Bold
                 }
                 Label {
@@ -1304,7 +1304,7 @@ Item {
                     width: parent.width
                     text: way.sub
                     wrapMode: Text.Wrap
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
                 Row {
@@ -1340,7 +1340,7 @@ Item {
 
                                 anchors.centerIn: parent
                                 text: parent.modelData[0]
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: Font.DemiBold
                             }
                             FocusRing {}
@@ -1366,7 +1366,7 @@ Item {
                         activeFocusOnTab: true
                         Keys.onEscapePressed: text = ""
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fg
                         onAccepted: way.submitted(text)
 
@@ -1374,7 +1374,7 @@ Item {
                             visible: pathInput.text === ""
                             text: "~/Downloads/bookmarks.toml, then ↵"
                             font.family: Theme.tok.fontMono
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                         Ibeam {}

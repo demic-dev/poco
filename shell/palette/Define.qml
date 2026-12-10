@@ -189,7 +189,7 @@ Item {
                         visible: root.loading && root.answer === null
                         text: "Looking up…"
                         color: Theme.tok.accent
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
 
                         Pulse on opacity {
                             waiting: root.loading
@@ -208,7 +208,7 @@ Item {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.answer?.word ?? ""
-                                font.pixelSize: 28
+                                font.pixelSize: Theme.fs(28)
                                 font.weight: Font.Bold
                                 font.letterSpacing: -0.28
                             }
@@ -217,7 +217,7 @@ Item {
                                 visible: text !== ""
                                 text: root.answer?.pron ?? ""
                                 font.family: Theme.tok.fontMono
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 color: Theme.tok.fgFaint
                             }
                             Rectangle {
@@ -233,7 +233,7 @@ Item {
 
                                     anchors.centerIn: parent
                                     text: root.current?.pos ?? ""
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     font.weight: Font.DemiBold
                                     color: Theme.tok.fgMuted
                                 }
@@ -245,7 +245,7 @@ Item {
                             width: parent.width
                             textFormat: Text.StyledText
                             wrapMode: Text.Wrap
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             color: Theme.tok.fgFaint
                             text: {
                                 const f = root.answer?.form;
@@ -286,7 +286,7 @@ Item {
                                         width: 18
                                         text: sense.index + 1
                                         font.family: Theme.tok.fontMono
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         lineHeight: 20
                                         lineHeightMode: Text.FixedHeight
                                         color: Theme.tok.fgFaint
@@ -313,7 +313,7 @@ Item {
                                             text: sense.s.ex ?? ""
                                             wrapMode: Text.Wrap
                                             elide: Text.ElideNone
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.fs(13)
                                             font.italic: true
                                             color: Theme.tok.fgFaint
                                         }
@@ -337,12 +337,12 @@ Item {
 
                                 Label {
                                     text: modelData[0]
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     color: Theme.tok.fgFaint
                                 }
                                 Label {
                                     text: modelData[1].join(", ")
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     color: Theme.tok.fgMuted
                                 }
                             }
@@ -375,7 +375,7 @@ Item {
                                             width: 22
                                             text: modelData.to.toUpperCase()
                                             font.family: Theme.tok.fontMono
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.fs(11)
                                             font.weight: Font.Bold
                                             color: Theme.tok.fgFaint
                                         }
@@ -417,7 +417,7 @@ Item {
                 x: 20
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.sourceText
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
             DevMark {
@@ -446,7 +446,7 @@ Item {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }

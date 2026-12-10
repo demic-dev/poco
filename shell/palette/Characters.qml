@@ -198,7 +198,7 @@ Item {
 
                             anchors.centerIn: parent
                             text: parent.modelData
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             font.weight: parent.on ? Font.Bold : Font.Medium
                             color: parent.on ? Theme.tok.fg : Theme.tok.fgMuted
                         }
@@ -250,7 +250,7 @@ Item {
                         anchors.bottomMargin: 4
                         visible: !!row.r.head
                         text: row.r.head ?? ""
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         font.weight: Font.Bold
                         font.letterSpacing: 0.4
                         color: Theme.tok.fgFaint
@@ -276,7 +276,7 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                             text: parent.c?.g ?? ""
                             font.family: Theme.tok.fontUi
-                            font.pixelSize: 20
+                            font.pixelSize: Theme.fs(20)
                             color: Theme.tok.fg
                         }
                         Label {
@@ -284,7 +284,7 @@ Item {
                             width: parent.width - x - caps.width - 22
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.c?.name ?? ""
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                         }
                         Caps {
                             id: caps
@@ -328,7 +328,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: root.emoji[row.r.emoji + parent.index]?.g ?? ""
                                     font.family: Theme.tok.fontUi
-                                    font.pixelSize: 24
+                                    font.pixelSize: Theme.fs(24)
                                 }
                                 Hit {
                                     anchors.fill: parent
@@ -348,7 +348,7 @@ Item {
                 y: 14
                 visible: root.rows.length === 0
                 text: root.problem !== "" ? root.problem : root.query !== "" ? "No matches for “" + root.query + "”" : root.cats[root.cat] === "Recent" ? "Nothing inserted yet" : ""
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: Theme.tok.fgMuted
             }
 
@@ -381,7 +381,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.current?.g ?? ""
                             font.family: Theme.tok.fontUi
-                            font.pixelSize: 64
+                            font.pixelSize: Theme.fs(64)
                             color: Theme.tok.fg
                         }
                     }
@@ -392,14 +392,14 @@ Item {
                         Label {
                             width: parent.width
                             text: root.current?.name ?? ""
-                            font.pixelSize: 15
+                            font.pixelSize: Theme.fs(15)
                             font.weight: Font.Bold
                         }
                         Label {
                             width: parent.width
                             text: (root.current?.code ?? "") + (root.current?.html ? " " + root.current.html : "")
                             font.family: Theme.tok.fontMono
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }
@@ -420,7 +420,7 @@ Item {
 
                             Label {
                                 text: "TYPE IT WITHOUT THE PALETTE"
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                                 color: Theme.tok.fgFaint
                             }
@@ -432,7 +432,7 @@ Item {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "Compose"
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     color: Theme.tok.fgMuted
                                 }
                                 Caps {
@@ -451,7 +451,7 @@ Item {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "Unicode"
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     color: Theme.tok.fgMuted
                                 }
                                 Caps {
@@ -481,7 +481,7 @@ Item {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "Insert"
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: Font.DemiBold
                                 color: Theme.tok.onAccent
                             }
@@ -509,7 +509,7 @@ Item {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "Copy"
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: Font.DemiBold
                             }
                             Key {
@@ -555,7 +555,7 @@ Item {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }

@@ -96,7 +96,7 @@ PanelWindow {
                     text: root.card?.body ?? ""
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     lineHeight: 19
                     lineHeightMode: Text.FixedHeight
                     color: Theme.tok.fgMuted

@@ -147,7 +147,7 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.p?.identity ?? "Player"
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.Bold
                             }
                             Icon {
@@ -168,7 +168,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: Media.players.length > 1
                         text: (Media.players.indexOf(root.p) + 1) + " of " + Media.players.length + " players"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -185,7 +185,7 @@ PanelWindow {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "switch"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -227,7 +227,7 @@ PanelWindow {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }

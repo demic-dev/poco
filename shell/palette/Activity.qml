@@ -265,7 +265,7 @@ Item {
                             }
                             Label {
                                 text: modelData.l
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                                 color: Theme.tok.fgFaint
                             }
@@ -275,13 +275,13 @@ Item {
 
                             Label {
                                 text: modelData.v
-                                font.pixelSize: 15
+                                font.pixelSize: Theme.fs(15)
                                 font.weight: Font.Bold
                             }
                             Label {
                                 anchors.baseline: parent.children[0].baseline
                                 text: modelData.sub
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -355,7 +355,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.problem
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                     }
                 }
             }
@@ -379,7 +379,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     horizontalAlignment: Text.AlignRight
                     text: "#"
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fs(11)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -394,7 +394,7 @@ Item {
                         width: parent.width - 96 - 62 - 56 - 36
                         anchors.verticalCenter: parent.verticalCenter
                         text: "APP"
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         font.weight: Font.Bold
                         color: Theme.tok.fgFaint
                     }
@@ -408,7 +408,7 @@ Item {
                             width: modelData[1]
                             horizontalAlignment: modelData[2]
                             text: modelData[0]
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.Bold
                             color: Theme.tok.fgFaint
                         }
@@ -456,7 +456,7 @@ Item {
                             horizontalAlignment: Text.AlignRight
                             text: row.r.rank ?? ""
                             font.family: Theme.tok.fontMono
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                         Rectangle {
@@ -488,7 +488,7 @@ Item {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: row.kid ? (row.r.kid.count > 1 ? `${row.r.kid.name} ×${row.r.kid.count}` : row.r.kid.name) : row.a.title ?? ""
-                                    font.pixelSize: row.kid ? 12 : 13
+                                    font.pixelSize: Theme.fs(row.kid ? 12 : 13)
                                     font.weight: row.kid ? Font.Medium : Font.DemiBold
                                     color: row.kid ? Theme.tok.fgMuted : Theme.tok.fg
                                 }
@@ -515,7 +515,7 @@ Item {
                                         }
                                         Label {
                                             text: row.a.tag ?? ""
-                                            font.pixelSize: 10
+                                            font.pixelSize: Theme.fs(10)
                                             font.weight: Font.Bold
                                             color: Theme.tok.fgMuted
                                         }
@@ -526,7 +526,7 @@ Item {
                                 visible: !row.kid && text !== ""
                                 width: parent.width
                                 text: row.a.sub ?? ""
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -559,7 +559,7 @@ Item {
                                 width: 34
                                 horizontalAlignment: Text.AlignRight
                                 text: root.pct(row.cpu)
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgMuted
                             }
                         }
@@ -572,7 +572,7 @@ Item {
                             width: 62
                             horizontalAlignment: Text.AlignRight
                             text: row.kid ? "" : root.bytes(row.a.mem ?? 0)
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgMuted
                         }
                         Label {
@@ -584,7 +584,7 @@ Item {
                             width: 56
                             horizontalAlignment: Text.AlignRight
                             text: row.kid ? "" : row.a.energy ?? ""
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             font.weight: row.a.energy === "High" ? Font.Bold : Font.Medium
                             color: row.a.energy === "High" ? (Theme.dark ? "#E8A867" : "#B25E12") : Theme.tok.fgMuted
                         }
@@ -644,14 +644,14 @@ Item {
                             Label {
                                 width: parent.width
                                 text: root.current?.title ?? ""
-                                font.pixelSize: 15
+                                font.pixelSize: Theme.fs(15)
                                 font.weight: Font.Bold
                             }
                             Label {
                                 width: parent.width
                                 visible: text !== ""
                                 text: root.current?.cmd !== root.current?.title ? root.current?.cmd ?? "" : root.current?.sub ?? ""
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -667,14 +667,14 @@ Item {
 
                             Label {
                                 text: "CPU over the last 60 s"
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                                 color: Theme.tok.fgFaint
                             }
                             Label {
                                 anchors.right: parent.right
                                 text: root.pct(root.current?.cpu ?? 0) + " of machine"
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                             }
                         }
@@ -728,13 +728,13 @@ Item {
 
                                 Label {
                                     text: modelData[0]
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     font.weight: Font.Bold
                                     color: Theme.tok.fgFaint
                                 }
                                 Label {
                                     text: modelData[1]
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                 }
                             }
                         }
@@ -757,7 +757,7 @@ Item {
 
                             Label {
                                 text: "CHILDREN"
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: Font.Bold
                                 color: Theme.tok.fgFaint
                             }
@@ -773,12 +773,12 @@ Item {
                                     Label {
                                         text: modelData.count > 1 ? `${modelData.name} ×${modelData.count}` : modelData.name
                                         font.family: Theme.tok.fontMono
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                     }
                                     Label {
                                         anchors.right: parent.right
                                         text: root.pct(modelData.cpu)
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         color: Theme.tok.fgMuted
                                     }
                                 }
@@ -790,7 +790,7 @@ Item {
                         width: parent.width
                         text: root.current?.unit ?? ""
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fgFaint
                     }
 
@@ -825,7 +825,7 @@ Item {
                                     Label {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: modelData.l
-                                        font.pixelSize: 13
+                                        font.pixelSize: Theme.fs(13)
                                         font.weight: Font.DemiBold
                                         color: modelData.go ? Theme.tok.onAccent : Theme.tok.fg
                                     }
@@ -906,7 +906,7 @@ Item {
                                                 heat: m.watts > 0 ? m.watts.toFixed(0) + unit("W") : m.temp !== null ? Math.round(m.temp) + unit("°C") : "—"
                                             })[card.modelData];
                                     }
-                                    font.pixelSize: 20
+                                    font.pixelSize: Theme.fs(20)
                                     font.weight: Font.Bold
                                 }
                             }
@@ -955,7 +955,7 @@ Item {
                                 Label {
                                     width: 40
                                     text: "Swap"
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     color: Theme.tok.fgMuted
                                 }
                                 Rectangle {
@@ -976,7 +976,7 @@ Item {
                                     id: swapText
 
                                     text: card.m.swapTotal ? `${(card.m.swapUsed / 1e9).toFixed(1)} of ${(card.m.swapTotal / 1e9).toFixed(1)} GB, ${Math.round(card.m.swapUsed / card.m.swapTotal * 100)}%` : ""
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     color: Theme.tok.fgMuted
                                 }
                             }
@@ -1013,7 +1013,7 @@ Item {
                                         Label {
                                             width: 84
                                             text: modelData[0]
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.fs(12)
                                             color: Theme.tok.fgMuted
                                         }
                                         Rectangle {
@@ -1034,7 +1034,7 @@ Item {
                                             width: 64
                                             horizontalAlignment: Text.AlignRight
                                             text: modelData[1]
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.fs(12)
                                         }
                                     }
                                 }
@@ -1061,7 +1061,7 @@ Item {
                                         heat: !bat ? "No battery" : bat.discharging ? `On battery ${Math.round(bat.percent)}%${bat.hours ? ", about " + Math.floor(Math.round(bat.hours * 60) / 60) + " h " + Math.round(bat.hours * 60) % 60 + " at this rate" : ""}` : `Plugged in, ${Math.round(bat.percent)}%`
                                     })[card.modelData];
                             }
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }
@@ -1095,7 +1095,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData[1]
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -1157,14 +1157,14 @@ Item {
                     Label {
                         width: parent.width - 14 - 56
                         text: modelData[0]
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgMuted
                     }
                     Label {
                         width: 56
                         horizontalAlignment: Text.AlignRight
                         text: (modelData[1] / 1e9).toFixed(1) + " GB"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgMuted
                     }
                 }

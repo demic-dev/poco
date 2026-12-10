@@ -43,14 +43,14 @@ Column {
         Label {
             anchors.baseline: parent.bottom
             text: Qt.formatDate(root.today, "MMMM")
-            font.pixelSize: 15
+            font.pixelSize: Theme.fs(15)
             font.weight: Font.DemiBold
         }
         Label {
             anchors.right: parent.right
             anchors.baseline: parent.bottom
             text: root.today.getFullYear() + ", week " + root.isoWeek(root.today)
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             color: Theme.tok.fgFaint
         }
     }
@@ -75,7 +75,7 @@ Column {
                 height: 22
                 horizontalAlignment: Text.AlignHCenter
                 text: modelData
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.weight: Font.DemiBold
                 color: Theme.tok.fgFaint
             }
@@ -97,7 +97,7 @@ Column {
                 Label {
                     anchors.centerIn: parent
                     text: parent.modelData > 0 ? parent.modelData : ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: parent.isToday ? Font.Bold : Font.Medium
                     color: parent.isToday ? (Theme.skin === "glass" ? Theme.tok.onAccent : Theme.dark ? "#16171A" : "#FFFFFF") : parent.modelData < root.today.getDate() ? Theme.tok.fgFaint : Theme.tok.fg
                 }
@@ -121,7 +121,7 @@ Column {
 
         Label {
             text: "Today"
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             font.weight: Font.Bold
             color: Theme.tok.fgFaint
         }
@@ -150,13 +150,13 @@ Column {
                     Label {
                         width: parent.width
                         text: modelData.title
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.DemiBold
                     }
                     Label {
                         width: parent.width
                         text: modelData.when + "  " + modelData.source
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -165,7 +165,7 @@ Column {
         Label {
             visible: root.events.items.length === 0
             text: root.events.connected ? "Nothing today" : "No calendar connected"
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             color: Theme.tok.fgFaint
 
             Hit {

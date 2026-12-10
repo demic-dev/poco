@@ -212,7 +212,7 @@ QtObject {
     }
     // A slider over min..max that writes `key` on release, snapped to `step`.
     function cslider(l, key, min, max, step, text) {
-        const snap = f => min + Math.round(f * (max - min) / step) * step;
+        const snap = f => Math.round((min + Math.round(f * (max - min) / step) * step) * 100) / 100;
         return { t: "slider", l: l, key: key, release: true, get: () => ((win.value(key) ?? min) - min) / (max - min), text: f => text(snap(f)), set: (f, done) => Pocod.call("config.set", { key: key, value: snap(f) }, done) };
     }
     // Chips over a list in config.toml: `items` are [id, label] pairs and the ids listed are on.
@@ -776,16 +776,16 @@ QtObject {
                 grp("Colour", [
                     seg("Theme", "appearance.theme", [["Dark", "dark"], ["Light", "light"], ["Auto", "auto"]], "Auto switches at 07:00 and 19:30"),
                     { t: "accent", l: "Accent", key: "appearance.accent" },
-                    off({ t: "slider", l: "Frost" }, [.76, "76%"]),
-                    off(seg("Corners", "", ["Square", "Soft", "Round"], "Calm is always round"), "Soft")
+                    cslider("Frost", "appearance.frost", 0, 1, .01, v => Math.round(v * 100) + "%"),
+                    Theme.skin === "calm" ? off(seg("Corners", "appearance.corners", [["Square", "square"], ["Soft", "soft"], ["Round", "round"]], "Calm is always round"), "Round") : seg("Corners", "appearance.corners", [["Square", "square"], ["Soft", "soft"], ["Round", "round"]], "Only the panels' corners change")
                 ])
             ], [
                 ...root.pickNote,
                 grp("Type", [
                     root.fontPick("Interface font", "appearance.font", "Manrope"),
                     Object.assign(root.fontPick("Monospace font", "appearance.mono", "JetBrains Mono"), { mono: true }),
-                    off({ t: "slider", l: "Text size" }, [.4, "100%"]),
-                    off(seg("Density", "", ["Comfortable", "Compact"], "Row height in lists"), "Comfortable")
+                    cslider("Text size", "appearance.text", 0.9, 1.2, .05, v => Math.round(v * 100) + "%"),
+                    seg("Density", "appearance.density", [["Comfortable", "comfortable"], ["Compact", "compact"]], "Row height in lists")
                 ]),
                 grp("Motion and wallpaper", [
                     seg("Motion", "appearance.motion", [["Full", "full"], ["Reduced", "reduced"], ["Off", "off"]], Pocod.busy ? "Paused while the machine is busy" : "Reduced keeps fades, drops slides"),
@@ -803,25 +803,25 @@ QtObject {
                 ])
             ], [
                 grp("What it shows", [
-                    off({ t: "chips", l: "Segments" }, ["*Workspaces", "*Clock", "*Status", "*Unread count", "*Media", "Agent jobs"]),
+                    chips("Segments", "strip.segments", [["workspaces", "Workspaces"], ["clock", "Clock"], ["status", "Status"], ["unread", "Unread count"], ["media", "Media"]]),
                     seg("Clock", "region.clock", [["12 h", "12"], ["24 h", "24"]]),
                     sw("Show the date", "strip.date"),
-                    off(seg("On display", "", ["Focused", "Primary", "All"]), "Primary")
+                    seg("On display", "strip.screen", [["Primary", "primary"], ["Focused", "focused"]])
                 ])
             ]] },
         { group: "SHELL", icon: "search", title: "Palette", cols: [[
                 grp("Opening", [
                     { t: "key", l: "Open", get: () => root.keyOf("palette", "mod+space") },
-                    off(seg("Position", "", ["Top edge", "Centre"]), "Centre"),
-                    off(seg("Width", "", ["Narrow", "Wide", "Full"]), "Narrow"),
+                    seg("Position", "palette.position", [["Top edge", "top"], ["Centre", "centre"]]),
+                    seg("Width", "palette.width", [["Narrow", "narrow"], ["Wide", "wide"], ["Full", "full"]]),
                     sw("Preview pane", "palette.preview", "Hidden on screens under 1100 px wide")
                 ])
             ], [
                 grp("Results", [
                     cslider("Results shown", "palette.rows", 4, 12, 1, v => String(v)),
-                    off(seg("Matching", "", ["Exact", "Fuzzy", "Loose"]), "Fuzzy"),
-                    off(sw("Learn from what I pick"), true),
-                    off({ t: "chips", l: "When nothing matches" }, ["*Search notes", "*Ask Claude Code", "Web search"]),
+                    seg("Matching", "palette.matching", [["Exact", "exact"], ["Fuzzy", "fuzzy"], ["Loose", "loose"]]),
+                    sw("Learn from what I pick", "palette.learn"),
+                    sw("Search the web when nothing matches", "palette.web", "DuckDuckGo, in your browser"),
                     { t: "btn", l: "History", btn: "Clear", sub: "Recent items and learned ranking", danger: true, act: () => Pocod.call("recent.clear", {}) }
                 ])
             ]] },
@@ -848,13 +848,13 @@ QtObject {
                 grp("History", [
                     sw("Keep clipboard history", "clipboard.keep"),
                     cslider("Items kept", "clipboard.max", 10, 500, 10, v => String(v)),
-                    off(seg("Clear unpinned after", "", ["1 h", "24 h", "Never"]), "Never"),
-                    off(sw("Keep images", "", "Up to 20 MB each"), false)
+                    seg("Clear after", "clipboard.expire", [["1 h", 3600], ["24 h", 86400], ["Never", 0]], "Older copies leave the history"),
+                    sw("Keep images", "clipboard.images", "Up to 20 MB each")
                 ])
             ], [
                 grp("Privacy", [
                     sw("Skip secrets", "clipboard.skip_secrets", "Password managers mark copies as secret; they are never stored"),
-                    off(seg("Primary selection", "", ["Separate", "Merged", "Off"], "The middle-click buffer"), "Off"),
+                    seg("Primary selection", "clipboard.primary", [["Separate", "separate"], ["Merged", "merged"], ["Off", "off"]], Pocod.config.clipboard?.primary === "off" ? "Middle-click no longer pastes in GTK apps" : "The middle-click buffer"),
                     { t: "btn", l: "Everything", btn: "Clear now", danger: true, act: () => Pocod.call("clip.clear", {}) }
                 ])
             ]] },
@@ -953,6 +953,15 @@ QtObject {
                     seg("Window switcher", "windows.switcher", [["Alt+Tab", "alt"], ["Mod+Tab", "mod"], ["Off", "off"]], "Mod+Tab leaves Alt+Tab to apps")
                 ]),
                 ...root.niriNote,
+                grp("Windows", [
+                    nslider("Corner radius", "layout.radius", 0, 24, 1, v => `${v} px`),
+                    nslider("Gaps", "layout.gaps", 0, 32, 2, v => `${v} px`),
+                    nseg("Focus ring", "layout.focus_ring", [["Off", "off"], ["Thin", "thin"], ["Bold", "bold"]]),
+                    nseg("Center focused column", "layout.center", [["Never", "never"], ["Overflow", "on-overflow"], ["Always", "always"]]),
+                    nsw("Focus follows mouse", "input.focus_follows_mouse"),
+                    { t: "value", l: "Everything else", v: "config.kdl", mono: true, chev: true, act: root.openNiri }
+                ])
+            ], [
                 ...root.pickNote,
                 grp("Workspaces", [
                     sw("Name workspaces", "strip.names", "Show names instead of numbers in the strip"),
@@ -961,14 +970,6 @@ QtObject {
                                     root.win.device = { workspace: name };
                                 } })) },
                     { t: "field", l: "Add a workspace", sub: "niri adds and removes the others as you use them.", v: root.workspaceDraft.name, hint: "A name", rev: root.added, set: v => root.workspaceDraft.name = v, done: root.addWorkspace, live: () => root.waiting === "workspace" ? { sub: "Adding…", tone: "waiting" } : ({}) }
-                ]),
-                grp("Windows", [
-                    nslider("Corner radius", "layout.radius", 0, 24, 1, v => `${v} px`),
-                    nslider("Gaps", "layout.gaps", 0, 32, 2, v => `${v} px`),
-                    nseg("Focus ring", "layout.focus_ring", [["Off", "off"], ["Thin", "thin"], ["Bold", "bold"]]),
-                    nseg("Center focused column", "layout.center", [["Never", "never"], ["Overflow", "on-overflow"], ["Always", "always"]]),
-                    nsw("Focus follows mouse", "input.focus_follows_mouse"),
-                    { t: "value", l: "Everything else", v: "config.kdl", mono: true, chev: true, act: root.openNiri }
                 ])
             ]] },
         { group: "HARDWARE", icon: "monitor", title: "Displays", cap: "A change in resolution or scale asks “Keep these settings?” and reverts after 15 s if you can’t see to answer.", cols: [[
@@ -1157,8 +1158,8 @@ QtObject {
             ]] },
         { group: "SYSTEM", icon: "eye", title: "Accessibility", cols: [[
                 grp("Seeing", [
-                    off(sw("Reduce transparency"), false),
-                    off(sw("High contrast"), false),
+                    sw("Reduce transparency", "accessibility.solid", "Glass becomes solid; colours stay the same"),
+                    sw("High contrast", "accessibility.contrast"),
                     sw("Thicker focus ring", "accessibility.thick_focus"),
                     { t: "value", l: "Reduce motion", v: "from Appearance", chev: true, act: () => root.win.go("Appearance") }
                 ])

@@ -51,7 +51,7 @@ Rectangle {
 
                     anchors.centerIn: parent
                     text: option.modelData[0]
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: option.on ? Font.Bold : Font.Medium
                     color: option.on ? Theme.tok.fg : Theme.tok.fgMuted
                 }

@@ -81,7 +81,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, 180)
             text: Privacy.uses.find(u => u.kind === root.kind)?.app ?? ""
-            font.pixelSize: 11
+            font.pixelSize: Theme.fs(11)
             font.weight: Font.DemiBold
         }
     }

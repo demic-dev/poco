@@ -177,7 +177,7 @@ PanelWindow {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.step === "verify" ? "Pair with " + root.name : root.step === "done" ? root.name + " is paired" : "Pair a phone"
-                font.pixelSize: 14
+                font.pixelSize: Theme.fs(14)
                 font.weight: root.glass ? Font.Bold : Font.DemiBold
             }
         }
@@ -202,7 +202,7 @@ PanelWindow {
                 text: root.step === "verify" ? "Check that " + root.name + " shows the same code." : "Open KDE Connect on Android or Tether on iPhone, on the same Wi-Fi."
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 lineHeight: 19
                 lineHeightMode: Text.FixedHeight
                 color: Theme.tok.fgMuted
@@ -251,7 +251,7 @@ PanelWindow {
                                 }
                                 Label {
                                     text: modelData.via
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     color: Theme.tok.fgFaint
                                 }
                             }
@@ -283,7 +283,7 @@ PanelWindow {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.why
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgMuted
                 }
             }
@@ -302,7 +302,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     text: root.code
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 26
+                    font.pixelSize: Theme.fs(26)
                     font.weight: Font.Medium
                     font.letterSpacing: 26 * .12
                 }
@@ -450,7 +450,7 @@ PanelWindow {
 
             anchors.centerIn: parent
             text: pill.label
-            font.pixelSize: pill.height > 40 ? 14 : 13
+            font.pixelSize: Theme.fs(pill.height > 40 ? 14 : 13)
             font.weight: pill.go ? Font.Bold : Font.DemiBold
             color: pill.go ? root.goFg : Theme.tok.fg
         }

@@ -93,7 +93,7 @@ PanelWindow {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Point at any piece of poco"
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 font.weight: Font.DemiBold
             }
             Key {
@@ -128,7 +128,7 @@ PanelWindow {
                 Label {
                     Layout.fillWidth: true
                     text: root.piece?.name ?? ""
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fs(14)
                     font.weight: Font.Bold
                 }
                 DevMark {}
@@ -165,7 +165,7 @@ PanelWindow {
                         Layout.fillWidth: index % 2 === 1
                         text: modelData
                         font.family: index % 2 === 1 ? Theme.tok.fontMono : Theme.tok.fontUi
-                        font.pixelSize: index % 2 === 1 ? 11 : 12
+                        font.pixelSize: Theme.fs(index % 2 === 1 ? 11 : 12)
                         color: index % 2 === 1 ? Theme.tok.fg : Theme.tok.fgFaint
                     }
                 }
@@ -226,7 +226,7 @@ PanelWindow {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.text
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.weight: Font.DemiBold
             }
             Key {

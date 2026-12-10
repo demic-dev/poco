@@ -268,7 +268,7 @@ PanelWindow {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.video ? "Record" : "Capture"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.Bold
                         color: root.video ? (Theme.dark && root.glass ? "#1A0E0C" : "#FFFFFF") : Theme.tok.onAccent
                     }
@@ -306,7 +306,7 @@ PanelWindow {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.why
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgMuted
             }
         }
@@ -363,7 +363,7 @@ PanelWindow {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: cell.label
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 font.weight: cell.option ? Font.Normal : Font.DemiBold
                 color: cell.option ? Theme.tok.fg : cell.on ? (root.glass && cell.ring ? Theme.tok.fg : cell.onFg) : cell.ring ? Theme.tok.fg : Theme.tok.fgMuted
             }
@@ -371,7 +371,7 @@ PanelWindow {
                 visible: cell.value !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: cell.value
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: cell.on ? Theme.tok.accent : Theme.tok.fgFaint
             }
             Key {

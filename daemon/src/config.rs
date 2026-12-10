@@ -12,11 +12,20 @@ wallpaper = ""
 keys = "pc"
 font = ""
 mono = ""
+frost = 0.5
+corners = "soft"
+text = 1.0
+density = "comfortable"
 
 [palette]
 off = []
 preview = true
 rows = 8
+position = "centre"
+width = "narrow"
+matching = "fuzzy"
+learn = true
+web = false
 
 [control]
 order = ["wifi", "bt", "dnd", "power", "espresso", "night", "volume", "mic", "brightness", "media"]
@@ -27,6 +36,8 @@ mode = "hidden"
 edge = true
 date = true
 names = false
+segments = ["workspaces", "clock", "status", "unread", "media"]
+screen = "primary"
 
 [region]
 clock = "24"
@@ -64,6 +75,9 @@ through = ["critical"]
 keep = true
 max = 100
 skip_secrets = true
+expire = 0
+images = false
+primary = "separate"
 
 [power]
 saver_below = false
@@ -84,6 +98,8 @@ names = false
 
 [accessibility]
 thick_focus = false
+solid = false
+contrast = false
 
 [nightlight]
 schedule = "sun"
@@ -140,6 +156,13 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("appearance.theme", &["dark", "light", "auto"]),
     ("appearance.motion", &["full", "reduced", "off"]),
     ("appearance.keys", &["pc", "mac"]),
+    ("appearance.corners", &["square", "soft", "round"]),
+    ("appearance.density", &["comfortable", "compact"]),
+    ("palette.position", &["centre", "top"]),
+    ("palette.width", &["narrow", "wide", "full"]),
+    ("palette.matching", &["exact", "fuzzy", "loose"]),
+    ("strip.screen", &["primary", "focused"]),
+    ("clipboard.primary", &["separate", "merged", "off"]),
     ("capture.format", &["png", "jpg"]),
     ("capture.video", &["mp4", "webm", "gif"]),
     ("strip.mode", &["hidden", "events", "always"]),
@@ -477,10 +500,47 @@ fn validate(config: &Value) -> Vec<String> {
         "privacy.dot",
         "privacy.names",
         "accessibility.thick_focus",
+        "accessibility.solid",
+        "accessibility.contrast",
+        "palette.learn",
+        "palette.web",
+        "clipboard.images",
     ] {
         if !get(config, key).is_boolean() {
             problems.push(format!("{key}: expected true or false"));
         }
+    }
+    if !get(config, "appearance.frost")
+        .as_f64()
+        .is_some_and(|v| (0.0..=1.0).contains(&v))
+    {
+        problems.push("appearance.frost: expected a number from 0 to 1".into());
+    }
+    if !get(config, "appearance.text")
+        .as_f64()
+        .is_some_and(|v| (0.9..=1.2).contains(&v))
+    {
+        problems.push("appearance.text: expected a number from 0.9 to 1.2".into());
+    }
+    const SEGMENTS: &[&str] = &["workspaces", "clock", "status", "unread", "media"];
+    if !get(config, "strip.segments")
+        .as_array()
+        .is_some_and(|items| {
+            items
+                .iter()
+                .all(|i| i.as_str().is_some_and(|s| SEGMENTS.contains(&s)))
+        })
+    {
+        problems.push(format!(
+            "strip.segments: expected a list from {}",
+            SEGMENTS.join(", ")
+        ));
+    }
+    if !get(config, "clipboard.expire")
+        .as_u64()
+        .is_some_and(|s| [0, 3600, 86400].contains(&s))
+    {
+        problems.push("clipboard.expire: expected 3600 or 86400 seconds, or 0 for never".into());
     }
     if !get(config, "palette.rows")
         .as_u64()
@@ -690,6 +750,12 @@ mod tests {
             "[clipboard]\nmax = 5\n",
             "[notifications]\nthrough = [\"all\"]\n",
             "[nightlight]\nwarmth = 4050\n",
+            "[appearance]\ntext = 2\n",
+            "[appearance]\nfrost = 1.5\n",
+            "[appearance]\ncorners = \"sharp\"\n",
+            "[strip]\nsegments = [\"clock\", \"agents\"]\n",
+            "[clipboard]\nexpire = 5\n",
+            "[palette]\nmatching = \"close\"\n",
         ] {
             assert!(load(bad).is_err(), "{bad}");
         }

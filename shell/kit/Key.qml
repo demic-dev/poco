@@ -32,7 +32,7 @@ Row {
                 anchors.centerIn: parent
                 text: cap.label
                 font.family: Theme.tok.fontUi
-                font.pixelSize: /^[⌘⌃⌥⇧]$/.test(cap.label) ? 12 : 11
+                font.pixelSize: Theme.fs(/^[⌘⌃⌥⇧]$/.test(cap.label) ? 12 : 11)
                 font.weight: Font.DemiBold
                 color: root.color
             }

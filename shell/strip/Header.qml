@@ -31,6 +31,8 @@ Item {
 
     // Tray items in the strip: strip.tray.shown ([] for none), or the first four while it's unset.
     readonly property var trayItems: SystemTray.items.values
+    // Peek strip › Segments: the ones listed show.
+    readonly property var segments: Pocod.config.strip?.segments ?? ["workspaces", "clock", "status", "unread", "media"]
     readonly property var shownIds: Pocod.config.strip?.tray?.shown ?? trayItems.slice(0, 4).map(i => i.id)
     readonly property var shownTray: trayItems.filter(i => shownIds.includes(i.id))
     readonly property int hiddenTray: trayItems.length - shownTray.length
@@ -72,6 +74,7 @@ Item {
 
         // Wide is the current workspace, urgent ones take the urgent colour.
         Item {
+            visible: root.segments.includes("workspaces")
             implicitWidth: workspaceRow.implicitWidth
             implicitHeight: workspaceRow.implicitHeight
 
@@ -109,7 +112,7 @@ Item {
                             visible: parent.named
                             anchors.centerIn: parent
                             text: parent.modelData.name || String(parent.index + 1)
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.DemiBold
                             color: parent.modelData.urgent ? Theme.tok.urgent : parent.modelData.active ? Theme.tok.fg : Theme.tok.fgFaint
                         }
@@ -134,7 +137,7 @@ Item {
         Label {
             Layout.maximumWidth: Math.max(0, Math.min(360, clockSegment.x - x - 14))
             text: root.title
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
             color: Theme.tok.fgMuted
         }
 
@@ -214,7 +217,7 @@ Item {
                             visible: root.hiddenTray > 0
                             anchors.verticalCenter: parent.verticalCenter
                             text: "+" + root.hiddenTray
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.Bold
                             color: Theme.tok.fgFaint
                         }
@@ -266,13 +269,13 @@ Item {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: hotChip.hot ? (DesktopEntries.heuristicLookup(hotChip.hot.name)?.name ?? hotChip.hot.name) : ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: hotChip.hot ? `CPU ${Math.round(hotChip.hot.cpu)}% for ${hotChip.hot.minutes} min` : ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
                 Spark {
@@ -318,13 +321,13 @@ Item {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: restartChip.item?.name ?? ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: restartChip.item?.status ?? ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -372,6 +375,7 @@ Item {
         }
 
         Row {
+            visible: root.segments.includes("status")
             // While Espresso is on, so you never forget the laptop won't sleep.
             StatusIcon {
                 visible: Pocod.controls.espresso.mode > 0
@@ -466,7 +470,7 @@ Item {
 
                         anchors.verticalCenter: parent.verticalCenter
                         text: Math.round(root.battery.percentage * 100) + "%" + (low && minutes > 0 ? `  about ${minutes} min` : "")
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.DemiBold
                         color: low ? Theme.tok.urgent : Theme.tok.fg
                     }
@@ -478,6 +482,7 @@ Item {
         Segment {
             id: unreadSegment
 
+            visible: root.segments.includes("unread")
             filled: true
             onClicked: root.column("notifications")
             onRightClicked: root.chipMenu("notifications", unreadSegment.mapToItem(null, 0, 0).x)
@@ -503,7 +508,7 @@ Item {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Pocod.unread
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.Bold
                 }
             }
@@ -514,6 +519,7 @@ Item {
     Segment {
         id: clockSegment
 
+        visible: root.segments.includes("clock")
         anchors.centerIn: parent
         onClicked: root.column("calendar")
 
@@ -527,14 +533,14 @@ Item {
         Label {
             anchors.verticalCenter: parent.verticalCenter
             text: (Pocod.config.strip?.date ?? true ? Qt.formatDate(Clock.now, "ddd d MMM") + "  " : "") + Clock.time(Clock.now)
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
             font.weight: Font.DemiBold
         }
     }
 
     // The player's chip, beside the clock while something plays or is paused (HMedia).
     Rectangle {
-        visible: Media.showing
+        visible: Media.showing && root.segments.includes("media")
 
         Inspectable {
             name: "Peek strip › media chip"
@@ -586,7 +592,7 @@ Item {
                 // Long titles and artists elide, so the state icon always shows.
                 width: Math.min(implicitWidth, 160)
                 text: Media.active?.trackTitle ?? ""
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.weight: Font.DemiBold
             }
             Label {
@@ -594,7 +600,7 @@ Item {
                 visible: text !== ""
                 width: Math.min(implicitWidth, 100)
                 text: Media.active?.trackArtist ?? ""
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
             Icon {

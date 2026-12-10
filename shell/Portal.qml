@@ -129,13 +129,13 @@ PanelWindow {
                     }
                     Label {
                         text: root.kind === "apps" ? (root.req?.file || root.req?.uri || "This file").replace(/^.*\//, "") : root.appName
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.Bold
                     }
                     Label {
                         Layout.fillWidth: true
                         text: ({ open: root.req?.directory ? "wants a folder" : root.req?.multiple ? "wants to open files" : "wants to open a file", save: "wants to save a file", apps: "open with", cast: "wants to see your screen", print: "wants to print", access: "", background: "", account: "" })[root.kind] ?? ""
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: Theme.tok.fgMuted
                     }
                     DevMark {}
@@ -144,7 +144,7 @@ PanelWindow {
                     }
                     Label {
                         text: "poco"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.DemiBold
                         color: Theme.tok.fgFaint
                     }
@@ -323,7 +323,7 @@ PanelWindow {
                 Label {
                     visible: op.saving
                     text: "Name"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgMuted
                 }
                 Rectangle {
@@ -353,7 +353,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !op.saving && !op.pathMode
                         text: root.tilde(op.folder).split("/").filter(s => s).join(" › ") || "/"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: Theme.tok.fgMuted
                     }
                     TextInput {
@@ -365,7 +365,7 @@ PanelWindow {
                         focus: true
                         text: op.saving ? (root.req.name ?? "Untitled") : ""
                         font.family: op.pathMode ? Theme.tok.fontMono : Theme.tok.fontUi
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.fs(14)
                         color: Theme.tok.fg
                         selectionColor: Qt.alpha(Theme.tok.accent, root.glass ? .4 : .3)
                         selectedTextColor: Theme.tok.fg
@@ -432,7 +432,7 @@ PanelWindow {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: op.filters[op.filter]?.name ?? ""
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             font.weight: Font.DemiBold
                         }
                         Icon {
@@ -534,7 +534,7 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: placesCol.width - 45
                                 text: parent.parent.modelData[1]
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: parent.parent.here ? Font.Bold : Font.Medium
                             }
                         }
@@ -561,21 +561,21 @@ PanelWindow {
                     Label {
                         width: parent.width - 200
                         text: op.saving ? "Save in " + (root.tilde(op.folder).split("/").filter(s => s).join(" › ") || "/") : "Name"
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         font.weight: Font.Bold
                         color: Theme.tok.fgFaint
                     }
                     Label {
                         width: 80
                         text: "Size"
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         font.weight: Font.Bold
                         color: Theme.tok.fgFaint
                     }
                     Label {
                         width: 90
                         text: "Modified"
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         font.weight: Font.Bold
                         color: Theme.tok.fgFaint
                     }
@@ -649,20 +649,20 @@ PanelWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: parent.width - 52
                                     text: fileRow.modelData.name
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     font.weight: fileRow.sel ? Font.Bold : Font.Medium
                                 }
                             }
                             Label {
                                 width: 80
                                 text: fileRow.modelData.dir ? "" : op.size(fileRow.modelData.size)
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                             Label {
                                 width: 90
                                 text: op.when(fileRow.modelData.modified)
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                             Icon {
@@ -678,7 +678,7 @@ PanelWindow {
                     visible: op.rows.length === 0
                     anchors.centerIn: parent
                     text: field.text !== "" && !op.pathMode && !op.saving ? `Nothing here matches “${field.text}”` : "This folder is empty"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -707,7 +707,7 @@ PanelWindow {
                     Label {
                         Layout.fillWidth: true
                         text: "A file with this name is already there."
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                     }
                     SmallButton {
                         text: "Keep both"
@@ -761,7 +761,7 @@ PanelWindow {
                     Label {
                         width: parent.width
                         text: op.current?.name ?? ""
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.Bold
                         wrapMode: Text.WrapAnywhere
                         maximumLineCount: 2
@@ -769,13 +769,13 @@ PanelWindow {
                     Label {
                         visible: !!op.current && !op.current.dir
                         text: op.current ? op.size(op.current.size) : ""
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgMuted
                     }
                     Label {
                         visible: !!op.current
                         text: !op.current ? "" : "Modified " + (op.when(op.current.modified).includes(":") ? "today" : op.when(op.current.modified).toLowerCase()) + ", " + Clock.time(op.current.modified)
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -876,12 +876,12 @@ PanelWindow {
 
                                 Label {
                                     text: parent.parent.parent.entry?.name ?? parent.parent.parent.modelData
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     font.weight: Font.Bold
                                 }
                                 Label {
                                     text: parent.parent.parent.modelData === root.req.last ? "Usual for this kind of file" : "Installed"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     color: Theme.tok.fgFaint
                                 }
                             }
@@ -901,7 +901,7 @@ PanelWindow {
                         Layout.fillWidth: true
                         leftPadding: 10
                         text: "Always use for " + (root.req.type ?? "").replace(/^.*\//, "").replace(/^vnd\.oasis\.opendocument\./, "")
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                     }
                     Switch {
                         on: ap.always
@@ -988,7 +988,7 @@ PanelWindow {
                     wrapMode: Text.Wrap
                     textFormat: Text.StyledText
                     text: ask.bg ? `<b>${root.appName}</b> wants to keep running after you close it` : ask.account ? `<b>${root.appName}</b> wants your name and picture` : `<b>${root.appName}</b> ${({ camera: "wants to use your camera", mic: "wants to use your microphone", globe: "wants your location" })[ask.icon] ?? (root.req.title || "wants access").replace(/^./, c => c.toLowerCase())}`
-                    font.pixelSize: 15
+                    font.pixelSize: Theme.fs(15)
                 }
                 Label {
                     visible: text !== ""
@@ -996,7 +996,7 @@ PanelWindow {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     text: ask.account ? (root.req.reason ?? "") : [root.req.subtitle, root.req.body].filter(x => x).join(" ")
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgMuted
                 }
                 // The camera's place: Quickshell has no camera preview, so it shows where it would be.
@@ -1038,20 +1038,20 @@ PanelWindow {
                             anchors.centerIn: parent
                             visible: !(ask.picture && !!root.req.picture)
                             text: (root.req.name ?? "?").slice(0, 1).toUpperCase()
-                            font.pixelSize: 22
+                            font.pixelSize: Theme.fs(22)
                             font.weight: Font.Bold
                         }
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: root.req.name ?? ""
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.fs(14)
                         font.weight: Font.Bold
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: (root.req.user ?? "") + "@" + (root.req.host ?? "")
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -1066,7 +1066,7 @@ PanelWindow {
                         Label {
                             Layout.fillWidth: true
                             text: parent.modelData.label
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                         }
                         Segmented {
                             visible: parent.modelData.options.length > 0
@@ -1096,7 +1096,7 @@ PanelWindow {
                     Label {
                         Layout.fillWidth: true
                         text: ask.bg ? "Also start at login" : "Include picture"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                     }
                     Switch {
                         on: ask.bg ? ask.login : ask.picture
@@ -1243,12 +1243,12 @@ PanelWindow {
 
                             Label {
                                 text: pr.list[pr.printer]?.name ?? "No printer found"
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.Bold
                             }
                             Label {
                                 text: pr.list.length === 0 ? "CUPS lists none" : pr.list[pr.printer]?.state ?? ""
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -1293,7 +1293,7 @@ PanelWindow {
                             x: 12
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.modelData.name + "  ·  " + parent.modelData.state
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                         }
                         FocusRing {}
                     }
@@ -1311,7 +1311,7 @@ PanelWindow {
                     Label {
                         Layout.fillWidth: true
                         text: "Which"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: Theme.tok.fgMuted
                     }
                     Rectangle {
@@ -1331,7 +1331,7 @@ PanelWindow {
                             text: "1-3"
                             activeFocusOnTab: true
                             font.family: Theme.tok.fontMono
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fg
                             Ibeam {}
                         }
@@ -1355,7 +1355,7 @@ PanelWindow {
                     Label {
                         Layout.fillWidth: true
                         text: "Copies"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                     }
                     SmallButton {
                         text: "−"
@@ -1365,7 +1365,7 @@ PanelWindow {
                         Layout.preferredWidth: 28
                         horizontalAlignment: Text.AlignHCenter
                         text: pr.copies
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.Bold
                     }
                     SmallButton {
@@ -1581,7 +1581,7 @@ PanelWindow {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: parent.width - 22
                                         text: tile.modelData.title
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         font.weight: Font.DemiBold
                                     }
                                 }
@@ -1592,7 +1592,7 @@ PanelWindow {
                 Label {
                     visible: ca.items.length === 0
                     text: ca.tab === "window" ? "No windows to share" : "No screens found"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgFaint
                 }
                 Rectangle {
@@ -1621,7 +1621,7 @@ PanelWindow {
                                     x: 12
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: parent.modelData[0]
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                 }
                                 Switch {
                                     anchors.right: parent.right
@@ -1682,7 +1682,7 @@ PanelWindow {
 
             Label {
                 text: footer.note
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: footer.noteDim ? Theme.tok.fgFaint : Theme.tok.fgMuted
                 opacity: footer.noteDim ? .6 : 1
                 activeFocusOnTab: footer.noteLink && footer.note !== ""
@@ -1712,7 +1712,7 @@ PanelWindow {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: footer.hint
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -1766,7 +1766,7 @@ PanelWindow {
 
             anchors.centerIn: parent
             text: big.text
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
             font.weight: big.go || big.danger ? Font.Bold : Font.DemiBold
             color: big.go ? root.goFg : big.danger ? (root.glass ? (Theme.dark ? "#1A0E0C" : "#FFFFFF") : Theme.tok.urgent) : Theme.tok.fg
         }
@@ -1800,7 +1800,7 @@ PanelWindow {
 
             anchors.centerIn: parent
             text: small.text
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             font.weight: Font.DemiBold
         }
         FocusRing {}
@@ -1852,7 +1852,7 @@ PanelWindow {
         Label {
             Layout.fillWidth: true
             text: choice.label
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
         }
         Segmented {
             options: choice.options
@@ -1916,7 +1916,7 @@ PanelWindow {
 
                         anchors.centerIn: parent
                         text: option.modelData[0]
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: option.on ? Font.Bold : Font.Medium
                         color: option.on ? Theme.tok.fg : Theme.tok.fgMuted
                     }

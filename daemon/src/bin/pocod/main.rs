@@ -61,7 +61,11 @@ pub struct State {
     mutes: Vec<Mute>,
     mutes_path: PathBuf,
     bus: Option<zbus::Connection>,
-    clipboard: Vec<String>,
+    clipboard: Vec<pocod::Clip>,
+    clip_images: Vec<run::ClipImage>,
+    /// The clipboard watchers running, and whether they include images and the primary selection.
+    clip_watchers: Vec<tokio::task::JoinHandle<()>>,
+    clip_mode: (bool, bool),
     /// The secret last copied (a one-time code), which clipboard history never keeps.
     secret: Option<String>,
     recent_path: PathBuf,
@@ -151,6 +155,9 @@ async fn run() -> Result<(), String> {
         mutes_path: state_dir.join("mutes.json"),
         bus: None,
         clipboard: Vec::new(),
+        clip_images: Vec::new(),
+        clip_watchers: Vec::new(),
+        clip_mode: (false, false),
         secret: None,
         recent: read(&state_dir.join("recent.json"))
             .ok()
@@ -258,7 +265,6 @@ async fn session_services(state: &Shared, events: &Events) {
         Ok(conn) => state.lock().await.portal_bus = Some(conn),
         Err(e) => eprintln!("pocod: system dialogs are off: {e}"),
     }
-    tokio::spawn(run::watch_clipboard(state.clone()));
     tokio::spawn(bus::watch_schedule(state.clone(), events.clone()));
     tokio::spawn(apply::watch(state.clone()));
     match zbus::Connection::system().await {
@@ -351,9 +357,12 @@ async fn reload(state: &Shared, events: &Events) {
     session::apply_config(&mut st).await;
     if st.config["clipboard"]["keep"] == false {
         st.clipboard.clear();
+        st.clip_images.clear();
     }
     let max = st.config["clipboard"]["max"].as_u64().unwrap_or(100) as usize;
     st.clipboard.truncate(max);
+    run::expire(&mut st);
+    run::watchers(state, &mut st);
     st.themes.notify_one();
     let _ = events.send(config_event(&st).to_string());
 }
@@ -674,10 +683,33 @@ async fn handle(
                 }
             }
         }
-        "clip.list" => json!({ "items": state.lock().await.clipboard }),
+        "clip.list" => {
+            json!({ "items": state.lock().await.clipboard.iter().map(|c| &c.text).collect::<Vec<_>>() })
+        }
+        "clip.images" => json!({ "items": state.lock().await.clip_images.iter().map(|i| json!({
+            "id": i.id, "mime": i.mime, "path": i.path, "bytes": i.bytes, "time": i.time,
+        })).collect::<Vec<_>>() }),
         "clip.clear" => {
-            state.lock().await.clipboard.clear();
+            let mut st = state.lock().await;
+            st.clipboard.clear();
+            st.clip_images.clear();
             json!({ "ok": true })
+        }
+        "clip.copy_image" => {
+            let found = state
+                .lock()
+                .await
+                .clip_images
+                .iter()
+                .find(|i| i.id == req["image"])
+                .map(|i| (i.path.clone(), i.mime.clone()));
+            match found {
+                None => json!({ "error": "That image is gone" }),
+                Some((path, mime)) => match run::copy_image(&path, &mime).await {
+                    Ok(()) => json!({ "ok": true }),
+                    Err(e) => json!({ "error": e }),
+                },
+            }
         }
         "clip.copy" => match run::copy(req["text"].as_str().unwrap_or_default()).await {
             Ok(()) => json!({ "ok": true }),

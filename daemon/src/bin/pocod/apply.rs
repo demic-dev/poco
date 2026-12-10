@@ -61,6 +61,7 @@ struct Want {
     pointer_outline: String,
     hide_typing: bool,
     hide_still: u64,
+    primary_paste: bool,
     /// The `[keys]` table as JSON text, so the wanted state stays comparable.
     keys: String,
 }
@@ -89,6 +90,7 @@ fn wanted(st: &State) -> Want {
         pointer_outline: ps("outline"),
         hide_typing: ptr["hide_typing"].as_bool().unwrap_or(true),
         hide_still: ptr["hide_still"].as_u64().unwrap_or(1),
+        primary_paste: st.config["clipboard"]["primary"] != "off",
         keys: st.config["keys"].to_string(),
     }
 }
@@ -183,6 +185,10 @@ async fn apply(want: &Want, dark_changed: bool) {
         (
             "/org/gnome/desktop/interface/cursor-size",
             want.pointer_size.to_string(),
+        ),
+        (
+            "/org/gnome/desktop/interface/gtk-enable-primary-paste",
+            want.primary_paste.to_string(),
         ),
     ] {
         if let Err(e) = Command::new("dconf")

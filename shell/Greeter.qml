@@ -236,7 +236,7 @@ PanelWindow {
                 id: clockLabel
 
                 text: Clock.time(Clock.now)
-                font.pixelSize: 200
+                font.pixelSize: Theme.fs(200)
                 font.weight: Font.Normal
                 font.letterSpacing: -8
                 color: root.clockColor
@@ -244,7 +244,7 @@ PanelWindow {
             Label {
                 leftPadding: 9
                 text: Qt.formatDate(Clock.now, "dddd, d MMMM")
-                font.pixelSize: 30
+                font.pixelSize: Theme.fs(30)
                 font.weight: Font.Medium
                 color: root.clockSub
             }
@@ -270,7 +270,7 @@ PanelWindow {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.modelData[1]
-                            font.pixelSize: 22
+                            font.pixelSize: Theme.fs(22)
                             font.weight: Font.DemiBold
                             color: root.clockSub
                         }
@@ -296,7 +296,7 @@ PanelWindow {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.state.host
-                font.pixelSize: 15
+                font.pixelSize: Theme.fs(15)
                 font.weight: Font.DemiBold
                 color: root.clockColor
             }
@@ -324,7 +324,7 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: UPower.displayDevice.isLaptopBattery
                 text: Math.round(UPower.displayDevice.percentage * 100) + "%"
-                font.pixelSize: 14
+                font.pixelSize: Theme.fs(14)
                 font.weight: Font.DemiBold
                 color: root.clockSub
             }
@@ -377,7 +377,7 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: parent.parent.modelData.name
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: parent.parent.on ? Font.Bold : Font.DemiBold
                             }
                             Key {
@@ -431,7 +431,7 @@ PanelWindow {
                                 Label {
                                     anchors.centerIn: parent
                                     text: parent.parent.parent.modelData.other ? "+" : parent.parent.parent.modelData.name.charAt(0).toUpperCase()
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     font.weight: Font.Bold
                                     color: parent.parent.parent.on ? "#FFFFFF" : Theme.tok.fg
                                 }
@@ -439,7 +439,7 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: parent.parent.modelData.name
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: parent.parent.on ? Font.Bold : Font.Medium
                             }
                         }
@@ -482,7 +482,7 @@ PanelWindow {
                         Label {
                             anchors.centerIn: parent
                             text: root.who?.other ? "+" : (root.who?.name ?? "?").charAt(0).toUpperCase()
-                            font.pixelSize: 19
+                            font.pixelSize: Theme.fs(19)
                             font.weight: Font.Bold
                             color: "#FFFFFF"
                         }
@@ -493,7 +493,7 @@ PanelWindow {
 
                         Label {
                             text: root.who?.other ? (root.typedName || (root.typing ? "Type a name" : "Other…")) : root.who?.name ?? ""
-                            font.pixelSize: 16
+                            font.pixelSize: Theme.fs(16)
                             font.weight: Font.Bold
                             color: root.typing && root.typedName === "" ? Theme.tok.fgFaint : Theme.tok.fg
                         }
@@ -501,7 +501,7 @@ PanelWindow {
                             width: parent.width
                             visible: text !== ""
                             text: root.resting ? "Try again in 0:" + String(Math.ceil((root.restUntil - root.now) / 1000)).padStart(2, "0") : root.wrong ? "Wrong password." + (root.keyboard.caps ? " Caps Lock is on." : "") : root.message !== "" ? root.message : root.current && root.current.account !== "self" ? root.current.name : ""
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: root.wrong ? Theme.tok.urgent : Theme.tok.fgFaint
                         }
                     }
@@ -577,7 +577,7 @@ PanelWindow {
                         width: parent.width - 48 - 150
                         text: root.resting ? "Locked for a moment" : root.current && root.current.account !== "self" ? "No password needed" : root.showPassword ? root.password : "•".repeat(root.password.length)
                         font.family: root.showPassword || root.resting ? Theme.tok.fontUi : Theme.tok.fontMono
-                        font.pixelSize: root.showPassword || root.resting ? 17 : 18
+                        font.pixelSize: Theme.fs(root.showPassword || root.resting ? 17 : 18)
                         font.letterSpacing: root.showPassword || root.resting ? 0 : 5
                         color: root.resting || (root.current && root.current.account !== "self") ? Theme.tok.fgFaint : Theme.tok.fg
                     }
@@ -674,7 +674,7 @@ PanelWindow {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData[1]
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     font.weight: Font.DemiBold
                                     color: Theme.tok.fgMuted
                                 }

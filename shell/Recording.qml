@@ -152,7 +152,7 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.clock(root.seconds)
                 font.family: Theme.tok.fontMono
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.weight: Font.Bold
             }
             Icon {
@@ -227,7 +227,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     text: root.short(root.done?.seconds ?? 0)
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fs(10)
                     color: "#FFFFFF"
                 }
             }
@@ -254,14 +254,14 @@ PanelWindow {
                 }
                 Label {
                     text: root.video ? "Recording saved" : "Screenshot copied"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.Bold
                 }
             }
             Label {
                 width: parent.width
                 text: !root.done ? "" : root.video ? root.homeless(root.done.path) + " " + (root.done.bytes / 1e6).toFixed(1) + " MB" : root.done.saved === false ? "Not saved" : "Saved to " + root.homeless(root.done.path.slice(0, root.done.path.lastIndexOf("/")))
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
             Flow {
@@ -302,7 +302,7 @@ PanelWindow {
         Label {
             anchors.verticalCenter: parent.verticalCenter
             text: hint.label
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             color: Theme.tok.fgMuted
         }
         TapHandler {

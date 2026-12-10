@@ -348,14 +348,14 @@ PanelWindow {
                             Label {
                                 anchors.centerIn: parent
                                 text: "‹"
-                                font.pixelSize: 14
+                                font.pixelSize: Theme.fs(14)
                                 color: Theme.tok.fgMuted
                             }
                         }
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.level?.title ?? ""
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             font.weight: Font.Bold
                         }
                     }
@@ -401,7 +401,7 @@ PanelWindow {
                             x: 31
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.filter !== "" ? root.filter : "Type to filter"
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             color: root.filter !== "" ? Theme.tok.fg : Theme.tok.fgFaint
                         }
                         Rectangle {
@@ -417,7 +417,7 @@ PanelWindow {
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.filter !== "" ? `${root.entries.length} of ${root.total}` : "or just type"
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             color: Theme.tok.fgFaint
                         }
                     }
@@ -429,7 +429,7 @@ PanelWindow {
                     height: visible ? 32 : 0
                     verticalAlignment: Text.AlignVCenter
                     text: "Nothing matches"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgMuted
                 }
 
@@ -484,7 +484,7 @@ PanelWindow {
                                         Label {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             text: tile.modelData.label
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.fs(11)
                                             font.weight: Font.DemiBold
                                             color: tile.fg
                                         }
@@ -512,7 +512,7 @@ PanelWindow {
                             x: 10
                             y: 8
                             text: (entry.e.head ?? "").toUpperCase()
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.Bold
                             font.letterSpacing: 0.42
                             color: Theme.tok.fgFaint
@@ -568,14 +568,14 @@ PanelWindow {
                                             return esc(t);
                                         return esc(t.slice(0, entry.e.at)) + "<b><font color=\"" + Theme.tok.accent + "\">" + esc(t.substr(entry.e.at, entry.e.len)) + "</font></b>" + esc(t.slice(entry.e.at + entry.e.len));
                                     }
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.fs(13)
                                     color: row.fg
                                 }
                                 Label {
                                     width: parent.width
                                     visible: !!entry.e.sub
                                     text: entry.e.sub ?? ""
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     color: Theme.tok.fgFaint
                                 }
                             }
@@ -592,7 +592,7 @@ PanelWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: !!entry.e.note
                                     text: entry.e.note ?? ""
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     color: Theme.tok.fgFaint
                                 }
                                 Icon {

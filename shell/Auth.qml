@@ -144,7 +144,7 @@ PanelWindow {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Administrator access"
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: root.glass ? Font.Bold : Font.DemiBold
                     }
                 }
@@ -193,7 +193,7 @@ PanelWindow {
                             text: (root.flow?.message ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/`([^']*)'/g, "<font face=\"" + Theme.tok.fontMono + "\">$1</font>")
                             wrapMode: Text.Wrap
                             elide: Text.ElideNone
-                            font.pixelSize: 15
+                            font.pixelSize: Theme.fs(15)
                             lineHeight: 21
                             lineHeightMode: Text.FixedHeight
                         }
@@ -201,7 +201,7 @@ PanelWindow {
                             width: parent.width
                             visible: text !== ""
                             text: root.flow?.supplementaryMessage ?? ""
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: root.flow?.supplementaryIsError ? Theme.tok.urgent : Theme.tok.fgFaint
                         }
                     }
@@ -239,7 +239,7 @@ PanelWindow {
                             width: parent.width - 40 - 48 - (root.caps ? 26 : 0)
                             echoMode: root.flow?.responseVisible ? TextInput.Normal : TextInput.Password
                             font.family: Theme.tok.fontUi
-                            font.pixelSize: text === "" ? 14 : 18
+                            font.pixelSize: Theme.fs(text === "" ? 14 : 18)
                             color: Theme.tok.fg
                             focus: true
                             activeFocusOnTab: true
@@ -264,7 +264,7 @@ PanelWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: input.text === ""
                             text: (root.flow?.inputPrompt ?? "").replace(/:\s*$/, "") || "Password"
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fs(14)
                             color: Theme.tok.fgFaint
                         }
                         Icon {
@@ -313,7 +313,7 @@ PanelWindow {
                         visible: root.wrong
                         leftPadding: 14
                         text: "Wrong password"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.DemiBold
                         color: Theme.tok.urgent
                     }
@@ -337,7 +337,7 @@ PanelWindow {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "Details"
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             font.weight: Font.DemiBold
                             color: Theme.tok.fgMuted
                         }
@@ -377,7 +377,7 @@ PanelWindow {
 
                             anchors.centerIn: parent
                             text: "Cancel"
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                             font.weight: Font.DemiBold
                         }
                         Hit {
@@ -405,7 +405,7 @@ PanelWindow {
                         textFormat: Text.StyledText
                         text: "<font color=\"" + Theme.tok.fgFaint + "\">action</font> " + (root.flow?.actionId ?? "")
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fgMuted
                     }
                 }

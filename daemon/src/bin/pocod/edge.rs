@@ -224,6 +224,7 @@ pub async fn watch(state: Shared, events: Events) {
         battery(&state, &events).await;
         portal(&state, &events).await;
         disk(&state, &events).await;
+        crate::run::expire(&mut *state.lock().await);
     }
 }
 

@@ -38,6 +38,26 @@ pub fn remember<T>(list: &mut Vec<T>, item: T, max: usize, same: impl Fn(&T, &T)
     list.truncate(max);
 }
 
+/// One entry of clipboard history: the text and when it was copied (seconds since the epoch).
+#[derive(Clone)]
+pub struct Clip {
+    pub text: String,
+    pub time: u64,
+}
+
+/// Drops the entries copied (`time`) more than `expire` seconds before `now`; 0 keeps everything.
+pub fn prune_expired<T>(list: &mut Vec<T>, now: u64, expire: u64, time: impl Fn(&T) -> u64) {
+    if expire > 0 {
+        list.retain(|c| now.saturating_sub(time(c)) < expire);
+    }
+}
+
+/// A line of the image watcher, `<mime> <path>`, which names a file holding the picture.
+pub fn image_line(line: &str) -> Option<(&str, &str)> {
+    let (mime, path) = line.trim_end().split_once(' ')?;
+    (mime.starts_with("image/") && path.starts_with('/')).then_some((mime, path))
+}
+
 pub fn socket_path() -> Result<PathBuf, String> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
     Ok(PathBuf::from(runtime).join("poco.sock"))
@@ -46,6 +66,35 @@ pub fn socket_path() -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expired_clips_are_pruned() {
+        let clip = |time| Clip {
+            text: String::new(),
+            time,
+        };
+        let mut list = vec![clip(990), clip(100), clip(0)];
+        prune_expired(&mut list, 1000, 0, |c| c.time);
+        assert_eq!(list.len(), 3);
+        prune_expired(&mut list, 1000, 3600, |c| c.time);
+        assert_eq!(list.len(), 3);
+        prune_expired(&mut list, 5000, 3600, |c| c.time);
+        assert_eq!(list.len(), 0);
+        let mut list = vec![clip(990), clip(100)];
+        prune_expired(&mut list, 1000, 500, |c| c.time);
+        assert_eq!(list.len(), 1);
+    }
+
+    #[test]
+    fn image_line_parses_mime_and_path() {
+        assert_eq!(
+            image_line("image/png /run/user/1000/poco-clip.a1b2\n"),
+            Some(("image/png", "/run/user/1000/poco-clip.a1b2"))
+        );
+        assert_eq!(image_line("text/plain /tmp/x"), None);
+        assert_eq!(image_line("image/png relative"), None);
+        assert_eq!(image_line("image/png"), None);
+    }
 
     #[test]
     fn remembering_moves_a_repeat_to_the_front_and_keeps_the_limit() {

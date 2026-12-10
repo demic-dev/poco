@@ -290,7 +290,7 @@ Scope {
                                     Label {
                                         width: parent.width - whenFull.width - 8
                                         text: window.n.app ?? ""
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         color: Theme.tok.fgFaint
                                         lineHeight: 19
                                         lineHeightMode: Text.FixedHeight
@@ -300,7 +300,7 @@ Scope {
 
                                         anchors.right: parent.right
                                         text: root.when(window.n)
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         color: Theme.tok.fgFaint
                                         lineHeight: 19
                                         lineHeightMode: Text.FixedHeight
@@ -337,7 +337,7 @@ Scope {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: window.code
                                         font.family: Theme.tok.fontMono
-                                        font.pixelSize: 28
+                                        font.pixelSize: Theme.fs(28)
                                         font.weight: Font.Medium
                                         font.letterSpacing: 28 * .08
                                         color: Theme.tok.fg
@@ -373,7 +373,7 @@ Scope {
                                             Label {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: "Copy"
-                                                font.pixelSize: 13
+                                                font.pixelSize: Theme.fs(13)
                                                 font.weight: Font.Bold
                                                 color: Theme.tok.goFg
                                             }
@@ -411,7 +411,7 @@ Scope {
                                             anchors.verticalCenter: parent.verticalCenter
                                             clip: true
                                             font.family: Theme.tok.fontUi
-                                            font.pixelSize: 14
+                                            font.pixelSize: Theme.fs(14)
                                             color: Theme.tok.fg
                                             selectionColor: Qt.alpha(Theme.tok.accent, .4)
                                             onActiveFocusChanged: root.replying = activeFocus ? window.n.id : (root.replying === window.n.id ? -1 : root.replying)
@@ -422,7 +422,7 @@ Scope {
                                                 visible: replyInput.text === ""
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: "Reply…"
-                                                font.pixelSize: 14
+                                                font.pixelSize: Theme.fs(14)
                                                 color: Theme.tok.fgFaint
                                             }
                                             Ibeam {}
@@ -480,7 +480,7 @@ Scope {
                                                 Label {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: modelData.label
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: Theme.fs(12)
                                                 }
                                                 Key {
                                                     anchors.verticalCenter: parent.verticalCenter
@@ -531,7 +531,7 @@ Scope {
                                     Label {
                                         width: parent.width - whenCompact.width - 8
                                         text: (window.n.app ?? "") + (window.critical ? " critical" : "")
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         color: Theme.tok.fgFaint
                                         lineHeight: 18
                                         lineHeightMode: Text.FixedHeight
@@ -541,7 +541,7 @@ Scope {
 
                                         anchors.right: parent.right
                                         text: root.when(window.n)
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         color: Theme.tok.fgFaint
                                         lineHeight: 18
                                         lineHeightMode: Text.FixedHeight
@@ -569,7 +569,7 @@ Scope {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "+" + window.more + " more"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                     Key {

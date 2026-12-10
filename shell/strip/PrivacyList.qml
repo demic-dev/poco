@@ -25,7 +25,7 @@ Surface {
             height: 26
             verticalAlignment: Text.AlignVCenter
             text: "In use now"
-            font.pixelSize: 11
+            font.pixelSize: Theme.fs(11)
             font.weight: Font.Bold
             color: Theme.tok.fgFaint
         }
@@ -62,13 +62,13 @@ Surface {
                     Label {
                         width: parent.width
                         text: modelData.what
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.DemiBold
                     }
                     Label {
                         width: parent.width
                         text: DesktopEntries.heuristicLookup(modelData.app)?.name ?? modelData.app
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -92,7 +92,7 @@ Surface {
 
                         anchors.centerIn: parent
                         text: "Stop"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.Bold
                         color: Theme.tok.urgent
                     }
@@ -106,7 +106,7 @@ Surface {
             height: 44
             verticalAlignment: Text.AlignVCenter
             text: "Nothing uses the screen, a camera or the microphone"
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
             color: Theme.tok.fgFaint
             elide: Text.ElideRight
         }
@@ -133,7 +133,7 @@ Surface {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 48 - kind.implicitWidth
                     text: modelData.app
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
@@ -144,7 +144,7 @@ Surface {
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     text: Privacy.label(modelData.kind)
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -155,7 +155,7 @@ Surface {
             height: 30
             verticalAlignment: Text.AlignVCenter
             text: "Always-allowed apps are listed in Settings › Privacy."
-            font.pixelSize: 11
+            font.pixelSize: Theme.fs(11)
             color: Theme.tok.fgFaint
             elide: Text.ElideRight
         }

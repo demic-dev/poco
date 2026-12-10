@@ -83,7 +83,7 @@ PanelWindow {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.text
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
             }
             Rectangle {
                 visible: root.redo
@@ -106,7 +106,7 @@ PanelWindow {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Redo"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.DemiBold
                     }
                     Key {

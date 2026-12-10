@@ -206,7 +206,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.problem !== "" ? root.problem : (Pocod.services.problems ?? [])[0] ?? ""
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                     }
                 }
             }
@@ -250,7 +250,7 @@ Item {
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 4
                             text: row.r.head ?? ""
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.Bold
                             font.letterSpacing: 0.42
                             color: Theme.tok.fgFaint
@@ -261,7 +261,7 @@ Item {
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 4
                             text: row.r.note ?? ""
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.DemiBold
                             color: Theme.tok.fgFaint
                         }
@@ -300,13 +300,13 @@ Item {
                             Label {
                                 width: parent.width
                                 text: row.i.name ?? ""
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.DemiBold
                             }
                             Label {
                                 width: parent.width
                                 text: row.i.kind === "script" ? row.i.exec ?? "" : row.i.kind === "login" ? "opens when you log in" : row.i.unit ?? ""
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -338,7 +338,7 @@ Item {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: row.i.when ?? ""
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     font.weight: Font.DemiBold
                                     color: when.c
                                 }
@@ -368,7 +368,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, 120)
                                 text: waits ? root.acting.text : row.i.state === "fail" && root.current === row.i && root.failedRuns >= 2 ? "failed twice" : row.i.status ?? ""
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 font.weight: row.i.state === "fail" || row.i.state === "restart" ? Font.Bold : Font.Medium
                                 color: waits ? Theme.tok.accent : row.i.state === "fail" || row.i.state === "restart" ? root.warm : row.i.state === "idle" ? Theme.tok.fgFaint : Theme.tok.fgMuted
 
@@ -392,7 +392,7 @@ Item {
                 width: list.width - 24
                 wrapMode: Text.Wrap
                 text: (Pocod.services.items ?? []).length === 0 ? "Nothing runs in the background yet. Scripts you put in ~/.config/poco/scripts, user services and login apps show here." : "No matches for “" + root.query + "”"
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: Theme.tok.fgMuted
             }
 
@@ -442,13 +442,13 @@ Item {
                             Label {
                                 width: parent.width
                                 text: root.current?.name ?? ""
-                                font.pixelSize: 15
+                                font.pixelSize: Theme.fs(15)
                                 font.weight: Font.Bold
                             }
                             Label {
                                 width: parent.width
                                 text: [root.current?.exec ?? "", root.current?.when ?? ""].filter(s => s).join("  ")
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -475,7 +475,7 @@ Item {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.current?.state === "restart" ? `Stuck restarting (${root.current.status.replace("restarting, ", "")})` : root.failedRuns >= 2 ? `Failed the last ${root.failedRuns} runs (exit ${root.current?.exit ?? 1})` : `Failed (exit ${root.current?.exit ?? 1})`
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                             }
                         }
                     }
@@ -487,7 +487,7 @@ Item {
 
                         Label {
                             text: "LAST " + root.detail.runs.length + " RUNS"
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.Bold
                             color: Theme.tok.fgFaint
                         }
@@ -514,13 +514,13 @@ Item {
 
                             Label {
                                 text: "oldest"
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgFaint
                             }
                             Label {
                                 anchors.right: parent.right
                                 text: "latest"
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fs(11)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -535,7 +535,7 @@ Item {
 
                         Label {
                             text: root.longLog ? "LOG SINCE THE LAST START" : "OUTPUT OF THE LAST RUN"
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fs(11)
                             font.weight: Font.Bold
                             color: Theme.tok.fgFaint
                         }
@@ -570,7 +570,7 @@ Item {
                                         return l.warn ? `<font color="${root.warm}">${line}</font>` : line;
                                     }).join("<br>")
                                     font.family: Theme.tok.fontMono
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     lineHeight: 17
                                     lineHeightMode: Text.FixedHeight
                                     color: Theme.tok.fgMuted
@@ -612,7 +612,7 @@ Item {
                                     Label {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: modelData.label
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.fs(12)
                                         font.weight: Font.DemiBold
                                         color: index === 0 ? Theme.tok.onAccent : Theme.tok.fg
                                     }
@@ -655,7 +655,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData[1]
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }

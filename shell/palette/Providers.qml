@@ -18,6 +18,8 @@ Item {
     // The setting whose value is being chosen, after Tab.
     property var step: null
     property var clipboard: []
+    // The pictures in clipboard history: [{id, mime, path, bytes, time}].
+    property var clipImages: []
     property var recent: []
     property var answer: null
     // What mod+z would undo, newest first, for `> undo`.
@@ -92,6 +94,8 @@ Item {
             return { score: 3, at: 0, len: l.length };
         if (i > 0)
             return { score: /[\s\-_./:]/.test(t[i - 1]) ? 2 : 1, at: i, len: l.length };
+        if ((Pocod.config.palette?.matching ?? "fuzzy") === "exact")
+            return null;
         let j = 0;
         for (const c of t)
             if (c === l[j])
@@ -311,6 +315,16 @@ Item {
     }
 
     function clipRows(items) {
+        const pictures = clipImages.map(i => ({
+                    key: "",
+                    kind: "clip",
+                    title: "Image, " + (i.bytes >= 1048576 ? (i.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(i.bytes / 1024)) + " KB"),
+                    note: "",
+                    icon: "image",
+                    image: "file://" + i.path,
+                    run: () => Pocod.call("clip.copy_image", { image: i.id }),
+                    actions: [{ label: "Copy", key: "↵" }]
+                }));
         return items.map(text => ({
                     key: "",
                     kind: "clip",
@@ -320,7 +334,20 @@ Item {
                     body: text,
                     run: () => Pocod.call("clip.copy", { text: text }),
                     actions: [{ label: "Copy", key: "↵" }]
-                }));
+                })).concat(pictures);
+    }
+
+    // "Search the web" when nothing matches (`palette.web`).
+    function webRow(q) {
+        return {
+            key: "",
+            kind: "cmd",
+            title: "Search the web for “" + q + "”",
+            icon: "globe",
+            m: { score: 0, at: -1, len: 0 },
+            run: () => Pocod.call("launch", { argv: ["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(q)] }),
+            actions: [{ label: "Search", key: "↵" }]
+        };
     }
 
     function answerRow(answer) {
@@ -342,10 +369,17 @@ Item {
         return rows.map(r => Object.assign(r, { m: { score: 0, at: -1, len: 0 } })).sort((a, b) => a.title.localeCompare(b.title));
     }
 
+    // Loose matching: every word of the query is somewhere in the title or the row's words.
+    function looseMatch(r, q) {
+        const text = (r.title + " " + (r.words ?? "")).toLowerCase();
+        return q.toLowerCase().split(/\s+/).every(w => text.includes(w)) ? { score: 0.3, at: -1, len: 0 } : null;
+    }
+
     function ranked(rows, q, recent) {
-        const keys = recent.map(r => r.key);
+        const keys = (Pocod.config.palette?.learn ?? true) ? recent.map(r => r.key) : [];
+        const matching = Pocod.config.palette?.matching ?? "fuzzy";
         return rows.map((r, i) => {
-            const m = r.m ?? match(r.title, q) ?? (r.words ? (match(r.words, q) ? { score: 0.4, at: -1, len: 0 } : null) : null);
+            const m = r.m ?? match(r.title, q) ?? (r.words && matching !== "exact" ? (match(r.words, q) ? { score: 0.4, at: -1, len: 0 } : null) : null) ?? (matching === "loose" ? looseMatch(r, q) : null);
             return m ? Object.assign(r, { m: m, score: (r.score ?? m.score) + (keys.includes(r.key) ? 0.5 : 0), order: i }) : null;
         }).filter(r => r).sort((a, b) => b.score - a.score || a.order - b.order);
     }
@@ -401,6 +435,7 @@ Item {
         // Provider files in mixed results: "top" ones above everything, "normal" ones ranked.
         const mixed = [].concat(...files.filter(p => p.mixed !== "prefix").map(p => answered(p.file, q).map(r => fileRow(p, r, p.mixed === "top" ? 3.5 : match(r.title, q)?.score ?? 0.6))));
         const rows = ranked(all.concat(settingRows(q, config), mixed), q, recent);
-        return (answer && answer.expr === q && !off.includes("=") ? [answerRow(answer)] : []).concat(rows).slice(0, 50);
+        const found = (answer && answer.expr === q && !off.includes("=") ? [answerRow(answer)] : []).concat(rows).slice(0, 50);
+        return found.length === 0 && Pocod.config.palette?.web === true ? [webRow(q)] : found;
     }
 }

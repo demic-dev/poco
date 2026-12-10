@@ -204,7 +204,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 text: Math.round(root.sel.width * root.scale) + " × " + Math.round(root.sel.height * root.scale) + "   x " + Math.round(root.sel.x * root.scale) + " y " + Math.round(root.sel.y * root.scale)
                 font.family: Theme.tok.fontMono
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.onAccent
             }
         }
@@ -238,7 +238,7 @@ PanelWindow {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgMuted
                         }
                     }
@@ -267,7 +267,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     text: root.left
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 40
+                    font.pixelSize: Theme.fs(40)
                     font.weight: Font.Bold
                 }
             }
@@ -282,7 +282,7 @@ PanelWindow {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "cancel"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                 }
             }
         }

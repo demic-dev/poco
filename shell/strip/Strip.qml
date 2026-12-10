@@ -101,8 +101,11 @@ PanelWindow {
         Menus.open({ handle: item.menu, head: item.title || item.id, x: x, y: 12 + 40 + 4, from: "strip" });
     }
 
-    // ponytail: the first screen only; follow niri's focused output once a second display matters.
-    screen: Quickshell.screens[0]
+    // Peek strip › On display: the main display (Displays), or the one with niri's focused workspace.
+    screen: {
+        const named = (Pocod.config.strip?.screen ?? "primary") === "focused" ? Pocod.niri.workspaces.find(w => w.is_focused)?.output : Pocod.niriConfig.values?.["displays.main"];
+        return Quickshell.screens.find(s => s.name === named) ?? Quickshell.screens[0];
+    }
     anchors {
         top: true
         bottom: true
@@ -396,7 +399,7 @@ PanelWindow {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }

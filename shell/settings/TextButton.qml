@@ -49,7 +49,7 @@ Rectangle {
         }
         Label {
             text: button.text
-            font.pixelSize: button.small ? 12 : 13
+            font.pixelSize: Theme.fs(button.small ? 12 : 13)
             font.weight: button.go ? Font.Bold : Font.DemiBold
             color: button.go ? (Theme.skin === "glass" ? Theme.tok.onAccent : Theme.dark ? "#16171A" : "#FFFFFF") : button.danger ? Theme.tok.urgent : button.flat ? Theme.tok.fgMuted : Theme.tok.fg
         }

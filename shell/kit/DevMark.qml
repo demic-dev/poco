@@ -22,7 +22,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         text: "dev " + parent.dir.slice(parent.dir.lastIndexOf("/") + 1)
         font.family: Theme.tok.fontMono
-        font.pixelSize: 10
+        font.pixelSize: Theme.fs(10)
         color: Theme.tok.fgFaint
     }
 }

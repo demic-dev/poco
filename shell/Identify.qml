@@ -71,7 +71,7 @@ Scope {
                 Label {
                     anchors.centerIn: parent
                     text: root.screens.indexOf(output.modelData) + 1
-                    font.pixelSize: 120
+                    font.pixelSize: Theme.fs(120)
                     font.weight: Font.Bold
                 }
                 DevMark {

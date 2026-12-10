@@ -26,7 +26,7 @@ PanelWindow {
     // The preview pane, on screens 1100 px wide or more (`palette.preview`).
     readonly property int sideWidth: (Pocod.config.palette?.preview ?? true) && screen.width >= 1100 ? 300 : 0
     readonly property int shownRows: Math.min(Pocod.config.palette?.rows ?? 8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
-    readonly property real rowStep: 48
+    readonly property real rowStep: Theme.row(48)
     // An amount to convert, with no operator: a number and a currency code ("10usd"), a
     // currency sign ("$10") or a unit from outside the metric system ("5 ft"). A list, not
     // any word: qalc reads words as units too ("1password" is 1 pa·word·s², "2fa" 2 femtoyears).
@@ -65,8 +65,10 @@ PanelWindow {
         mode = m;
         selected = 0;
         message = null;
-        if (m === "clip")
+        if (m === "clip") {
             Pocod.call("clip.list", {}, reply => providers.clipboard = reply.items ?? []);
+            Pocod.call("clip.images", {}, reply => providers.clipImages = reply.items ?? []);
+        }
         if (m === "contacts")
             contactsTimer.restart();
         if (m === "chars")
@@ -95,7 +97,7 @@ PanelWindow {
         const action = second ? row.second?.run : row.run;
         if (!action)
             return;
-        if (row.key)
+        if (row.key && (Pocod.config.palette?.learn ?? true))
             Pocod.call("recent.add", { item: { key: row.key } });
         action();
         if (!row.keep)
@@ -152,7 +154,7 @@ PanelWindow {
     }
     BackgroundEffect.blurRegion: Region {
         item: card
-        radius: root.glass ? 18 : 24
+        radius: Theme.tok.radiusPanel
     }
 
     Providers {
@@ -247,10 +249,10 @@ PanelWindow {
 
         // Sized like a launcher rather than the board's full width, with the input 30 % down.
         x: (parent.width - width) / 2
-        y: Math.round(parent.height * 0.3) + (root.open ? 0 : -Theme.px(6))
-        width: Math.min(880, parent.width - 24)
+        y: ((Pocod.config.palette?.position ?? "centre") === "top" ? 72 : Math.round(parent.height * 0.3)) + (root.open ? 0 : -Theme.px(6))
+        width: ({ narrow: Math.min(880, parent.width - 24), wide: Math.min(1200, parent.width - 24), full: parent.width - 96 })[Pocod.config.palette?.width ?? "narrow"]
         height: column.implicitHeight
-        radius: root.glass ? 18 : 24
+        radius: Theme.tok.radiusPanel
         opacity: root.open ? 1 : 0
         scale: root.open ? 1 : (Theme.motion === "full" ? 0.98 : 1)
         transformOrigin: Item.Top
@@ -297,7 +299,7 @@ PanelWindow {
                     y: 10
                     width: parent.width - 20
                     height: 48
-                    radius: root.glass ? 12 : 14
+                    radius: Theme.tok.radiusField
                     color: root.glass ? Theme.tok.bgField : "transparent"
 
                     Row {
@@ -340,7 +342,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: providers.step ? providers.step.title.toLowerCase() + " ›" : root.mode === "chars" ? ";" : root.mode.startsWith("prov:") ? (providers.files.find(p => "prov:" + p.file === root.mode)?.prefix ?? "") : root.mode === "contacts" ? "people" : root.mode === "translate" ? "tr" : root.mode
                                 font.family: root.mode === "chars" ? Theme.tok.fontMono : Theme.tok.fontUi
-                                font.pixelSize: root.mode === "chars" ? 13 : 12
+                                font.pixelSize: Theme.fs(root.mode === "chars" ? 13 : 12)
                                 font.weight: Font.Bold
                                 color: root.mode === "voice" ? Theme.tok.urgent : root.mode === "chars" ? Theme.tok.fg : root.glass ? Theme.tok.accent : Theme.tok.fgMuted
                             }
@@ -500,7 +502,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: root.mode === "chars" && text !== ""
                         text: root.target !== "" ? "into " + root.target : ""
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
 
@@ -544,7 +546,7 @@ PanelWindow {
 
                                             anchors.centerIn: parent
                                             text: parent.modelData
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.fs(12)
                                             font.weight: parent.on ? Font.Bold : Font.Medium
                                             color: parent.on ? Theme.tok.fg : Theme.tok.fgMuted
                                         }
@@ -634,7 +636,7 @@ PanelWindow {
                     }
                     Label {
                         text: "Step 2 of 2"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgMuted
                     }
                 }
@@ -669,7 +671,7 @@ PanelWindow {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.message?.text ?? ""
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                         }
                     }
                 }
@@ -762,8 +764,8 @@ PanelWindow {
                         readonly property var m: r.m ?? { at: -1 }
 
                         width: ListView.view.width
-                        height: 46
-                        radius: root.glass ? 12 : 14
+                        height: Theme.row(46)
+                        radius: Theme.tok.radiusRow
                         color: isSelected ? root.selBg : hoverArea.containsMouse ? root.hover : "transparent"
                         border.width: isSelected ? 1 : 0
                         border.color: root.selRing
@@ -818,7 +820,7 @@ PanelWindow {
                                 width: parent.width
                                 visible: text !== ""
                                 text: row.r.note ?? ""
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -858,7 +860,7 @@ PanelWindow {
                     y: 14
                     visible: root.rows.length === 0 && root.message === null && input.text !== ""
                     text: "No matches for “" + input.text + "”"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgMuted
                 }
 
@@ -911,14 +913,14 @@ PanelWindow {
                             Label {
                                 width: parent.width
                                 text: root.current?.title ?? ""
-                                font.pixelSize: 15
+                                font.pixelSize: Theme.fs(15)
                                 font.weight: root.glass ? Font.Bold : Font.Medium
                             }
                             Label {
                                 width: parent.width
                                 visible: text !== ""
                                 text: root.current?.note ?? ""
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -944,6 +946,23 @@ PanelWindow {
                     }
 
                     Rectangle {
+                        visible: (root.current?.image ?? "") !== ""
+                        width: parent.width
+                        height: 176
+                        radius: 12
+                        color: Theme.tok.bgField
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            source: root.current?.image ?? ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            sourceSize.width: 600
+                        }
+                    }
+
+                    Rectangle {
                         visible: (root.current?.body ?? "") !== ""
                         width: parent.width
                         height: Math.min(body.implicitHeight + 16, 200)
@@ -961,7 +980,7 @@ PanelWindow {
                             textFormat: root.current?.kind === "notif" ? Text.StyledText : Text.PlainText
                             wrapMode: Text.Wrap
                             elide: Text.ElideNone
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             lineHeight: 18
                             lineHeightMode: Text.FixedHeight
                             color: Theme.tok.fgMuted
@@ -985,7 +1004,7 @@ PanelWindow {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData.label
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fs(12)
                                     color: Theme.tok.fgMuted
                                 }
                                 Key {
@@ -1018,7 +1037,7 @@ PanelWindow {
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
                     text: input.text === "" && root.mode === "all" && !providers.step ? "" : root.rows.length + (root.rows.length === 1 ? " match" : " matches")
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
                 DevMark {
@@ -1060,7 +1079,7 @@ PanelWindow {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData[1]
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                         }

@@ -1,9 +1,13 @@
 //! What the palette runs: apps, the calculator and the clipboard.
 
 use crate::Shared;
-use pocod::remember;
+use crate::State;
+use pocod::{Clip, image_line, prune_expired, remember};
 use serde_json::{Value, json};
-use std::process::Stdio;
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::UnixStream,
@@ -264,12 +268,36 @@ fn keeps_copy(config: &Value, tag: u8) -> bool {
     c["keep"] == true && (tag != b'S' || c["skip_secrets"] == false)
 }
 
+/// Images kept in memory, newest first, and the most one may weigh.
+const IMAGES_MAX: usize = 20;
+const IMAGE_BYTES_MAX: u64 = 20 * 1024 * 1024;
+
+/// A copied picture. It lives in a file under `$XDG_RUNTIME_DIR` (a tmpfs, so it never reaches
+/// the disk), which the entry deletes when it is dropped.
+pub struct ClipImage {
+    pub id: u64,
+    pub mime: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub time: u64,
+}
+
+impl Drop for ClipImage {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 /// Keeps the text copied anywhere, newest first, in memory only: copied passwords never
 /// reach the disk, and what a password manager marks as secret is kept only when
-/// `clipboard.skip_secrets` is off.
-pub async fn watch_clipboard(state: Shared) {
+/// `clipboard.skip_secrets` is off. `primary` follows the middle-click selection instead.
+async fn watch_text(state: Shared, primary: bool) {
     let keep = r#"if wl-paste --list-types | grep -qx x-kde-passwordManagerHint; then printf S; else printf T; fi; cat; printf '\0'"#;
-    let child = Command::new("wl-paste")
+    let mut command = Command::new("wl-paste");
+    if primary {
+        command.arg("--primary");
+    }
+    let child = command
         .args(["--type", "text", "--watch", "sh", "-c", keep])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -297,10 +325,121 @@ pub async fn watch_clipboard(state: Shared) {
             && keeps_copy(&st.config, tag)
         {
             let max = st.config["clipboard"]["max"].as_u64().unwrap_or(100) as usize;
-            remember(&mut st.clipboard, text, max, |a, b| a == b);
+            let clip = Clip {
+                text,
+                time: crate::now(),
+            };
+            remember(&mut st.clipboard, clip, max, |a, b| a.text == b.text);
         }
     }
     eprintln!("pocod: clipboard history stopped: wl-paste exited");
+}
+
+/// Keeps copied pictures. The watcher script writes each to a file and prints one text line,
+/// so no binary goes through the pipe; a copy a password manager marked secret is skipped.
+async fn watch_images(state: Shared) {
+    let save = r#"cat >/dev/null; wl-paste --list-types | grep -qx x-kde-passwordManagerHint && exit 0; t=$(wl-paste --list-types | grep -m1 '^image/') || exit 0; f=$(mktemp -p "$XDG_RUNTIME_DIR" poco-clip.XXXXXX); wl-paste --type "$t" > "$f"; printf '%s %s\n' "$t" "$f""#;
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR")
+        && let Ok(files) = std::fs::read_dir(dir)
+    {
+        for file in files.flatten() {
+            if file.file_name().to_string_lossy().starts_with("poco-clip.") {
+                let _ = std::fs::remove_file(file.path());
+            }
+        }
+    }
+    let child = Command::new("wl-paste")
+        .args(["--watch", "sh", "-c", save])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn();
+    let mut child = match child {
+        Ok(child) => child,
+        Err(e) => return eprintln!("pocod: clipboard images are off: wl-paste: {e}"),
+    };
+    let mut lines = BufReader::new(child.stdout.take().expect("stdout is piped")).lines();
+    let mut next_id = 0;
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Some((mime, path)) = image_line(&line) else {
+            continue;
+        };
+        let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
+        let image = ClipImage {
+            id: next_id,
+            mime: mime.to_string(),
+            path: PathBuf::from(path),
+            bytes,
+            time: crate::now(),
+        };
+        let mut st = state.lock().await;
+        if bytes == 0 || bytes > IMAGE_BYTES_MAX || !keeps_images(&st.config) {
+            continue;
+        }
+        next_id += 1;
+        st.clip_images.insert(0, image);
+        st.clip_images.truncate(IMAGES_MAX);
+    }
+    eprintln!("pocod: clipboard images stopped: wl-paste exited");
+}
+
+/// Whether clipboard history keeps pictures under `[clipboard]`.
+fn keeps_images(config: &Value) -> bool {
+    config["clipboard"]["keep"] == true && config["clipboard"]["images"] == true
+}
+
+/// Starts the clipboard watchers the config asks for, and restarts them when it changes which.
+/// Dropping a task drops its `wl-paste`, which `kill_on_drop` ends.
+pub fn watchers(state: &Shared, st: &mut State) {
+    let want = (
+        keeps_images(&st.config),
+        st.config["clipboard"]["keep"] == true && st.config["clipboard"]["primary"] == "merged",
+    );
+    if !st.clip_watchers.is_empty() && st.clip_mode == want {
+        return;
+    }
+    for task in st.clip_watchers.drain(..) {
+        task.abort();
+    }
+    st.clip_mode = want;
+    st.clip_watchers
+        .push(tokio::spawn(watch_text(state.clone(), false)));
+    if want.0 {
+        st.clip_watchers
+            .push(tokio::spawn(watch_images(state.clone())));
+    } else {
+        st.clip_images.clear();
+    }
+    if want.1 {
+        st.clip_watchers
+            .push(tokio::spawn(watch_text(state.clone(), true)));
+    }
+}
+
+/// Drops what is older than `clipboard.expire`.
+pub fn expire(st: &mut State) {
+    let (now, after) = (
+        crate::now(),
+        st.config["clipboard"]["expire"].as_u64().unwrap_or(0),
+    );
+    prune_expired(&mut st.clipboard, now, after, |c| c.time);
+    prune_expired(&mut st.clip_images, now, after, |i| i.time);
+}
+
+/// Puts a kept picture back on the clipboard.
+pub async fn copy_image(path: &Path, mime: &str) -> Result<(), String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Command::new("wl-copy")
+        .args(["--type", mime])
+        .stdin(Stdio::from(file))
+        .status()
+        .await
+        .map_err(|e| format!("wl-copy: {e}"))
+        .and_then(|s| {
+            s.success()
+                .then_some(())
+                .ok_or_else(|| format!("wl-copy: {s}"))
+        })
 }
 
 /// Copies a secret (a one-time code): clipboard history skips it, and a minute later the

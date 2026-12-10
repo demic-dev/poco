@@ -158,7 +158,7 @@ PanelWindow {
                         x: 37
                         anchors.verticalCenter: parent.verticalCenter
                         text: parent.isArmed ? modelData.ask : modelData.l
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         color: parent.isArmed ? Theme.tok.urgent : Theme.tok.fg
                     }
                     Label {
@@ -167,7 +167,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.k
                         font.family: Theme.tok.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fs(11)
                         color: Theme.tok.fgFaint
                     }
                     Hit {

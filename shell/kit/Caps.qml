@@ -27,7 +27,7 @@ Row {
                 anchors.centerIn: parent
                 text: cap.modelData
                 font.family: Theme.tok.fontMono
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.weight: Font.Bold
                 color: cap.compose ? Theme.tok.onAccent : cap.modelData.startsWith("U+") ? Theme.tok.fgFaint : Theme.tok.fg
             }

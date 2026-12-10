@@ -74,6 +74,8 @@ Every depth ends in files under `~/.config/poco` (board HCustomize), with mod+z,
 
 Asking an agent for a change (“Ask about it”, plans) waits for the agents feature.
 
+Settings › Appearance has more looks: Frost (how opaque panels are), Text size (every text size, 90 % to 120 %), Density (compact takes 8 px off rows in Settings, the palette and Controls) and, in Glass, Corners. Corners scales only the radii that the theme tokens name (panels, the strip, toasts, fields and rows that read them); a radius written into a piece, like a dot or a key, stays. Settings › Accessibility has Reduce transparency (opaque panels, same colours) and High contrast (muted text as strong as the text, faint text as strong as muted, lines twice as strong, panels at least 92 % opaque); together, opaque wins.
+
 ## Pointer
 
 `cursors/` holds the pointer's 24 shapes from board HCursor, as SVG on a 32-unit grid with `@fill@`, `@line@`, `@accent@`, `@shadow@` and `@spin@` (the busy ring's angle) in place of values. pocod renders them with `poco-cursors` into `~/.local/share/icons/poco` whenever the style or the accent changes, and points niri (`cursor` in `poco.kdl`) and GTK (`cursor-theme` in dconf) at the theme `poco`. Shake to find isn't possible: niri offers no hook for it.
@@ -92,10 +94,19 @@ wallpaper = ""     # a path, or "" for blooms
 keys = "pc"        # keycaps: "pc" (Super, Alt, Ctrl) or "mac" (⌘ ⌥ ⌃)
 font = ""          # the interface font's family, or "" for the skin's Manrope
 mono = ""          # the monospace font's family, or "" for JetBrains Mono
+frost = 0.5        # 0 to 1: how opaque the panels are; 0.5 is the skin's own
+corners = "soft"   # Glass only: "square", "soft" or "round"; Calm is always round
+text = 1.0         # 0.9 to 1.2: every text size in the shell
+density = "comfortable" # "comfortable" or "compact": shorter rows in Settings, the palette and Controls
 
 [palette]
 off = []           # built-in providers to leave out, by prefix: ["cb", "!"]
 preview = true     # the preview pane, on screens 1100 px wide or more
+position = "centre" # "centre" (30 % down the screen) or "top" (under the strip)
+width = "narrow"   # "narrow" (880 px), "wide" (1200 px) or "full"
+matching = "fuzzy" # "exact" (what you typed, in order), "fuzzy" (letters in order too) or "loose" (every word somewhere)
+learn = true       # what you pick ranks higher next time
+web = false        # a "Search the web" row, on DuckDuckGo, when nothing matches
 rows = 8           # 4 to 12 results shown
 
 [strip]
@@ -103,6 +114,8 @@ mode = "hidden"    # "hidden", "events" or "always"
 edge = true        # the top edge peeks the strip
 date = true        # the clock segment shows the date
 names = false      # workspaces show their names (or numbers) in pills, not dots
+segments = ["workspaces", "clock", "status", "unread", "media"] # what the strip shows besides the tray and the focused window
+screen = "primary" # "primary" (Main display in Displays) or "focused" (the display with the focused workspace)
 
 [region]
 clock = "24"       # "24" or "12"
@@ -186,6 +199,9 @@ through = ["critical"] # what still toasts during do not disturb: "critical", "a
 keep = true        # false keeps no history and clears it
 max = 100          # items kept: 10 to 500
 skip_secrets = true # what a password manager marks secret is never kept
+expire = 0         # seconds after which a copy leaves the history: 3600, 86400, or 0 for never
+images = false     # keep copied images, up to 20 MB each and 20 of them
+primary = "separate" # the middle-click selection: "separate", "merged" into the history, or "off"
 
 [power]
 saver_below = false # Power saver at 20 % on battery, back when plugged in
@@ -206,6 +222,8 @@ names = false      # the dot shows the app's name
 
 [accessibility]
 thick_focus = false # a 5 px focus ring instead of 3 px
+solid = false      # reduce transparency: panels are opaque
+contrast = false   # high contrast: stronger text and lines, panels at least 92 % opaque
 
 [nightlight]
 schedule = "sun"   # "sun" (sunset to sunrise in your time zone) or "custom"
@@ -234,7 +252,7 @@ poco ui surface=toast do=dismiss                  # forwarded to the shell
 
 ## The strip
 
-Hidden by default. Touch the top edge (a 1 px zone; `strip.edge = false` turns it off), or run `poco ui surface=peek` (mod+b), to peek; it goes when the pointer leaves, or 4 s after the key. With `mode = "always"` it stays and windows make room for it.
+Hidden by default. Touch the top edge (a 1 px zone; `strip.edge = false` turns it off), or run `poco ui surface=peek` (mod+b), to peek; it goes when the pointer leaves, or 4 s after the key. With `mode = "always"` it stays and windows make room for it. `strip.segments` picks which of workspaces, clock, status icons, unread count and media chip show; the tray and the focused window always do, and the order is fixed. `strip.screen` puts it on the main display (`primary`, Settings › Displays) or on the display that has niri's focused workspace (`focused`, which moves it when focus crosses displays); one strip is drawn, never one per display.
 
 From left to right: workspaces (wide is the current one, urgent ones in the urgent colour), the focused window, the clock (`region.clock` picks 12 or 24 hours, `strip.date` the date; the calendar's week starts on `region.week`), the tray, Wi-Fi, volume and battery, and the unread count. The battery, here and on the lock screen, shows its charge in green with a bolt while plugged in, and both in yellow on Power saver; while charging, it fills up from its charge to full in steps. Clicking the clock or the count expands the strip into a panel on the calendar or the notifications, and a right click anywhere on the strip opens the column under the pointer (another right click closes it); so does `poco ui surface=panel column=notifications` (mod+n). The panel takes the keyboard, and the column your keys act on has a faint fill and a short line on top; moving the pointer into another column moves the keys there: ←→ and Tab switch column, ↑↓ move, → opens an app's group, ↵ runs the default action, ⌫ dismisses, shift+⌫ clears all, Esc or a click outside the panel closes it. With the mouse, a card's × (on hover) dismisses it, clicking a group opens it, and the "dismiss" and "clear all" hints are buttons. Toasts stay hidden while the panel is open. Opening the notifications marks them read.
 
@@ -462,7 +480,7 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 
 ## The palette
 
-`poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 880 px wide; `mode=voice` (mod+v) opens it listening, `mode=chars` (mod+;) on emoji and characters. Empty, it lists what you ran last, then every app by name. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:
+`poco ui surface=palette` (mod+space) opens it, centred 30 % down the screen and 880 px wide (`palette.position` and `palette.width` change both); `mode=voice` (mod+v) opens it listening, `mode=chars` (mod+;) on emoji and characters. Empty, it lists what you ran last, then every app by name. Type to search everything at once: commands, settings, open windows and apps. A prefix typed first narrows it to one provider, and ⌫ on an empty input leaves it:
 
 | Prefix | Mode | What it lists |
 |---|---|---|
@@ -483,9 +501,9 @@ Commands are found by name in mixed results too, without `>`: the surfaces (Sett
 
 Apps start as niri's children through its socket. Apps that run in a terminal start with `xdg-terminal-exec`. The empty palette shows what you ran recently, kept in `~/.local/state/poco/recent.json`.
 
-The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept, unless `clipboard.skip_secrets` is off. `clipboard.keep = false` keeps no history and clears it; `clipboard.max` is how many items it holds.
+The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept, unless `clipboard.skip_secrets` is off. `clipboard.keep = false` keeps no history and clears it; `clipboard.max` is how many items it holds, and `clipboard.expire` drops copies older than 1 hour or 24 hours (pocod checks every 10 s). `clipboard.images` also keeps copied pictures, up to 20 of them and 20 MB each, as files in `$XDG_RUNTIME_DIR` (a tmpfs) that go when the entry does; they follow the text rows in `cb`, and the preview shows the picture. `clipboard.primary = "merged"` adds what you select (the middle-click buffer) to the history; `"off"` writes dconf's `gtk-enable-primary-paste = false`, which stops middle-click paste in GTK apps only.
 
-`palette.rows` sets how many results show before the list scrolls, and `palette.preview` the preview pane on the right, which also hides on screens under 1100 px wide.
+`palette.matching` is "exact" (what you typed, as a prefix or inside a word), "fuzzy" (also letters in order and a row's keywords) or "loose" (also every word of the query somewhere in the title or the keywords). `palette.learn = false` stops what you pick ranking higher next time. `palette.web = true` shows "Search the web for …" when nothing matches, which opens DuckDuckGo in your browser. `palette.rows` sets how many results show before the list scrolls, and `palette.preview` the preview pane on the right, which also hides on screens under 1100 px wide.
 
 Voice, plain words, chats, agents and Bitwarden have their frontend and their ops, which answer that the backend isn't built yet.
 

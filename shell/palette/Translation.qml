@@ -226,14 +226,14 @@ Item {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.nameOf(root.answer?.from ?? "")
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.Bold
                             }
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: root.answer?.detected === true
                                 text: "detected"
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 color: Theme.tok.fgFaint
                             }
                         }
@@ -262,7 +262,7 @@ Item {
 
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.nameOf(root.answer?.to ?? "")
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fs(13)
                                 font.weight: Font.Bold
                             }
                             Icon {
@@ -295,7 +295,7 @@ Item {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "swap"
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }
@@ -313,7 +313,7 @@ Item {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "language"
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }
@@ -356,7 +356,7 @@ Item {
                                 text: root.waiting ? "Translating…" : root.answer?.text ?? ""
                                 wrapMode: Text.Wrap
                                 elide: Text.ElideNone
-                                font.pixelSize: root.long ? Theme.tok.fontSize : 22
+                                font.pixelSize: root.long ? Theme.tok.fontSize : Theme.fs(22)
                                 font.weight: root.long ? Font.Normal : Font.DemiBold
                                 lineHeight: root.long ? Math.round(Theme.tok.fontSize * 1.5) : 30
                                 lineHeightMode: Text.FixedHeight
@@ -381,7 +381,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - copyKey.width - copyLabel.width - 16
                             text: `via LibreTranslate on ${root.answer?.host ?? ""}`
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                         Key {
@@ -395,7 +395,7 @@ Item {
 
                             anchors.verticalCenter: parent.verticalCenter
                             text: "copy"
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }
@@ -416,7 +416,7 @@ Item {
                     x: 4
                     bottomPadding: 4
                     text: "Other ways to say it"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -472,7 +472,7 @@ Item {
                 x: 20
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.answer ? `${root.answer.from} → ${root.answer.to}` : ""
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
             DevMark {
@@ -500,7 +500,7 @@ Item {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }

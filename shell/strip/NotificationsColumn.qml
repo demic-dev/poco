@@ -131,7 +131,7 @@ Item {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Notifications"
-                font.pixelSize: 15
+                font.pixelSize: Theme.fs(15)
                 font.weight: Font.DemiBold
             }
 
@@ -172,7 +172,7 @@ Item {
 
                                 anchors.centerIn: parent
                                 text: modelData.l
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: parent.on ? Font.Bold : Font.Medium
                                 color: parent.on ? Theme.tok.fg : Theme.tok.fgMuted
                             }
@@ -223,7 +223,7 @@ Item {
                 Label {
                     width: parent.width - right.implicitWidth
                     text: row.modelData.l ?? ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Bold
                     color: Theme.tok.fgFaint
                 }
@@ -231,7 +231,7 @@ Item {
                     id: right
 
                     text: row.modelData.r ?? ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.Medium
                     color: Theme.tok.fgFaint
                 }
@@ -294,7 +294,7 @@ Item {
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.modelData.app ?? ""
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: Font.DemiBold
                                 color: Theme.tok.fgMuted
                             }
@@ -311,7 +311,7 @@ Item {
 
                                     anchors.centerIn: parent
                                     text: row.modelData.count ?? ""
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fs(11)
                                     font.weight: Font.Bold
                                 }
                             }
@@ -321,21 +321,21 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: !cardHover.hovered
                             text: row.modelData.head ? "" : root.when(row.modelData.n)
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }
                     Label {
                         width: parent.width
                         text: row.modelData.n?.summary ?? ""
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.DemiBold
                     }
                     Label {
                         width: parent.width
                         text: row.modelData.n?.body ?? ""
                         textFormat: Text.StyledText
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgMuted
                     }
                 }
@@ -423,7 +423,7 @@ Item {
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData[1]
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }

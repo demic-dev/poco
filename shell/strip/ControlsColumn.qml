@@ -455,7 +455,7 @@ Item {
 
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Controls"
-                font.pixelSize: 15
+                font.pixelSize: Theme.fs(15)
                 font.weight: Font.DemiBold
             }
             DevMark {
@@ -566,7 +566,7 @@ Item {
                 Label {
                     width: parent.width
                     text: phoneCard.p?.name ?? ""
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fs(14)
                     font.weight: Theme.tok.weightTitle
                 }
                 Label {
@@ -574,7 +574,7 @@ Item {
                     // Tether's figure from the hands-free indicator is a 20% step.
                     readonly property string battery: !phoneCard.p || phoneCard.p.battery < 0 ? "" : phoneCard.p.battery_step ? ` ${phoneCard.p.battery - 20}–${phoneCard.p.battery}%` : ` ${phoneCard.p.battery}%`
                     text: !phoneCard.p?.connected ? "Not connected" : (phoneCard.p.wifi && phoneCard.p.bluetooth_link ? "Wi-Fi and Bluetooth" : phoneCard.p.wifi ? "Wi-Fi" : "Bluetooth") + battery
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -627,7 +627,7 @@ Item {
                             Label {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: modelData[1]
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fs(12)
                                 font.weight: Font.DemiBold
                             }
                         }
@@ -737,13 +737,13 @@ Item {
                 Label {
                     width: parent.width
                     text: root.player?.trackTitle ?? ""
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     width: parent.width
                     text: root.player?.trackArtist ?? ""
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -848,7 +848,7 @@ Item {
             }
             Label {
                 text: "Editing control center"
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 font.weight: Font.Bold
             }
             Item {
@@ -857,7 +857,7 @@ Item {
             Label {
                 text: "~/.config/poco/config.toml"
                 font.family: Theme.tok.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.fs(11)
                 color: Theme.tok.fgFaint
             }
         }
@@ -913,7 +913,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         text: editView.info(editRow.modelData)[1]
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fs(13)
                         font.weight: Font.DemiBold
                         opacity: editRow.off ? .45 : 1
                     }
@@ -937,12 +937,12 @@ Item {
             Label {
                 Layout.fillWidth: true
                 text: "Shift ↑↓ moves a tile, Space hides"
-                font.pixelSize: 11
+                font.pixelSize: Theme.fs(11)
                 color: Theme.tok.fgFaint
             }
             Label {
                 text: "Reset to default"
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 font.weight: Font.DemiBold
                 color: Theme.tok.fgMuted
 
@@ -974,7 +974,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Done"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         font.weight: Font.Bold
                         color: root.glass ? Theme.tok.onAccent : Theme.dark ? "#16171A" : "#FFFFFF"
                     }
@@ -1146,7 +1146,7 @@ Item {
                 width: parent.width - 46
                 echoMode: TextInput.Password
                 font.family: Theme.tok.fontUi
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: Theme.tok.fg
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -1165,7 +1165,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: passwordInput.text === ""
                 text: "Password for " + root.asking
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
                 color: Theme.tok.fgFaint
             }
         }
@@ -1177,14 +1177,14 @@ Item {
             text: "Couldn't scan: " + root.scanError
             wrapMode: Text.Wrap
             elide: Text.ElideNone
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             color: Theme.tok.urgent
         }
         Label {
             visible: !Networking.wifiEnabled
             leftPadding: 10
             text: "Wi-Fi is off"
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
             color: Theme.tok.fgFaint
         }
     }
@@ -1267,20 +1267,20 @@ Item {
                     text: root.agent?.kind === "show" ? "Type this code on " + btList.agentName + ", then press its Enter key" : "Pair with " + btList.agentName + "?"
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     visible: (root.agent?.code ?? null) !== null
                     text: root.agent?.code ?? ""
                     font.family: Theme.tok.fontMono
-                    font.pixelSize: 24
+                    font.pixelSize: Theme.fs(24)
                     font.letterSpacing: 4
                 }
                 Label {
                     visible: root.agent?.kind === "confirm" && (root.agent?.code ?? null) !== null
                     text: "Pair only if the device shows the same code."
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
                 Row {
@@ -1372,7 +1372,7 @@ Item {
             visible: !(root.adapter?.enabled ?? false)
             leftPadding: 10
             text: "Bluetooth is off"
-            font.pixelSize: 13
+            font.pixelSize: Theme.fs(13)
             color: Theme.tok.fgFaint
         }
     }
@@ -1465,7 +1465,7 @@ Item {
                             text: modeRow.modelData.d
                             wrapMode: Text.Wrap
                             elide: Text.ElideNone
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             lineHeight: 17
                             lineHeightMode: Text.FixedHeight
                             color: Theme.tok.fgFaint
@@ -1550,7 +1550,7 @@ Item {
 
                             anchors.centerIn: parent
                             text: untilOption.modelData[1]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             font.weight: untilOption.on ? Font.Bold : Font.Medium
                             color: untilOption.on ? Theme.tok.fg : Theme.tok.fgMuted
                         }
@@ -1587,7 +1587,7 @@ Item {
 
                 Label {
                     text: "Double espresso drains the battery"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.Bold
                 }
                 Label {
@@ -1595,7 +1595,7 @@ Item {
                     text: "On battery, a closed laptop keeps running in a bag: it gets warm and empties fast. Best with the charger in."
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     lineHeight: 18
                     lineHeightMode: Text.FixedHeight
                     color: Theme.tok.fgMuted
@@ -1615,7 +1615,7 @@ Item {
 
                     isSelected: root.at === espressoList.modes.length + espressoList.untils.length + index
                     first: index === 0
-                    height: 52
+                    height: Theme.row(52)
                     onClicked: espressoList.choose(espressoList.modes.length + espressoList.untils.length + index)
 
                     Column {
@@ -1624,11 +1624,11 @@ Item {
 
                         Label {
                             text: safetyRow.modelData.l
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fs(13)
                         }
                         Label {
                             text: safetyRow.modelData.d
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             color: Theme.tok.fgFaint
                         }
                     }
@@ -1827,13 +1827,13 @@ Item {
 
                 Label {
                     text: Math.round(powerList.battery.percentage * 100) + "%"
-                    font.pixelSize: 20
+                    font.pixelSize: Theme.fs(20)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     readonly property var b: powerList.battery
                     text: b.state === UPowerDeviceState.Charging ? (b.timeToFull > 0 ? "Charging, full in " + powerList.duration(b.timeToFull) : "Charging") : b.state === UPowerDeviceState.FullyCharged ? "Full" : b.state === UPowerDeviceState.PendingCharge ? "Plugged in, not charging" : b.timeToEmpty > 0 ? powerList.duration(b.timeToEmpty) + " left" : "On battery"
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -1931,13 +1931,13 @@ Item {
                 Label {
                     width: parent.width
                     text: toggle.item.label
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     width: parent.width
                     text: toggle.item.value
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fs(11)
                     color: toggle.item.bad ? Theme.tok.urgent : toggle.item.busy ? Theme.tok.accent : Theme.tok.fgFaint
 
                     Pulse on opacity {
@@ -2100,7 +2100,7 @@ Item {
             horizontalAlignment: Text.AlignRight
             text: slider.shown
             font.family: Theme.tok.fontMono
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             color: Theme.tok.fgMuted
         }
 
@@ -2136,7 +2136,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 140 - 20 - 14 - 12 - 10
                     text: slider.chip
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     font.weight: Font.DemiBold
                 }
                 Icon {
@@ -2193,12 +2193,12 @@ Item {
                 Label {
                     visible: !root.single
                     text: "Controls ›"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                     color: Theme.tok.fgFaint
                 }
                 Label {
                     text: sub.title
-                    font.pixelSize: root.single ? 15 : 13
+                    font.pixelSize: Theme.fs(root.single ? 15 : 13)
                     font.weight: root.single ? Font.DemiBold : Font.Bold
                 }
             }
@@ -2284,7 +2284,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData[1]
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.fs(12)
                         color: Theme.tok.fgFaint
                     }
                 }
@@ -2359,7 +2359,7 @@ Item {
         property bool busy
         property bool bad
 
-        height: note !== "" ? 54 : 44
+        height: Theme.row(note !== "" ? 54 : 44)
 
         Icon {
             x: 10
@@ -2377,13 +2377,13 @@ Item {
             Label {
                 width: parent.width
                 text: listRow.label
-                font.pixelSize: 13
+                font.pixelSize: Theme.fs(13)
             }
             Label {
                 visible: listRow.note !== ""
                 width: parent.width
                 text: listRow.note
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: Theme.tok.fgFaint
             }
         }
@@ -2398,7 +2398,7 @@ Item {
 
                 anchors.verticalCenter: parent.verticalCenter
                 text: listRow.value
-                font.pixelSize: 12
+                font.pixelSize: Theme.fs(12)
                 color: listRow.bad ? Theme.tok.urgent : listRow.busy ? Theme.tok.accent : Theme.tok.fgFaint
 
                 Pulse on opacity {
@@ -2474,7 +2474,7 @@ Item {
         GroupRow {
             isSelected: root.at === podsRows.at
             clickable: false
-            height: 44
+            height: Theme.row(44)
 
             RowLayout {
                 anchors.fill: parent
@@ -2509,7 +2509,7 @@ Item {
 
                             anchors.centerIn: parent
                             text: podsMode.modelData[0]
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.fs(12)
                             font.weight: podsMode.on ? Font.Bold : Font.Medium
                             color: podsMode.on ? Theme.tok.fg : Theme.tok.fgMuted
 
@@ -2523,7 +2523,7 @@ Item {
         }
         GroupRow {
             isSelected: root.at === podsRows.at + 1
-            height: 52
+            height: Theme.row(52)
             onClicked: {
                 root.selected = podsRows.at + 1;
                 root.podsSet("ear", !root.podsEar);
@@ -2535,11 +2535,11 @@ Item {
 
                 Label {
                     text: "Ear detection"
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fs(13)
                 }
                 Label {
                     text: "Pause when you take one out."
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.fs(12)
                     color: Theme.tok.fgFaint
                 }
             }
@@ -2566,14 +2566,14 @@ Item {
 
         Label {
             text: sectionLabel.text
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             font.weight: Font.Bold
             color: Theme.tok.fgFaint
         }
         Label {
             visible: sectionLabel.note !== ""
             text: sectionLabel.note
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             color: Theme.tok.fgFaint
         }
     }
@@ -2633,7 +2633,7 @@ Item {
 
             anchors.centerIn: parent
             text: pill.text
-            font.pixelSize: 12
+            font.pixelSize: Theme.fs(12)
             font.weight: Font.DemiBold
             color: pill.primary ? Theme.tok.onAccent : pill.faint ? Theme.tok.fgFaint : Theme.tok.fg
         }
