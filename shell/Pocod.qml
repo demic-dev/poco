@@ -16,8 +16,8 @@ Singleton {
     property bool dnd: false
     // Muted apps and conversations: {app, who, until}.
     property var mutes: []
-    // Espresso, night light and backlight levels: {espresso: {mode, until, last}, nightlight, screen, keyboard}.
-    property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, screen: null, keyboard: null, camera: [] })
+    // Espresso, night light and backlight levels: {espresso: {mode, until, last}, nightlight, kelvin, tint (outputs wlsunset can't reach), screen, keyboard}.
+    property var controls: ({ espresso: { mode: 0, until: "forever", last: 1 }, nightlight: false, kelvin: null, tint: [], screen: null, keyboard: null, camera: [] })
     // The app Activity names in the strip for keeping the CPU busy: {key, name, cpu, minutes, history}.
     property var hot: null
     // CPU or memory pressure is high (PSI, read by pocod): Theme turns motion off.

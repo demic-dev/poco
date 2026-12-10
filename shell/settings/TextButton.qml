@@ -13,6 +13,8 @@ Rectangle {
     property bool go: false
     property bool danger: false
     property bool enabled_: true
+    // Whether the focus ring shows: a row of buttons draws it on the one its key would run.
+    property bool ring: activeFocus
     signal clicked
 
     implicitWidth: buttonRow.implicitWidth + 24
@@ -54,5 +56,7 @@ Rectangle {
             color: button.go ? (Theme.skin === "glass" ? Theme.tok.onAccent : Theme.dark ? "#16171A" : "#FFFFFF") : button.danger ? Theme.tok.urgent : button.flat ? Theme.tok.fgMuted : Theme.tok.fg
         }
     }
-    FocusRing {}
+    FocusRing {
+        visible: button.ring
+    }
 }

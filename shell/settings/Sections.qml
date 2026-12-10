@@ -210,6 +210,13 @@ QtObject {
     function seg(l, key, opts, sub) {
         return { t: "seg", l: l, key: key, sub: sub, opts: opts.map(o => Array.isArray(o) ? o : [o, o]) };
     }
+    // A choice among fixed words that is a config key, as a picker.
+    function cpick(l, key, choices, sub) {
+        return pick(l, () => choices, () => win.value(key), (v, done) => Pocod.call("config.set", { key: key, value: v }, done), { sub: sub });
+    }
+    function npick(l, key, choices, sub) {
+        return pick(l, () => choices, () => nval(key), nset(key), { sub: sub, why: true });
+    }
     // A slider over min..max that writes `key` on release, snapped to `step`.
     function cslider(l, key, min, max, step, text) {
         const snap = f => Math.round((min + Math.round(f * (max - min) / step) * step) * 100) / 100;
@@ -256,13 +263,31 @@ QtObject {
             return choices().find(c => c[1] === v)?.[0] ?? (v ? String(v) : "Not set");
         };
         const state = () => root.pickWaiting === l ? { sub: "Changing…", tone: "waiting" } : extra?.loading?.() ? { sub: "Loading…", tone: "waiting" } : extra?.problem?.() ? { sub: extra.problem(), tone: "urgent" } : ({});
-        return Object.assign({ t: "select", l: l, get: label, live: state, act: () => {
+        const list = choices();
+        if (list.length === 1 && list[0][1] === get())
+            return Object.assign({ t: "select", l: l, get: label, inert: true }, extra);
+        return Object.assign({ t: "select", l: l, get: label, live: state, act: item => {
                 if (root.pickWaiting !== "")
                     return;
                 root.pickQuery = "";
                 root.pickError = "";
-                root.win.device = { pick: { title: l, choices: choices, get: get, set: set, search: choices().length > 12 } };
+                const n = choices().length;
+                const p = { title: l, choices: choices, get: get, set: set, search: n > 12 };
+                if (item && n >= 2 && n <= 12)
+                    root.win.drop(item, p);
+                else
+                    root.win.device = { pick: p };
             } }, extra);
+    }
+    // Applies a choice from the page or the list over its row, and shows it waiting.
+    function choose(p, value) {
+        root.pickWaiting = p.title;
+        root.pickQuery = "";
+        root.win.device = null;
+        p.set(value, r => {
+            root.pickWaiting = "";
+            root.pickError = r?.error ?? "";
+        });
     }
 
     // The page of a choice: a search field above a long list, and the list with the current
@@ -275,15 +300,7 @@ QtObject {
                     p.search ? grp("", [{ t: "field", l: "Search", v: "", hint: "Type to filter", autofocus: true, set: v => root.pickQuery = v }]) : null,
                     grp("", [{ t: "devices", list: () => {
                                 const q = root.pickQuery.trim().toLowerCase();
-                                return p.choices().filter(c => q === "" || c[0].toLowerCase().includes(q) || (c[2] ?? "").toLowerCase().includes(q)).map(c => ({ icon: "", radio: c[1] === p.get(), autofocus: !p.search && c[1] === p.get(), l: c[0], sub: c[2] ?? "", act: () => {
-                                            root.pickWaiting = p.title;
-                                            root.pickQuery = "";
-                                            root.win.device = null;
-                                            p.set(c[1], r => {
-                                                root.pickWaiting = "";
-                                                root.pickError = r?.error ?? "";
-                                            });
-                                        } }));
+                                return p.choices().filter(c => q === "" || c[0].toLowerCase().includes(q) || (c[2] ?? "").toLowerCase().includes(q)).map(c => ({ icon: "", radio: c[1] === p.get(), autofocus: !p.search && c[1] === p.get(), l: c[0], sub: c[2] ?? "", act: () => root.choose(p, c[1]) }));
                             } }])
                 ].filter(x => x)]
         };
@@ -394,8 +411,10 @@ QtObject {
         const many = displays.outputs.length > 1;
         return [
             waiting ? grp("", [
-                { t: "btn", l: "Keep these settings?", btn: "Keep", autofocus: true, pending: () => root.keeping ? "Keeping…" : "", live: () => root.keepError !== "" ? { sub: root.keepError, tone: "urgent" } : { sub: `Going back in ${Math.max(0, (Pocod.displaysPending?.until ?? 0) - root.nowSec)} s, or press Esc` }, act: root.keepDisplays },
-                { t: "btn", l: "Go back to how it was", btn: "Go back", act: () => Pocod.call("displays.revert", {}) }
+                { t: "btns", l: "Keep these settings?", autofocus: true, at: 1, live: () => root.keepError !== "" ? { sub: root.keepError, tone: "urgent" } : { sub: `Going back in ${Math.max(0, (Pocod.displaysPending?.until ?? 0) - root.nowSec)} s, or press Esc` }, btns: [
+                        { btn: "Go back", act: () => Pocod.call("displays.revert", {}) },
+                        { btn: "Keep", go: true, pending: () => root.keeping ? "Keeping…" : "", act: () => root.keepDisplays() }
+                    ] }
             ]) : null,
             { t: "displays" },
             grp(out.startsWith("eDP") ? "Built-in display" : o.label, [
@@ -576,7 +595,7 @@ QtObject {
                     ]).concat([
                         { t: "toggle", l: "Connected", get: () => d.connected, set: (on, done) => Pocod.call("bt.connect", { device: d.dbusPath, on: on }, done) }
                     ]).concat(pods ? [
-                        { t: "seg", l: "Listening mode", opts: [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]], get: () => a().mode ?? "", set: (m, done) => Pocod.call("headphones.mode", { mode: m }, done) },
+                        pick("Listening mode", () => [["Off", "off"], ["Transparency", "transparency"], ["Adaptive", "adaptive"], ["Noise cancel", "anc"]], () => a().mode ?? "", (m, done) => Pocod.call("headphones.mode", { mode: m }, done)),
                         { t: "toggle", l: "Ear detection", sub: "Pause when you take one out.", get: () => a().ear_pause === true, set: (on, done) => Pocod.call("headphones.ear", { on: on }, done) },
                         off(sw("Conversational awareness", "", "Tether doesn't offer it yet."), false)
                     ] : audio && /airpods|beats/i.test(d.name) ? [
@@ -589,11 +608,12 @@ QtObject {
                             root.win.currentChanged();
                         }) }
                     ] : []).concat(audio && root.headset.profiles.length > 1 ? [
-                        { t: "seg", l: "Sound quality", sub: "Higher bitrate drops out sooner at a distance.", opts: root.headset.profiles.map(p => [p.label, p.index]), get: () => root.headset.current, set: (i, done) => Pocod.call("headphones.profile", { address: d.address, index: i }, r => {
+                        pick("Sound quality", () => root.headset.profiles.map(p => [p.label, p.index]), () => root.headset.current, (i, done) => Pocod.call("headphones.profile", { address: d.address, index: i }, r => {
                             done(r);
                             root.win.currentChanged();
-                        }) }
+                        }), { sub: "Higher bitrate drops out sooner at a distance." })
                     ] : [])),
+                    ...root.pickNote,
                     root.forgetError !== "" ? note("alert", root.forgetError, "urgent") : null,
                     grp("", [
                         { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the pairing. Re-pair from the device as new.", danger: true, pending: () => root.waiting === "forget" ? "Forgetting…" : "", act: () => {
@@ -768,7 +788,8 @@ QtObject {
     readonly property string pointerFill: Pocod.config.pointer?.fill ?? ""
     readonly property string pointerOutline: Pocod.config.pointer?.outline ?? ""
     readonly property bool primaryOff: Pocod.config.clipboard?.primary === "off"
-    readonly property bool nightCustom: Pocod.config.nightlight?.schedule === "custom"
+    readonly property string nightSchedule: Pocod.config.nightlight?.schedule ?? "sun"
+    readonly property bool nightTinted: Pocod.controls.nightlight && (Pocod.controls.tint ?? []).length > 0
     readonly property string dictNames: (Pocod.config.define?.dictionaries ?? []).join("\n")
     readonly property string formNames: (Pocod.dictionaries ?? []).filter(d => d.name.startsWith("forms:")).map(d => d.name).join("\n")
     readonly property string serviceList: JSON.stringify((Pocod.services.items ?? []).map(i => ({ kind: i.kind, name: i.name, when: i.when, status: i.status, enabled: i.enabled, unit: i.unit, file: i.file })))
@@ -907,14 +928,14 @@ QtObject {
                 grp("Typing", [
                     nslider("Repeat delay", "keyboard.repeat_delay", 150, 1000, 50, v => `${v} ms`),
                     nslider("Repeat rate", "keyboard.repeat_rate", 10, 60, 1, v => `${v} / s`),
-                    nseg("Compose key", "keyboard.compose", [[root.mac ? "Right ⌘" : "Right Super", "rwin"], [root.mac ? "Right ⌥" : "Right Alt", "ralt"], ["Caps Lock", "caps"], ["Off", ""]]),
-                    root.composeOnCaps ? off(nseg("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]], "It's the Compose key"), "") : nseg("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]]),
+                    npick("Compose key", "keyboard.compose", [[root.mac ? "Right ⌘" : "Right Super", "rwin"], [root.mac ? "Right ⌥" : "Right Alt", "ralt"], ["Caps Lock", "caps"], ["Off", ""]]),
+                    root.composeOnCaps ? off(npick("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]], "It's the Compose key"), "") : npick("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]]),
                     nsw("Num Lock on at start", "keyboard.numlock"),
                     nsw("Remember per window", "keyboard.per_window", "Each window keeps its own layout")
                 ]),
                 grp("Emoji and characters", [
                     sw("Compose tips", "characters.tips", "After the third insert of a character in a day, one tip says its Compose keys."),
-                    seg("Skin tone", "characters.skin_tone", [["✋", "none"], ["✋🏻", "light"], ["✋🏼", "medium-light"], ["✋🏽", "medium"], ["✋🏾", "medium-dark"], ["✋🏿", "dark"]]),
+                    cpick("Skin tone", "characters.skin_tone", [["✋ Default", "none"], ["✋🏻 Light", "light"], ["✋🏼 Medium-light", "medium-light"], ["✋🏽 Medium", "medium"], ["✋🏾 Medium-dark", "medium-dark"], ["✋🏿 Dark", "dark"]]),
                     chips("Search languages", "characters.languages", Theme.languages.map(l => [l[0], l[2]]), "Names to search characters by, besides the Unicode name", true)
                 ])
             ], [
@@ -992,14 +1013,16 @@ QtObject {
                 ...root.pickNote,
                 ...root.displayBlocks(),
                 grp("Night light", [
-                    { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, set: (on, done) => Pocod.call("nightlight.set", { on: on }, done) },
-                    seg("Schedule", "nightlight.schedule", [["Sunset to sunrise", "sun"], ["Custom", "custom"]], "From your time zone, not your location")
-                ].concat(root.nightCustom ? [
+                    { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, live: () => root.nightTinted ? { sub: "Tinted: this display can't shift its colours" } : ({}), set: (on, done) => Pocod.call("nightlight.set", { on: on }, done) },
+                    cpick("Schedule", "nightlight.schedule", [["Sunset to sunrise", "sun"], ["Custom", "custom"], ["Always", "always"]], root.nightSchedule === "sun" ? "From your time zone, not your location" : "")
+                ].concat(root.nightSchedule === "custom" ? [
                     { t: "field", l: "From", key: "nightlight.from", mono: true },
                     { t: "field", l: "To", key: "nightlight.to", mono: true }
                 ] : [], [
                     { t: "slider", l: "Warmth", key: "nightlight.warmth", release: true, get: () => (6500 - (win.value("nightlight.warmth") ?? 4000)) / 4800, text: f => `${kelvin(f)} K`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.warmth", value: kelvin(f) }, done) }
-                ]))
+                ], root.nightTinted ? [
+                    { t: "slider", l: "Tint", key: "nightlight.tint", sub: "Stronger is warmer, and lifts blacks more", release: true, get: () => ((win.value("nightlight.tint") ?? .6) - .2) / .8, text: f => `${Math.round((.2 + f * .8) * 100)}%`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.tint", value: Math.round((.2 + f * .8) * 20) / 20 }, done) }
+                ] : []))
             ]] },
         { group: "HARDWARE", icon: "volume", title: "Sound", cols: [[
                 grp("Output", [

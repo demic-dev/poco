@@ -58,6 +58,16 @@ Scope {
     // keyboard layout ({layout: code}), a workspace ({workspace: name}) or a choice ({pick}) whose
     // page is open, over its section.
     property var device: null
+    // The short list open over a row ({item: the row, p: the choice as Sections.pick has it}), or null.
+    property var dropdown: null
+    function drop(item, p) {
+        dropdown = { item: item, p: p };
+    }
+    function closeDrop() {
+        const row = dropdown?.item;
+        dropdown = null;
+        row?.forceActiveFocus();
+    }
     readonly property var section: device ? (device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : device.layout ? sections.layout(device.layout) : device.workspace ? sections.workspace(device.workspace) : sections.device(device)) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
@@ -304,6 +314,7 @@ Scope {
     // `section` may still be the old one while this runs, so read the new one from `current`;
     // a reply that comes back after the next switch is dropped.
     onCurrentChanged: {
+        dropdown = null;
         why = "";
         sections.hideAgain();
         if (device?.address)
@@ -473,7 +484,7 @@ Scope {
                 }
                 Shortcut {
                     sequence: "Escape"
-                    enabled: Pocod.displaysPending !== null
+                    enabled: Pocod.displaysPending !== null && root.dropdown === null
                     onActivated: Pocod.call("displays.revert", {})
                 }
                 Shortcut {
@@ -1359,6 +1370,41 @@ Scope {
                         if (f && f !== flick && !f.contains(f.mapFromItem(outside, m.x, m.y)))
                             flick.forceActiveFocus();
                         m.accepted = false;
+                    }
+                }
+
+                // The list of a short choice, over its row. A press outside it closes it; the
+                // wheel doesn't scroll the page under it.
+                MouseArea {
+                    anchors.fill: parent
+                    z: 100.5
+                    visible: root.dropdown !== null
+                    acceptedButtons: Qt.AllButtons
+                    onPressed: root.closeDrop()
+                    onWheel: w => w.accepted = true
+                }
+                Loader {
+                    z: 101
+                    active: root.dropdown !== null && !!root.dropdown.item
+
+                    Window.onActiveChanged: if (!Window.active)
+                        root.dropdown = null
+
+                    sourceComponent: PickList {
+                        readonly property var d: root.dropdown
+
+                        anchorItem: d?.item ?? null
+                        bounds: frame
+                        choices: d?.p.choices() ?? []
+                        value: d?.p.get()
+                        onClosed: root.closeDrop()
+                        onChosen: v => {
+                            const p = d.p;
+                            const current = v === p.get();
+                            root.closeDrop();
+                            if (!current)
+                                sections.choose(p, v);
+                        }
                     }
                 }
             }
@@ -3079,7 +3125,9 @@ Scope {
                 return o;
             return o.concat([[row.fmt(value), value]]).sort((a, b) => (a[1] || 1e9) - (b[1] || 1e9));
         }
-        readonly property bool acts: !off && (["toggle", "seg", "slider", "accent", "wallpaper"].includes(row.t) || (row.t === "btn" && (live.btn ?? row.btn) !== "") || !!row.act)
+        readonly property bool acts: !off && (["toggle", "seg", "slider", "accent", "wallpaper"].includes(row.t) || (row.t === "btn" && (live.btn ?? row.btn) !== "") || row.t === "btns" || (!!row.act && row.inert !== true))
+        // On a row of buttons, the one ↵ runs.
+        property int chosen: row.at ?? 0
 
         // A switch or segment just changed: the value asked for shows at once and pulses until
         // the real one agrees (a service can take seconds), an error comes back, or 10 s pass.
@@ -3132,8 +3180,12 @@ Scope {
                 put(!value);
             else if (row.t === "wallpaper")
                 root.pickerRef.open();
-            else if (row.act && pending === "")
-                row.act();
+            else if (row.t === "btns") {
+                const b = row.btns[chosen];
+                if (!b.pending?.())
+                    b.act();
+            } else if (row.act && pending === "")
+                row.act(r);
         }
 
         function step(by) {
@@ -3143,6 +3195,8 @@ Scope {
                 const next = options[Math.max(0, Math.min(options.length - 1, i + by))];
                 if (next)
                     put(next[1]);
+            } else if (row.t === "btns") {
+                chosen = Math.max(0, Math.min(row.btns.length - 1, chosen + by));
             } else if (row.t === "slider") {
                 put(Math.max(0, Math.min(1, Math.round((value + by * .05) * 100) / 100)));
             }
@@ -3283,7 +3337,7 @@ Scope {
 
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    sourceComponent: ({ toggle: toggle, seg: segment, slider: slider, select: select, value: valueText, chips: chips, key: keycaps, ro: readOnly, btn: action, device: device, accent: accent, wallpaper: choose, field: field })[r.row.t] ?? null
+                    sourceComponent: ({ toggle: toggle, seg: segment, slider: slider, select: select, value: valueText, chips: chips, key: keycaps, ro: readOnly, btn: action, btns: buttons, device: device, accent: accent, wallpaper: choose, field: field })[r.row.t] ?? null
                 }
             }
         }
@@ -3431,11 +3485,11 @@ Scope {
             id: select
 
             Rectangle {
-                implicitWidth: Math.min(240, selectRow.implicitWidth + 18)
+                implicitWidth: r.row.inert ? selectRow.implicitWidth : Math.min(240, selectRow.implicitWidth + 18)
                 implicitHeight: 32
                 radius: 9
-                color: Theme.tok.bgField
-                border.color: Theme.tok.line
+                color: r.row.inert ? "transparent" : Theme.tok.bgField
+                border.color: r.row.inert ? "transparent" : Theme.tok.line
 
                 Row {
                     id: selectRow
@@ -3447,9 +3501,11 @@ Scope {
                     Label {
                         text: r.value
                         font.family: r.row.mono ? Theme.tok.fontMono : Theme.tok.fontUi
-                        font.pixelSize: Theme.fs(12)
+                        font.pixelSize: Theme.fs(r.row.inert ? 13 : 12)
+                        color: r.row.inert ? Theme.tok.fgFaint : Theme.tok.fg
                     }
                     Icon {
+                        visible: r.row.inert !== true
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "chevron"
                         size: 12
@@ -3673,6 +3729,34 @@ Scope {
 
                     Pulse on opacity {
                         waiting: r.pending !== ""
+                    }
+                }
+            }
+        }
+        // Buttons side by side, the secondary one first and the main one last; ←→ pick which ↵ runs.
+        Component {
+            id: buttons
+
+            Row {
+                spacing: 8
+
+                Repeater {
+                    model: r.row.btns
+
+                    TextButton {
+                        required property var modelData
+                        required property int index
+
+                        small: true
+                        go: modelData.go ?? false
+                        text: modelData.pending?.() || modelData.btn
+                        activeFocusOnTab: false
+                        ring: r.activeFocus && index === r.chosen
+                        onClicked: {
+                            r.chosen = index;
+                            if (!modelData.pending?.())
+                                modelData.act();
+                        }
                     }
                 }
             }

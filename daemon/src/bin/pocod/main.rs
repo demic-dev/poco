@@ -353,7 +353,7 @@ async fn reload(state: &Shared, events: &Events) {
     }
     edge::config(&mut st, events, good.as_deref());
     phone::apply_config(&mut st);
-    controls::apply_config(&mut st, events);
+    controls::apply_config(&mut st, state, events);
     session::apply_config(&mut st).await;
     if st.config["clipboard"]["keep"] == false {
         st.clipboard.clear();

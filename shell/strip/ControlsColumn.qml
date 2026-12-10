@@ -110,7 +110,7 @@ Item {
             value: espresso.mode === 0 ? "Off" : [espresso.mode === 2 ? "Double" : "On", untilLabels[espresso.until]].filter(s => s).join(", "),
             list: true
         },
-        { id: "night", icon: "sun", level: 100, label: "Night light", on: Pocod.controls.nightlight, value: Pocod.controls.nightlight ? "19:30 to 07:00" : "Off" }
+        { id: "night", icon: "sun", level: 100, label: "Night light", on: Pocod.controls.nightlight, value: Pocod.controls.nightlight ? (({ sun: "Sunset to sunrise", always: "Always on" })[Pocod.config.nightlight?.schedule ?? "sun"] ?? `${Pocod.config.nightlight?.from ?? "19:30"} to ${Pocod.config.nightlight?.to ?? "07:00"}`) : "Off" }
     ]
     readonly property int connectedCount: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
     // The AirPods (board HHeadphones): Tether's view of them, empty without Tether, and the

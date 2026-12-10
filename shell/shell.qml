@@ -45,6 +45,7 @@ ShellRoot {
 
         top: strip.shown ? 12 + strip.barHeight - 2 : 0
     }
+    NightTint {}
 
     // strip.mode = "always": windows make room for the strip, 12 px from the edge and 40 high.
     PanelWindow {

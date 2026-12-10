@@ -3,10 +3,12 @@
 use crate::{Events, Shared, State, agent, now, post, sound, system};
 use pocod::notifications::Notification;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
+use std::process::Stdio;
 use std::time::Duration;
-use tokio::process::{Child, Command};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, ChildStderr, Command};
 use zbus::zvariant::OwnedFd;
 
 /// One wpctl at a time, so a slider's values land in the order they were sent.
@@ -32,6 +34,12 @@ pub struct Controls {
     nightlight: Option<Child>,
     /// The arguments wlsunset runs with, to restart it when the settings change them.
     nightlight_args: Vec<String>,
+    /// Counts the wlsunsets started, so a reader of an old one's stderr knows it is stale.
+    nightlight_serial: u64,
+    /// The temperature wlsunset last set, in kelvin.
+    kelvin: Option<u32>,
+    /// The outputs wlsunset can't reach (no gamma table), which the shell tints instead.
+    tint: BTreeSet<String>,
     plugged: Option<bool>,
     screen: Option<u32>,
     keyboard: Option<u32>,
@@ -55,6 +63,8 @@ pub fn event(st: &State) -> Value {
         "event": "controls",
         "espresso": { "mode": c.espresso, "until": if c.until.is_empty() { "forever" } else { &c.until }, "last": c.last.max(1) },
         "nightlight": c.nightlight.is_some(),
+        "kelvin": c.kelvin,
+        "tint": c.tint,
         "screen": c.screen,
         "keyboard": c.keyboard,
         "camera": c.camera,
@@ -332,9 +342,10 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             } else {
                 on
             };
+            st.controls.nightlight_serial += 1;
             st.controls.nightlight = if want {
                 let args = nightlight_args(&st.config, time_zone_coordinates());
-                match spawn_nightlight(&args) {
+                match spawn_nightlight(&args, state, events, st.controls.nightlight_serial) {
                     Ok(child) => {
                         st.controls.nightlight_args = args;
                         Some(child)
@@ -342,6 +353,8 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                     Err(e) => return Some(json!({ "error": format!("wlsunset: {e}") })),
                 }
             } else {
+                st.controls.kelvin = None;
+                st.controls.tint.clear();
                 None
             };
             let _ = events.send(event(&st).to_string());
@@ -384,11 +397,78 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
     Some(result.unwrap_or_else(|e| json!({ "error": e })))
 }
 
-fn spawn_nightlight(args: &[String]) -> std::io::Result<Child> {
-    Command::new("wlsunset")
+fn spawn_nightlight(
+    args: &[String],
+    state: &Shared,
+    events: &Events,
+    serial: u64,
+) -> std::io::Result<Child> {
+    let mut child = Command::new("wlsunset")
         .args(args)
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
-        .spawn()
+        .spawn()?;
+    if let Some(stderr) = child.stderr.take() {
+        tokio::spawn(follow_nightlight(
+            stderr,
+            state.clone(),
+            events.clone(),
+            serial,
+        ));
+    }
+    Ok(child)
+}
+
+enum Said {
+    Kelvin(u32),
+    NoGamma(String),
+    Gone(String),
+}
+
+/// What a line of wlsunset's stderr means for the tint: "setting temperature to 4000 K",
+/// "gamma control of output eDP-1 (56) failed", "registry: removing output eDP-1 (56)".
+fn said(line: &str) -> Option<Said> {
+    let output = |rest: &str| rest.rsplit_once(" (").map(|(name, _)| name.to_string());
+    if let Some(k) = line.strip_prefix("setting temperature to ") {
+        return k.strip_suffix(" K")?.parse().ok().map(Said::Kelvin);
+    }
+    if let Some(rest) = line.strip_prefix("gamma control of output ") {
+        return output(rest.strip_suffix(" failed")?).map(Said::NoGamma);
+    }
+    output(line.strip_prefix("registry: removing output ")?).map(Said::Gone)
+}
+
+/// Follows wlsunset's stderr for the temperature it sets and the outputs it can't reach, until
+/// it exits or a newer wlsunset (or off) replaces it.
+async fn follow_nightlight(stderr: ChildStderr, state: Shared, events: Events, serial: u64) {
+    let mut lines = BufReader::new(stderr).lines();
+    let mut last = String::new();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let mut st = state.lock().await;
+        if st.controls.nightlight_serial != serial {
+            return;
+        }
+        let c = &mut st.controls;
+        let changed = match said(&line) {
+            Some(Said::Kelvin(k)) => c.kelvin.replace(k) != Some(k),
+            Some(Said::NoGamma(name)) => c.tint.insert(name),
+            Some(Said::Gone(name)) => c.tint.remove(&name),
+            None => false,
+        };
+        if changed {
+            let _ = events.send(event(&st).to_string());
+        }
+        last = line;
+    }
+    let mut st = state.lock().await;
+    if st.controls.nightlight_serial != serial {
+        return;
+    }
+    eprintln!("pocod: wlsunset: {last}");
+    st.controls.nightlight = None;
+    st.controls.kelvin = None;
+    st.controls.tint.clear();
+    let _ = events.send(event(&st).to_string());
 }
 
 /// wlsunset's arguments for `[nightlight]`: "sun" follows the sun at the time zone's
@@ -396,11 +476,19 @@ fn spawn_nightlight(args: &[String]) -> std::io::Result<Child> {
 fn nightlight_args(config: &Value, coordinates: Option<(f64, f64)>) -> Vec<String> {
     let c = &config["nightlight"];
     let text = |key: &str| c[key].as_str().unwrap_or_default().to_string();
+    let warmth = c["warmth"].as_u64().unwrap_or(4000);
+    // wlsunset refuses a day temperature that isn't above the night's; one kelvin above holds
+    // the night's all day.
+    let day = if c["schedule"] == "always" {
+        warmth + 1
+    } else {
+        6500.max(warmth + 1)
+    };
     let mut args = vec![
         "-t".to_string(),
-        c["warmth"].as_u64().unwrap_or(4000).to_string(),
+        warmth.to_string(),
         "-T".into(),
-        "6500".into(),
+        day.to_string(),
     ];
     match coordinates.filter(|_| c["schedule"] == "sun") {
         Some((lat, lon)) => {
@@ -452,7 +540,7 @@ fn apply_charge_limit(st: &mut State, events: &Events) {
 
 /// Applies the settings that reach the system or a running helper: the charge limit, and the
 /// night light, restarted when a changed config gives it other arguments.
-pub fn apply_config(st: &mut State, events: &Events) {
+pub fn apply_config(st: &mut State, state: &Shared, events: &Events) {
     apply_charge_limit(st, events);
     if st.controls.nightlight.is_none() {
         return;
@@ -461,7 +549,8 @@ pub fn apply_config(st: &mut State, events: &Events) {
     if args == st.controls.nightlight_args {
         return;
     }
-    match spawn_nightlight(&args) {
+    st.controls.nightlight_serial += 1;
+    match spawn_nightlight(&args, state, events, st.controls.nightlight_serial) {
         Ok(child) => {
             st.controls.nightlight = Some(child);
             st.controls.nightlight_args = args;
@@ -724,6 +813,42 @@ mod tests {
             nightlight_args(&custom, Some((55.5, 12.5)))[4..],
             ["-S", "07:00", "-s", "21:00"]
         );
+    }
+
+    #[test]
+    fn night_light_always_holds_the_warmth() {
+        let config =
+            pocod::config::load("[nightlight]\nschedule = \"always\"\nwarmth = 3400\n").unwrap();
+        assert_eq!(
+            nightlight_args(&config, Some((55.5, 12.5))),
+            ["-t", "3400", "-T", "3401", "-S", "07:00", "-s", "19:30"]
+        );
+    }
+
+    #[test]
+    fn night_light_at_6500_still_starts() {
+        let config = pocod::config::load("[nightlight]\nwarmth = 6500\n").unwrap();
+        assert_eq!(
+            nightlight_args(&config, None)[..4],
+            ["-t", "6500", "-T", "6501"]
+        );
+    }
+
+    #[test]
+    fn wlsunset_lines_say_kelvin_and_failed_outputs() {
+        assert!(matches!(
+            said("setting temperature to 4000 K"),
+            Some(Said::Kelvin(4000))
+        ));
+        assert!(matches!(
+            said("gamma control of output eDP-1 (56) failed"),
+            Some(Said::NoGamma(n)) if n == "eDP-1"
+        ));
+        assert!(matches!(
+            said("registry: removing output eDP-1 (56)"),
+            Some(Said::Gone(n)) if n == "eDP-1"
+        ));
+        assert!(said("calculated sun trajectory: 1 2 3").is_none());
     }
 
     #[test]

@@ -106,6 +106,7 @@ schedule = "sun"
 from = "19:30"
 to = "07:00"
 warmth = 4000
+tint = 0.6
 
 [idle]
 lock = 300
@@ -172,7 +173,7 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("lock.notifications", &["hide", "count", "full"]),
     ("power.lid", &["suspend", "lock", "nothing"]),
     ("power.button", &["session", "suspend", "off", "nothing"]),
-    ("nightlight.schedule", &["sun", "custom"]),
+    ("nightlight.schedule", &["sun", "custom", "always"]),
     ("pointer.style", &["skin", "inverted", "custom"]),
     (
         "characters.skin_tone",
@@ -583,6 +584,12 @@ fn validate(config: &Value) -> Vec<String> {
     {
         problems.push("nightlight.warmth: expected 1700 to 6500 kelvin, in steps of 100".into());
     }
+    if !get(config, "nightlight.tint")
+        .as_f64()
+        .is_some_and(|v| (0.2..=1.0).contains(&v))
+    {
+        problems.push("nightlight.tint: expected 0.2 to 1".into());
+    }
     if !get(config, "sound.enabled").is_boolean() {
         problems.push("sound.enabled: expected true or false".into());
     }
@@ -750,6 +757,8 @@ mod tests {
             "[clipboard]\nmax = 5\n",
             "[notifications]\nthrough = [\"all\"]\n",
             "[nightlight]\nwarmth = 4050\n",
+            "[nightlight]\ntint = 0.1\n",
+            "[nightlight]\nschedule = \"never\"\n",
             "[appearance]\ntext = 2\n",
             "[appearance]\nfrost = 1.5\n",
             "[appearance]\ncorners = \"sharp\"\n",
@@ -760,6 +769,7 @@ mod tests {
             assert!(load(bad).is_err(), "{bad}");
         }
         assert!(load("[region]\nclock = \"12\"\n[palette]\nrows = 12\n").is_ok());
+        assert!(load("[nightlight]\nschedule = \"always\"\ntint = 0.35\n").is_ok());
     }
 
     #[test]
