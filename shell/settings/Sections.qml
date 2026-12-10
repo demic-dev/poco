@@ -545,7 +545,7 @@ QtObject {
         return Object.assign(row, { off: true, v: v });
     }
     function custom(row) {
-        return Pocod.config.pointer?.style === "custom" ? row : off(row, Pocod.config.pointer?.[row.key.split(".")[1]] ?? "");
+        return customPointer ? row : off(row, row.key === "pointer.fill" ? pointerFill : pointerOutline);
     }
     function grp(label, rows) {
         return { t: "group", label: label, rows: rows };
@@ -695,11 +695,11 @@ QtObject {
     // again after a failure. Then a row per language's word forms, which pocod adds and removes
     // with the language: no button, except Try again.
     function dictionaryRows() {
-        const forms = (Pocod.dictionaries ?? []).filter(d => d.name.startsWith("forms:")).map(d => {
-            const item = () => Pocod.dictionaries.find(x => x.name === d.name);
+        const forms = root.lines(formNames).map(name => {
+            const item = () => Pocod.dictionaries.find(x => x.name === name);
             return {
                 t: "btn",
-                l: `${Theme.languageName(d.name.slice(6))} word forms`,
+                l: `${Theme.languageName(name.slice(6))} word forms`,
                 btn: "",
                 live: () => {
                     const i = item();
@@ -711,10 +711,10 @@ QtObject {
                         return { sub: "Reading word forms…", tone: "waiting" };
                     return { sub: i?.state === "downloading" ? `Downloading… ${i.percent}%` : "Waiting to download…", tone: "waiting" };
                 },
-                act: () => Pocod.call("dict.retry", { name: d.name })
+                act: () => Pocod.call("dict.retry", { name: name })
             };
         });
-        return (Pocod.config.define?.dictionaries ?? []).map(name => {
+        return root.lines(dictNames).map(name => {
             const item = () => Pocod.dictionaries.find(d => d.name === name);
             return {
                 t: "btn",
@@ -744,7 +744,7 @@ QtObject {
     // Settings › Scripts & services (board HServices): one switch per row. For a script it
     // pauses the schedule; for a service or a login app it means start with the session.
     function serviceRows(kind) {
-        return (Pocod.services.items ?? []).filter(i => i.kind === kind).map(i => ({
+        return JSON.parse(serviceList).filter(i => i.kind === kind).map(i => ({
                     t: "toggle",
                     l: i.name,
                     sub: [i.when, i.status].filter(x => x).join(", "),
@@ -761,6 +761,21 @@ QtObject {
     readonly property bool niriExists: Pocod.niriConfig.exists === true
     readonly property bool composeOnCaps: Pocod.niriConfig.values?.["keyboard.compose"] === "caps"
     readonly property bool mac: Pocod.config.appearance?.keys === "mac"
+    // The same for what the page list reads while it's built: reading a whole object there
+    // (Pocod.config, a list event) rebuilds the open page on every change, which recreates its
+    // rows and loses the scroll and the focus.
+    readonly property bool customPointer: Pocod.config.pointer?.style === "custom"
+    readonly property string pointerFill: Pocod.config.pointer?.fill ?? ""
+    readonly property string pointerOutline: Pocod.config.pointer?.outline ?? ""
+    readonly property bool primaryOff: Pocod.config.clipboard?.primary === "off"
+    readonly property bool nightCustom: Pocod.config.nightlight?.schedule === "custom"
+    readonly property string dictNames: (Pocod.config.define?.dictionaries ?? []).join("\n")
+    readonly property string formNames: (Pocod.dictionaries ?? []).filter(d => d.name.startsWith("forms:")).map(d => d.name).join("\n")
+    readonly property string serviceList: JSON.stringify((Pocod.services.items ?? []).map(i => ({ kind: i.kind, name: i.name, when: i.when, status: i.status, enabled: i.enabled, unit: i.unit, file: i.file })))
+    readonly property int systemParts: Pocod.services.system ?? 0
+    function lines(text) {
+        return text === "" ? [] : text.split("\n");
+    }
     function openMimeapps() {
         open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mimeapps.list");
     }
@@ -854,7 +869,7 @@ QtObject {
             ], [
                 grp("Privacy", [
                     sw("Skip secrets", "clipboard.skip_secrets", "Password managers mark copies as secret; they are never stored"),
-                    seg("Primary selection", "clipboard.primary", [["Separate", "separate"], ["Merged", "merged"], ["Off", "off"]], Pocod.config.clipboard?.primary === "off" ? "Middle-click no longer pastes in GTK apps" : "The middle-click buffer"),
+                    seg("Primary selection", "clipboard.primary", [["Separate", "separate"], ["Merged", "merged"], ["Off", "off"]], root.primaryOff ? "Middle-click no longer pastes in GTK apps" : "The middle-click buffer"),
                     { t: "btn", l: "Everything", btn: "Clear now", danger: true, act: () => Pocod.call("clip.clear", {}) }
                 ])
             ]] },
@@ -979,7 +994,7 @@ QtObject {
                 grp("Night light", [
                     { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, set: (on, done) => Pocod.call("nightlight.set", { on: on }, done) },
                     seg("Schedule", "nightlight.schedule", [["Sunset to sunrise", "sun"], ["Custom", "custom"]], "From your time zone, not your location")
-                ].concat(Pocod.config.nightlight?.schedule === "custom" ? [
+                ].concat(root.nightCustom ? [
                     { t: "field", l: "From", key: "nightlight.from", mono: true },
                     { t: "field", l: "To", key: "nightlight.to", mono: true }
                 ] : [], [
@@ -1105,7 +1120,7 @@ QtObject {
                 grp("At login", root.serviceRows("login"))
             ], [
                 grp("Background services", root.serviceRows("service")),
-                note("server", `${Pocod.services.system ?? 0} system parts (PipeWire, D-Bus, portals, poco's own) stay out of this list.`, "")
+                note("server", `${root.systemParts} system parts (PipeWire, D-Bus, portals, poco's own) stay out of this list.`, "")
             ]] },
         // Board HCustomize: when this, then that, from rules.toml. The rules are read in their
         // own rows, so a change to them doesn't rebuild the page.

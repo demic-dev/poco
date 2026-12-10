@@ -184,13 +184,16 @@ Singleton {
         // The chosen option of a segmented control, in Settings and Controls.
         t.segSel = light ? "#FFFFFF" : rgba(255, 255, 255, .14);
         // The panels' fill: thinner than `surface`, so more of the blur behind shows through.
-        t.frost = Qt.alpha(t.surface, Math.max(.4, Math.min(.98, (glass ? .68 : .74) + (looks.frost - .5) * .4)));
-        // Corners moves only what reads these radii, in Glass; Calm is always round.
-        if (glass) {
-            const k = ({ square: .4, soft: 1, round: 1.3 })[looks.corners] ?? 1;
-            for (const name of ["radiusPanel", "radiusField", "radiusRow", "rBox", "rPanel", "rBtn"])
-                t[name] = Math.round(t[name] * k);
-        }
+        // Frost thickens or thins every fill a panel or a window shows the blur through; at .5 it's
+        // the skin's own.
+        const thin = a => Math.max(.4, Math.min(.98, a + (looks.frost - .5) * .4));
+        t.frost = Qt.alpha(t.surface, thin(glass ? .68 : .74));
+        t.surface = Qt.alpha(t.surface, thin(t.surface.a));
+        // Corners scales these radii, and `corner` is the scale for a radius drawn as a number;
+        // Calm is always round.
+        t.corner = glass ? (({ square: .4, soft: 1, round: 1.3 })[looks.corners] ?? 1) : 1;
+        for (const name of ["radiusPanel", "radiusField", "radiusRow", "rBox", "rPanel", "rBtn"])
+            t[name] = Math.round(t[name] * t.corner);
         t.fontSize = Math.round(t.fontSize * looks.text);
         t.fontInput = Math.round(t.fontInput * looks.text);
         if (looks.contrast) {

@@ -1709,7 +1709,12 @@ Scope {
                 readonly property var items: blockLoader.modelData.items
 
                 spacing: 8
-                Component.onCompleted: Pocod.call("chars.compose", { g: items.map(i => i[0]) }, reply => sections.composeKeys = reply.items ?? [])
+                // The reply can land after a rebuild destroyed this sheet, when its ids no longer
+                // resolve; the Sections object outlives it.
+                Component.onCompleted: {
+                    const s = sections;
+                    Pocod.call("chars.compose", { g: items.map(i => i[0]) }, reply => s.composeKeys = reply.items ?? []);
+                }
 
                 Label {
                     text: "Compose key cheat sheet"
@@ -1926,7 +1931,7 @@ Scope {
                 ClippingRectangle {
                     width: parent.width
                     height: 128
-                    radius: 14
+                    radius: Math.round(14 * Theme.tok.corner)
                     color: "transparent"
 
                     Desk {
@@ -1944,7 +1949,7 @@ Scope {
                         y: 56
                         width: Math.min(380, parent.width * .52)
                         height: 58
-                        radius: 14
+                        radius: Math.round(14 * Theme.tok.corner)
                         color: Theme.tok.surface
                         border.color: Theme.tok.line
 
@@ -1953,8 +1958,8 @@ Scope {
                             y: 6
                             width: parent.width - 12
                             height: 44
-                            // The card's 14px radius less its 1px border and the 6px inset.
-                            radius: 7
+                            // The card's radius less its 1px border and the 6px inset.
+                            radius: Math.max(0, Math.round(14 * Theme.tok.corner) - 7)
                             color: Theme.tok.selectBg
                             border.color: Theme.tok.selRing
 
@@ -1963,7 +1968,7 @@ Scope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 28
                                 height: 28
-                                radius: 8
+                                radius: Math.round(8 * Theme.tok.corner)
                                 color: Theme.tok.tileSelBg
 
                                 Icon {
@@ -2002,7 +2007,7 @@ Scope {
                         y: 56
                         width: Math.min(340, parent.width * .4)
                         height: 58
-                        radius: 14
+                        radius: Math.round(14 * Theme.tok.corner)
                         color: Theme.tok.surface
                         border.color: Theme.tok.line
 
@@ -3119,7 +3124,7 @@ Scope {
             }
         }
 
-        implicitHeight: Math.max(row.t === "wallpaper" ? 64 : Theme.row(48), labels.implicitHeight + 16, (control.item?.implicitHeight ?? 0) + 16)
+        implicitHeight: Math.max(row.t === "wallpaper" ? 64 : Theme.row(48), labels.implicitHeight + (Theme.compact ? 8 : 16), (control.item?.implicitHeight ?? 0) + (Theme.compact ? 8 : 16))
         radius: activeFocus ? 10 : 0
         color: activeFocus ? Theme.tok.selectBg : "transparent"
         border.width: activeFocus ? (Theme.focusThick ? 2 : 1) : 0
