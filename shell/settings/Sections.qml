@@ -143,6 +143,25 @@ QtObject {
     function seg(l, key, opts, sub) {
         return { t: "seg", l: l, key: key, sub: sub, opts: opts.map(o => Array.isArray(o) ? o : [o, o]) };
     }
+    // Rows of niri's config.kdl: the value comes from pocod's niriconfig event and a change goes
+    // to niri.set, whose reply (niri's own words when it refuses) shows in the row.
+    function nval(key) {
+        return Pocod.niriConfig.values?.[key];
+    }
+    function nset(key) {
+        return (value, done) => Pocod.call("niri.set", { key: key, value: value }, done);
+    }
+    function nsw(l, key, sub) {
+        return { t: "toggle", l: l, sub: sub, why: true, get: () => nval(key) === true, set: nset(key) };
+    }
+    function nseg(l, key, opts, sub) {
+        return { t: "seg", l: l, sub: sub, why: true, opts: opts.map(o => Array.isArray(o) ? o : [o, o]), get: () => nval(key), set: nset(key) };
+    }
+    // The slider is a fraction of min..max; it writes on release, snapped to `step`.
+    function nslider(l, key, min, max, step, text) {
+        const snap = f => Math.round((min + f * (max - min)) / step) * step;
+        return { t: "slider", l: l, why: true, release: true, get: () => ((nval(key) ?? min) - min) / (max - min), text: f => text(Math.round(snap(f) * 100) / 100), set: (f, done) => nset(key)(Math.round(snap(f) * 100) / 100, done) };
+    }
     function off(row, v) {
         return Object.assign(row, { off: true, v: v });
     }
@@ -302,7 +321,18 @@ QtObject {
     }
 
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/poco"
-    readonly property var niriNote: note("region", "niri owns these settings, in its own config file.", "", "Open niri config", () => open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/niri/config.kdl"))
+    // Plain values, so a write to config.kdl doesn't rebuild the pages; they change only when
+    // the file becomes or stops being writable, or the Compose key moves to Caps Lock.
+    readonly property bool niriWritable: Pocod.niriConfig.writable === true
+    readonly property string niriProblem: Pocod.niriConfig.problem ?? ""
+    readonly property bool niriExists: Pocod.niriConfig.exists === true
+    readonly property bool composeOnCaps: Pocod.niriConfig.values?.["keyboard.compose"] === "caps"
+    readonly property bool mac: Pocod.config.appearance?.keys === "mac"
+    function openNiri() {
+        open((Pocod.niriConfig.path ?? "").replace(/^~/, Quickshell.env("HOME")));
+    }
+    // Spread into a column: the lock, while the file can't be written; nothing otherwise.
+    readonly property var niriNote: niriWritable ? [] : [note("lock", niriProblem, "", niriExists ? "Open niri config" : "", openNiri)]
 
     readonly property var all: [
         { group: "LOOK", icon: "sun", title: "Appearance", page: "appearance", cols: [[
@@ -409,7 +439,15 @@ QtObject {
                 ])
             ]] },
         { group: "INPUT", icon: "keyboard", title: "Keyboard", cols: [[
-                root.niriNote,
+                ...root.niriNote,
+                grp("Typing", [
+                    nslider("Repeat delay", "keyboard.repeat_delay", 150, 1000, 50, v => `${v} ms`),
+                    nslider("Repeat rate", "keyboard.repeat_rate", 10, 60, 1, v => `${v} / s`),
+                    nseg("Compose key", "keyboard.compose", [[root.mac ? "Right ⌘" : "Right Super", "rwin"], [root.mac ? "Right ⌥" : "Right Alt", "ralt"], ["Caps Lock", "caps"], ["Off", ""]]),
+                    root.composeOnCaps ? off(nseg("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]], "It's the Compose key"), "") : nseg("Caps Lock", "keyboard.caps", [["Caps Lock", ""], ["Ctrl", "ctrl"], ["Esc", "escape"], ["Off", "none"]]),
+                    nsw("Num Lock on at start", "keyboard.numlock"),
+                    nsw("Remember per window", "keyboard.per_window", "Each window keeps its own layout")
+                ]),
                 grp("Emoji and characters", [
                     sw("Compose tips", "characters.tips", "After the third insert of a character in a day, one tip says its Compose keys."),
                     seg("Skin tone", "characters.skin_tone", [["✋", "none"], ["✋🏻", "light"], ["✋🏼", "medium-light"], ["✋🏽", "medium"], ["✋🏾", "medium-dark"], ["✋🏿", "dark"]]),
@@ -418,7 +456,7 @@ QtObject {
             ], [
                 // The sequences people ask for most (board HEmoji), with your keyboard's keys.
                 { t: "compose", items: [["é", "e acute"], ["è", "e grave"], ["ñ", "n tilde"], ["ü", "u umlaut"], ["ç", "c cedilla"], ["ß", "sharp s"], ["€", "euro"], ["£", "pound"], ["°", "degree"], ["—", "em dash"], ["–", "en dash"], ["…", "ellipsis"], ["×", "times"], ["÷", "divide"], ["≠", "not equal"], ["≤", "less or equal"], ["→", "arrow right"], ["←", "arrow left"], ["«", "guillemet"], ["±", "plus-minus"], ["©", "copyright"], ["™", "trademark"], ["½", "one half"], ["¿", "inverted question"]] },
-                note("keyboard", "◆ is the Compose key. Press and release it, then type the keys one after another; no holding. niri's config picks which key it is; every character's sequence shows in the palette's ;.", "", "Open niri config", () => open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/niri/config.kdl"))
+                note("keyboard", "◆ is the Compose key, set above. Press and release it, then type the keys one after another; no holding. Every character's sequence shows in the palette's ;.", "")
             ]] },
         { group: "INPUT", icon: "key", title: "Shortcuts", cols: [[
                 note("key", "poco's keys are in niri/poco.kdl, which pocod writes. Recording new keys here isn't built yet.", ""),
@@ -442,24 +480,41 @@ QtObject {
                     seg("Style", "pointer.style", [["Skin", "skin"], ["Inverted", "inverted"], ["Custom", "custom"]]),
                     root.custom({ t: "accent", l: "Fill", key: "pointer.fill", sub: "Custom only", colors: [Theme.skin === "glass" ? "#0B0C0F" : "#1E1F23", "#FFFFFF", "#F2D04A", "#E25555"] }),
                     root.custom({ t: "accent", l: "Outline", key: "pointer.outline", sub: "Custom only", colors: [Theme.skin === "glass" ? "#FFFFFF" : "#F6F5F1", "#0B0C0F", "#9DB4FF"] }),
-                    off(sw("Shake to find", "", "Waiting on niri"), false),
+                    off(sw("Shake to find", "", "niri offers no hook for it"), false),
                     sw("Hide while typing", "pointer.hide_typing"),
                     seg("Hide when still", "pointer.hide_still", [["After 1 s", 1], ["After 3 s", 3], ["Never", 0]])
                 ])
-            ], [root.niriNote]] },
-        { group: "INPUT", icon: "region", title: "Workspaces & windows", cols: [[
+            ], [
+                ...root.niriNote,
+                grp("Mouse", [
+                    nslider("Speed", "mouse.speed", -1, 1, .05, v => v.toFixed(2)),
+                    nsw("Acceleration", "mouse.accel"),
+                    nsw("Natural scrolling", "mouse.natural_scroll"),
+                    nsw("Left-handed", "mouse.left_handed")
+                ]),
+                grp("Touchpad", [
+                    nslider("Speed", "touchpad.speed", -1, 1, .05, v => v.toFixed(2)),
+                    nsw("Tap to click", "touchpad.tap"),
+                    nsw("Natural scrolling", "touchpad.natural_scroll"),
+                    nseg("Right click", "touchpad.click", [["Two fingers", "clickfinger"], ["Corner", "button-areas"]]),
+                    nsw("Off while typing", "touchpad.dwt"),
+                    { t: "ro", l: "Three-finger swipe", v: "Switch workspace" }
+                ])
+            ]] },
+        { group: "INPUT", icon: "region", title: "Workspaces & windows", cap: "niri draws the windows; these rows edit your config.kdl, and niri reloads it at once. Make permanent commits it with poco's settings.", cols: [[
                 grp("Overview and switching", [
                     sw("Hot corner", "windows.hot_corner", "The top-left corner opens the overview"),
                     seg("Window switcher", "windows.switcher", [["Alt+Tab", "alt"], ["Mod+Tab", "mod"], ["Off", "off"]], "Mod+Tab leaves Alt+Tab to apps")
                 ]),
-                grp("", [
-                    { t: "ro", l: "Workspaces", v: "from niri" },
-                    { t: "ro", l: "Layout", v: "from niri" },
-                    { t: "ro", l: "Gaps", v: "from niri" },
-                    { t: "ro", l: "Focus follows mouse", v: "from niri" },
-                    { t: "ro", l: "Window rules", v: "from niri" }
-                ]),
-                root.niriNote
+                ...root.niriNote,
+                grp("niri", [
+                    nslider("Corner radius", "layout.radius", 0, 24, 1, v => `${v}`),
+                    nslider("Gaps", "layout.gaps", 0, 32, 2, v => `${v}`),
+                    nseg("Focus ring", "layout.focus_ring", [["Off", "off"], ["Thin", "thin"], ["Bold", "bold"]]),
+                    nseg("Center focused column", "layout.center", [["Never", "never"], ["Overflow", "on-overflow"], ["Always", "always"]]),
+                    nsw("Focus follows mouse", "input.focus_follows_mouse"),
+                    { t: "value", l: "Everything else", v: "config.kdl", mono: true, chev: true, act: root.openNiri }
+                ])
             ]] },
         { group: "HARDWARE", icon: "monitor", title: "Displays", cols: [[
                 grp("Night light", [
@@ -467,7 +522,10 @@ QtObject {
                     off({ t: "value", l: "Schedule", sub: "The same hours as the auto theme" }, "19:30 to 07:00"),
                     off({ t: "slider", l: "Warmth" }, [.65, "4000 K"])
                 ])
-            ], [root.niriNote]] },
+            ], [
+                ...root.niriNote,
+                note("monitor", "Arrangement, resolution and scale aren't built yet. They're in your niri config until then.", "", niriExists ? "Open niri config" : "", openNiri)
+            ]] },
         { group: "HARDWARE", icon: "volume", title: "Sound", cols: [[
                 grp("Output", [
                     { t: "devices", list: () => Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio).map(n => ({ icon: Devices.sinkIcon(n), l: n.description || n.name, radio: n === root.sink, act: () => Pocod.call("audio.default", { node: n.id }) })) },

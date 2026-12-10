@@ -1,0 +1,1067 @@
+//! niri's `config.kdl`, read and edited as text so every other byte stays as the user wrote it.
+//! Only the settings in `SETTINGS` are touched. The scanner knows KDL v1 just enough to find
+//! nodes by path: strings, raw strings, comments, `/-` and braces.
+
+use crate::config::{one_of, short};
+use serde_json::{Map, Value, json};
+
+/// How a setting sits in the file, and what it is when the file doesn't say.
+enum Kind {
+    Int(i64, i64, i64),
+    Float(f64, f64, f64),
+    Choice(&'static [&'static str], &'static str),
+    /// `name` on its own line is on, no line is off.
+    Flag,
+    /// The line `name "arg"` is there exactly when the value is `when`; no line means `!when`.
+    Marked(&'static str, bool),
+    /// One item of the comma-separated `options` string of xkb: (value, item), "" for none.
+    Xkb(&'static [(&'static str, &'static str)]),
+    /// `off`, or `width 2` (thin) or `width 4` (bold) of the focus ring.
+    FocusRing,
+}
+
+struct Setting {
+    key: &'static str,
+    path: &'static [&'static str],
+    kind: Kind,
+}
+
+const XKB: &[&str] = &["input", "keyboard", "xkb", "options"];
+
+/// Every setting Settings writes into config.kdl. The `window-rule` step stands for the first
+/// top-level rule with no `match`: the one that holds for every window.
+const SETTINGS: &[Setting] = &[
+    Setting {
+        key: "keyboard.repeat_delay",
+        path: &["input", "keyboard", "repeat-delay"],
+        kind: Kind::Int(150, 1000, 600),
+    },
+    Setting {
+        key: "keyboard.repeat_rate",
+        path: &["input", "keyboard", "repeat-rate"],
+        kind: Kind::Int(10, 60, 25),
+    },
+    Setting {
+        key: "keyboard.compose",
+        path: XKB,
+        kind: Kind::Xkb(&[
+            ("rwin", "compose:rwin"),
+            ("ralt", "compose:ralt"),
+            ("caps", "compose:caps"),
+            ("", ""),
+        ]),
+    },
+    Setting {
+        key: "keyboard.caps",
+        path: XKB,
+        kind: Kind::Xkb(&[
+            ("escape", "caps:escape"),
+            ("none", "caps:none"),
+            ("ctrl", "ctrl:nocaps"),
+            ("", ""),
+        ]),
+    },
+    Setting {
+        key: "keyboard.numlock",
+        path: &["input", "keyboard", "numlock"],
+        kind: Kind::Flag,
+    },
+    Setting {
+        key: "keyboard.per_window",
+        path: &["input", "keyboard", "track-layout"],
+        kind: Kind::Marked("window", true),
+    },
+    Setting {
+        key: "touchpad.speed",
+        path: &["input", "touchpad", "accel-speed"],
+        kind: Kind::Float(-1.0, 1.0, 0.0),
+    },
+    Setting {
+        key: "touchpad.tap",
+        path: &["input", "touchpad", "tap"],
+        kind: Kind::Flag,
+    },
+    Setting {
+        key: "touchpad.natural_scroll",
+        path: &["input", "touchpad", "natural-scroll"],
+        kind: Kind::Flag,
+    },
+    Setting {
+        key: "touchpad.click",
+        path: &["input", "touchpad", "click-method"],
+        kind: Kind::Choice(&["clickfinger", "button-areas"], "clickfinger"),
+    },
+    Setting {
+        key: "touchpad.dwt",
+        path: &["input", "touchpad", "dwt"],
+        kind: Kind::Flag,
+    },
+    Setting {
+        key: "mouse.speed",
+        path: &["input", "mouse", "accel-speed"],
+        kind: Kind::Float(-1.0, 1.0, 0.0),
+    },
+    Setting {
+        key: "mouse.accel",
+        path: &["input", "mouse", "accel-profile"],
+        kind: Kind::Marked("flat", false),
+    },
+    Setting {
+        key: "mouse.natural_scroll",
+        path: &["input", "mouse", "natural-scroll"],
+        kind: Kind::Flag,
+    },
+    Setting {
+        key: "mouse.left_handed",
+        path: &["input", "mouse", "left-handed"],
+        kind: Kind::Flag,
+    },
+    Setting {
+        key: "layout.gaps",
+        path: &["layout", "gaps"],
+        kind: Kind::Int(0, 32, 16),
+    },
+    Setting {
+        key: "layout.focus_ring",
+        path: &["layout", "focus-ring"],
+        kind: Kind::FocusRing,
+    },
+    Setting {
+        key: "layout.center",
+        path: &["layout", "center-focused-column"],
+        kind: Kind::Choice(&["never", "on-overflow", "always"], "never"),
+    },
+    Setting {
+        key: "layout.radius",
+        path: &["window-rule", "geometry-corner-radius"],
+        kind: Kind::Int(0, 24, 0),
+    },
+    Setting {
+        key: "input.focus_follows_mouse",
+        path: &["input", "focus-follows-mouse"],
+        kind: Kind::Flag,
+    },
+];
+
+const BROKEN: &str = "config.kdl has unbalanced braces or quotes; fix it there";
+
+struct Body {
+    close: usize,
+    nodes: Vec<Node>,
+}
+
+struct Node {
+    name: String,
+    start: usize,
+    name_end: usize,
+    /// The end of its last argument or property.
+    end: usize,
+    /// The end of the node, past its body.
+    stop: usize,
+    body: Option<Body>,
+    /// Written as `/- name`: niri ignores it.
+    skipped: bool,
+}
+
+struct Scanner<'a> {
+    text: &'a str,
+    at: usize,
+    broken: bool,
+}
+
+impl Scanner<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.text.as_bytes().get(self.at).copied()
+    }
+
+    fn starts(&self, s: &str) -> bool {
+        self.text.as_bytes()[self.at..].starts_with(s.as_bytes())
+    }
+
+    fn block_comment(&mut self) {
+        let mut depth = 0;
+        while self.at < self.text.len() {
+            if self.starts("/*") {
+                depth += 1;
+                self.at += 2;
+            } else if self.starts("*/") {
+                depth -= 1;
+                self.at += 2;
+                if depth == 0 {
+                    return;
+                }
+            } else {
+                self.at += 1;
+            }
+        }
+        self.broken = true;
+    }
+
+    /// Whitespace, newlines, `;` and comments between nodes.
+    fn trivia(&mut self) {
+        while let Some(c) = self.peek() {
+            if c.is_ascii_whitespace() || c == b';' {
+                self.at += 1;
+            } else if self.starts("//") {
+                self.at += self.text[self.at..]
+                    .find('\n')
+                    .unwrap_or(self.text.len() - self.at);
+            } else if self.starts("/*") {
+                self.block_comment();
+            } else {
+                return;
+            }
+        }
+    }
+
+    fn string(&mut self) {
+        self.at += 1;
+        while let Some(c) = self.peek() {
+            self.at = (self.at + if c == b'\\' { 2 } else { 1 }).min(self.text.len());
+            if c == b'"' {
+                return;
+            }
+        }
+        self.broken = true;
+    }
+
+    /// `r"…"` or `r#"…"#` at the cursor.
+    fn raw_string(&self) -> Option<usize> {
+        let rest = self.text[self.at..].strip_prefix('r')?;
+        let hashes = rest.len() - rest.trim_start_matches('#').len();
+        let body = rest[hashes..].strip_prefix('"')?;
+        let close = format!("\"{}", "#".repeat(hashes));
+        Some(self.at + 1 + hashes + 1 + body.find(&close).map_or(body.len(), |i| i + close.len()))
+    }
+
+    fn bare(&mut self) {
+        while let Some(c) = self.peek() {
+            if c.is_ascii_whitespace() || b";{}\"".contains(&c) || self.starts("//") {
+                return;
+            }
+            self.at += 1;
+            if c == b'=' {
+                return;
+            }
+        }
+    }
+
+    fn nodes(&mut self, top: bool) -> Vec<Node> {
+        let mut nodes = Vec::new();
+        loop {
+            self.trivia();
+            match self.peek() {
+                None => {
+                    self.broken |= !top;
+                    return nodes;
+                }
+                Some(b'}') if top => {
+                    self.broken = true;
+                    self.at += 1;
+                }
+                Some(b'}') => return nodes,
+                Some(_) => nodes.extend(self.node()),
+            }
+        }
+    }
+
+    fn node(&mut self) -> Option<Node> {
+        let skipped = self.starts("/-");
+        if skipped {
+            self.at += 2;
+            self.trivia();
+        }
+        let start = self.at;
+        if self.peek() == Some(b'"') {
+            self.string();
+        } else {
+            self.bare();
+        }
+        if self.at == start {
+            self.broken = true;
+            self.at += 1;
+            return None;
+        }
+        let name = self.text[start..self.at].trim_matches('"').to_string();
+        let name_end = self.at;
+        let mut end = self.at;
+        let mut body = None;
+        while let Some(c) = self.peek() {
+            if c == b' ' || c == b'\t' {
+                self.at += 1;
+            } else if c == b'\\'
+                && self.text[self.at + 1..]
+                    .trim_start_matches([' ', '\t', '\r'])
+                    .starts_with('\n')
+            {
+                self.at += 1;
+                self.trivia_line();
+            } else if self.starts("/*") {
+                self.block_comment();
+            } else if b"\r\n;}".contains(&c) || self.starts("//") {
+                break;
+            } else if c == b'{' {
+                self.at += 1;
+                let nodes = self.nodes(false);
+                if self.peek() == Some(b'}') {
+                    self.at += 1;
+                } else {
+                    self.broken = true;
+                }
+                body = Some(Body {
+                    close: self.at - 1,
+                    nodes,
+                });
+                break;
+            } else {
+                let from = self.at;
+                if c == b'"' {
+                    self.string();
+                } else if let Some(to) = self.raw_string() {
+                    self.at = to;
+                } else {
+                    self.bare();
+                }
+                if self.at == from {
+                    self.at += 1;
+                }
+                end = self.at;
+            }
+        }
+        Some(Node {
+            name,
+            start,
+            name_end,
+            end,
+            stop: self.at,
+            body,
+            skipped,
+        })
+    }
+
+    /// A line continuation: the backslash is behind us, skip to the next line.
+    fn trivia_line(&mut self) {
+        self.at += self.text[self.at..]
+            .find('\n')
+            .map_or(self.text.len() - self.at, |i| i + 1);
+    }
+}
+
+/// The top-level nodes, and whether the whole file scanned cleanly.
+fn scan(text: &str) -> (Vec<Node>, bool) {
+    let mut scanner = Scanner {
+        text,
+        at: 0,
+        broken: false,
+    };
+    let nodes = scanner.nodes(true);
+    (nodes, !scanner.broken)
+}
+
+fn child<'a>(nodes: &'a [Node], name: &str) -> Option<&'a Node> {
+    nodes.iter().find(|n| {
+        !n.skipped
+            && n.name == name
+            && (name != "window-rule"
+                || n.body
+                    .as_ref()
+                    .is_none_or(|b| !b.nodes.iter().any(|c| !c.skipped && c.name == "match")))
+    })
+}
+
+/// The deepest node on `path` that exists, and how many steps it covers.
+fn locate<'a>(top: &'a [Node], path: &[&str]) -> (Option<&'a Node>, usize) {
+    let (mut found, mut covered, mut level) = (None, 0, top);
+    for step in path {
+        let Some(node) = child(level, step) else {
+            break;
+        };
+        found = Some(node);
+        covered += 1;
+        level = node.body.as_ref().map_or(&[], |b| &b.nodes);
+    }
+    (found, covered)
+}
+
+fn line_start(text: &str, at: usize) -> usize {
+    text[..at].rfind('\n').map_or(0, |i| i + 1)
+}
+
+fn indent(text: &str, node: &Node) -> String {
+    text[line_start(text, node.start)..]
+        .chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .collect()
+}
+
+/// Nothing else on the node's lines but a comment.
+fn alone(text: &str, node: &Node) -> bool {
+    let before = &text[line_start(text, node.start)..node.start];
+    let after = text[node.stop..].lines().next().unwrap_or("");
+    before.trim().is_empty() && {
+        let after = after.trim().trim_start_matches(';').trim();
+        after.is_empty() || after.starts_with("//")
+    }
+}
+
+fn lines_of(node: &Node, text: &str) -> (usize, usize) {
+    let end = text[node.stop..]
+        .find('\n')
+        .map_or(text.len(), |i| node.stop + i + 1);
+    (line_start(text, node.start), end)
+}
+
+fn unquote(arg: &str) -> String {
+    let Some(inner) = arg.strip_prefix('"') else {
+        return arg.split_whitespace().next().unwrap_or("").to_string();
+    };
+    let mut out = String::new();
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => break,
+            '\\' => out.extend(chars.next()),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn args<'a>(text: &'a str, node: &Node) -> &'a str {
+    text[node.name_end..node.end].trim()
+}
+
+fn on_one_line(node: &Node) -> String {
+    format!(
+        "config.kdl has {} on one line with others; change it there",
+        node.name
+    )
+}
+
+fn splice(text: &str, from: usize, to: usize, with: &str) -> String {
+    format!("{}{with}{}", &text[..from], &text[to..])
+}
+
+/// `a { b { leaf } }` as lines, with relative indent.
+fn nested(path: &[&str], args: &str) -> Vec<String> {
+    let (last, parents) = path.split_last().expect("a path has a step");
+    let mut lines = vec![if args.is_empty() {
+        last.to_string()
+    } else {
+        format!("{last} {args}")
+    }];
+    for parent in parents.iter().rev() {
+        lines = std::iter::once(format!("{parent} {{"))
+            .chain(lines.iter().map(|l| format!("    {l}")))
+            .chain(["}".into()])
+            .collect();
+    }
+    lines
+}
+
+/// Puts `lines` last in `parent`'s body, matching its other children's indent.
+fn insert_child(text: &str, parent: &Node, lines: &[String]) -> String {
+    let outer = indent(text, parent);
+    let Some(body) = &parent.body else {
+        let inner = format!("{outer}    ");
+        let body: String = lines.iter().map(|l| format!("{inner}{l}\n")).collect();
+        return splice(
+            text,
+            parent.end,
+            parent.end,
+            &format!(" {{\n{body}{outer}}}"),
+        );
+    };
+    let inner = body
+        .nodes
+        .last()
+        .filter(|n| alone(text, n))
+        .map_or_else(|| format!("{outer}    "), |n| indent(text, n));
+    let at = line_start(text, body.close);
+    if text[at..body.close].trim().is_empty() {
+        let add: String = lines.iter().map(|l| format!("{inner}{l}\n")).collect();
+        return splice(text, at, at, &add);
+    }
+    let add: String = lines.iter().map(|l| format!("\n{inner}{l}")).collect();
+    splice(text, body.close, body.close, &format!("{add}\n{outer}"))
+}
+
+/// Puts `lines` as a new top-level node before the first of `before` found (with the comment
+/// lines above it), else at the end.
+fn insert_top(text: &str, top: &[Node], before: &[&str], lines: &[String]) -> String {
+    let block = lines.join("\n");
+    let Some(anchor) = before
+        .iter()
+        .find_map(|name| top.iter().find(|n| !n.skipped && n.name == *name))
+    else {
+        let gap = if text.is_empty() { "" } else { "\n" };
+        let nl = if text.is_empty() || text.ends_with('\n') {
+            ""
+        } else {
+            "\n"
+        };
+        return format!("{text}{nl}{gap}{block}\n");
+    };
+    let mut at = line_start(text, anchor.start);
+    while at > 0 {
+        let above = line_start(text, at - 1);
+        if !text[above..at].trim_start().starts_with("//") {
+            break;
+        }
+        at = above;
+    }
+    splice(text, at, at, &format!("{block}\n\n"))
+}
+
+fn set_args(text: &str, path: &[&str], value: &str) -> Result<String, String> {
+    let (top, ok) = scan(text);
+    if !ok {
+        return Err(BROKEN.into());
+    }
+    let (found, covered) = locate(&top, path);
+    let Some(node) = found else {
+        let rule = nested(path, value);
+        return Ok(insert_rule(text, &top, path, rule));
+    };
+    if covered == path.len() {
+        if !alone(text, node) {
+            return Err(on_one_line(node));
+        }
+        return Ok(splice(text, node.name_end, node.end, &format!(" {value}")));
+    }
+    Ok(insert_child(text, node, &nested(&path[covered..], value)))
+}
+
+/// A path whose first step is missing becomes a new top-level section.
+fn insert_rule(text: &str, top: &[Node], path: &[&str], mut lines: Vec<String>) -> String {
+    let mut before = vec!["include"];
+    if path[0] == "window-rule" {
+        lines.insert(lines.len() - 1, "    clip-to-geometry true".into());
+        before.insert(0, "window-rule");
+    }
+    insert_top(text, top, &before, &lines)
+}
+
+fn set_flag(text: &str, path: &[&str], on: bool) -> Result<String, String> {
+    let (top, ok) = scan(text);
+    if !ok {
+        return Err(BROKEN.into());
+    }
+    let (found, covered) = locate(&top, path);
+    match (found.filter(|_| covered == path.len()), on) {
+        (Some(_), true) | (None, false) => Ok(text.to_string()),
+        (Some(node), false) if !alone(text, node) => Err(on_one_line(node)),
+        (Some(node), false) => {
+            let (from, to) = lines_of(node, text);
+            Ok(splice(text, from, to, ""))
+        }
+        (None, true) => set_args(text, path, ""),
+    }
+}
+
+/// Replaces the item of one xkb group (or drops it), keeping the user's other options.
+fn set_option(text: &str, group: &[(&str, &str)], item: &str) -> Result<String, String> {
+    let (top, _) = scan(text);
+    let (found, covered) = locate(&top, XKB);
+    let current = found
+        .filter(|_| covered == XKB.len())
+        .map(|n| unquote(args(text, n)))
+        .unwrap_or_default();
+    let mut items: Vec<&str> = current.split(',').filter(|i| !i.is_empty()).collect();
+    let at = items.iter().position(|i| group.iter().any(|(_, g)| g == i));
+    items.retain(|i| !group.iter().any(|(_, g)| g == i));
+    if !item.is_empty() {
+        items.insert(at.unwrap_or(items.len()).min(items.len()), item);
+    }
+    if items.is_empty() {
+        return set_flag(text, XKB, false);
+    }
+    set_args(text, XKB, &quote(&items.join(",")))
+}
+
+pub fn set(text: &str, key: &str, value: &Value) -> Result<String, String> {
+    let setting = SETTINGS
+        .iter()
+        .find(|s| s.key == key)
+        .ok_or_else(|| format!("{key}: unknown niri setting"))?;
+    let path = setting.path;
+    let bad = |what: &str| format!("{key}: expected {what}");
+    match &setting.kind {
+        Kind::Int(lo, hi, _) => {
+            let n = value
+                .as_i64()
+                .filter(|n| (lo..=hi).contains(&n))
+                .ok_or_else(|| bad(&format!("a whole number from {lo} to {hi}")))?;
+            set_args(text, path, &n.to_string())
+        }
+        Kind::Float(lo, hi, _) => {
+            let f = value
+                .as_f64()
+                .filter(|f| (lo..=hi).contains(&f))
+                .ok_or_else(|| bad(&format!("a number from {lo} to {hi}")))?;
+            // + 0.0 turns -0.0 into 0.0.
+            set_args(
+                text,
+                path,
+                &format!("{:?}", (f * 100.0).round() / 100.0 + 0.0),
+            )
+        }
+        Kind::Choice(choices, _) => {
+            let c = value
+                .as_str()
+                .filter(|c| choices.contains(c))
+                .ok_or_else(|| bad(&one_of(choices)))?;
+            set_args(text, path, &quote(c))
+        }
+        Kind::Flag => set_flag(
+            text,
+            path,
+            value.as_bool().ok_or_else(|| bad("true or false"))?,
+        ),
+        Kind::Marked(arg, when) => {
+            if value.as_bool().ok_or_else(|| bad("true or false"))? == *when {
+                set_args(text, path, &quote(arg))
+            } else {
+                set_flag(text, path, false)
+            }
+        }
+        Kind::Xkb(group) => {
+            let names: Vec<&str> = group.iter().map(|(v, _)| *v).collect();
+            let v = value.as_str().ok_or_else(|| bad(&one_of(&names)))?;
+            let (_, item) = group
+                .iter()
+                .find(|(name, _)| *name == v)
+                .ok_or_else(|| bad(&one_of(&names)))?;
+            set_option(text, group, item)
+        }
+        Kind::FocusRing => {
+            let off = [path, &["off"]].concat();
+            let width = [path, &["width"]].concat();
+            match value.as_str() {
+                Some("off") => set_flag(text, &off, true),
+                Some(thickness @ ("thin" | "bold")) => {
+                    let text = set_flag(text, &off, false)?;
+                    set_args(&text, &width, if thickness == "thin" { "2" } else { "4" })
+                }
+                _ => Err(bad(&one_of(&["off", "thin", "bold"]))),
+            }
+        }
+    }
+}
+
+fn read_one(text: &str, top: &[Node], setting: &Setting) -> Value {
+    let path = setting.path;
+    let at = |path: &[&str]| {
+        let (found, covered) = locate(top, path);
+        found.filter(|_| covered == path.len())
+    };
+    let arg = |path: &[&str]| at(path).map(|n| args(text, n));
+    match &setting.kind {
+        Kind::Int(_, _, absent) => json!(
+            arg(path)
+                .and_then(|a| a.parse::<i64>().ok())
+                .unwrap_or(*absent)
+        ),
+        Kind::Float(_, _, absent) => json!(
+            arg(path)
+                .and_then(|a| a.parse::<f64>().ok())
+                .unwrap_or(*absent)
+        ),
+        Kind::Choice(_, absent) => json!(arg(path).map_or(absent.to_string(), unquote)),
+        Kind::Flag => json!(at(path).is_some()),
+        Kind::Marked(mark, when) => {
+            let marked = arg(path).is_some_and(|a| unquote(a) == *mark);
+            json!(if marked { *when } else { !*when })
+        }
+        Kind::Xkb(group) => {
+            let options = arg(path).map(unquote).unwrap_or_default();
+            let item = options
+                .split(',')
+                .find(|i| group.iter().any(|(_, g)| g == i));
+            let (value, _) = group
+                .iter()
+                .find(|(_, g)| Some(*g) == item)
+                .unwrap_or(&("", ""));
+            json!(value)
+        }
+        Kind::FocusRing => {
+            if at(&[path, &["off"]].concat()).is_some() {
+                return json!("off");
+            }
+            let width = arg(&[path, &["width"]].concat()).and_then(|a| a.parse::<f64>().ok());
+            json!(if width.is_some_and(|w| w <= 2.0) {
+                "thin"
+            } else {
+                "bold"
+            })
+        }
+    }
+}
+
+/// Every setting, as the file has it now; a setting the file doesn't mention has niri's default.
+pub fn read(text: &str) -> Value {
+    let (top, _) = scan(text);
+    let values: Map<String, Value> = SETTINGS
+        .iter()
+        .map(|s| (s.key.to_string(), read_one(text, &top, s)))
+        .collect();
+    values.into()
+}
+
+/// The text without the lines of the settings, trimmed, and without lines that only open or
+/// close a block, so a block that appears around a new setting isn't a change of its own.
+fn rest(text: &str) -> Vec<String> {
+    let (top, _) = scan(text);
+    let mut cut: Vec<(usize, usize)> = SETTINGS
+        .iter()
+        .flat_map(|s| {
+            let paths = match s.kind {
+                Kind::FocusRing => vec![[s.path, &["off"]].concat(), [s.path, &["width"]].concat()],
+                _ => vec![s.path.to_vec()],
+            };
+            paths.into_iter().filter_map(|p| {
+                let (found, covered) = locate(&top, &p);
+                found
+                    .filter(|_| covered == p.len())
+                    .map(|n| lines_of(n, text))
+            })
+        })
+        .collect();
+    cut.sort_unstable();
+    let mut kept = Vec::new();
+    let mut at = 0;
+    for (from, to) in cut {
+        kept.push(&text[at..from.max(at)]);
+        at = to.max(at);
+    }
+    kept.push(&text[at..]);
+    kept.concat()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && *l != "}" && !l.ends_with('{'))
+        .map(String::from)
+        .collect()
+}
+
+/// The settings that differ between two versions of config.kdl, by short name ("touchpad tap"),
+/// and "niri config" when something else changed too. None when either doesn't scan.
+pub fn changed(old: &str, new: &str) -> Option<Vec<String>> {
+    if !scan(old).1 || !scan(new).1 {
+        return None;
+    }
+    let (before, after) = (read(old), read(new));
+    let mut names: Vec<String> = SETTINGS
+        .iter()
+        .filter(|s| before[s.key] != after[s.key])
+        .map(|s| short(s.key))
+        .collect();
+    if rest(old) != rest(new) {
+        names.push("niri config".into());
+    }
+    Some(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MICHELE: &str = r#"input {
+    keyboard {
+        xkb {
+            layout "us"
+            options "compose:rwin"
+        }
+    }
+
+    touchpad {
+        tap
+        dwt
+        natural-scroll
+        accel-speed 0.2
+        click-method "clickfinger"
+        scroll-method "two-finger"
+    }
+
+    focus-follows-mouse
+}
+
+layout {
+    gaps 8
+    border {
+        width 2
+    }
+}
+
+window-rule {
+    geometry-corner-radius 4
+    clip-to-geometry true
+}
+
+window-rule {
+    match app-id="foo"
+    open-fullscreen true
+}
+
+// poco's keys.
+include optional=true "poco.kdl"
+"#;
+
+    fn set_ok(text: &str, key: &str, value: Value) -> String {
+        set(text, key, &value).unwrap()
+    }
+
+    #[test]
+    fn reads_the_values_of_a_real_config_and_defaults_for_the_rest() {
+        let v = read(MICHELE);
+        assert_eq!(v["keyboard.compose"], "rwin");
+        assert_eq!(v["keyboard.caps"], "");
+        assert_eq!(v["touchpad.tap"], true);
+        assert_eq!(v["touchpad.speed"], 0.2);
+        assert_eq!(v["touchpad.click"], "clickfinger");
+        assert_eq!(v["input.focus_follows_mouse"], true);
+        assert_eq!(v["layout.gaps"], 8);
+        assert_eq!(v["layout.radius"], 4);
+        assert_eq!(v["layout.focus_ring"], "bold");
+        assert_eq!(v["keyboard.repeat_delay"], 600);
+        assert_eq!(v["mouse.accel"], true);
+        assert_eq!(v["keyboard.per_window"], false);
+    }
+
+    #[test]
+    fn setting_a_value_changes_only_its_line() {
+        let out = set_ok(MICHELE, "layout.gaps", json!(12));
+        assert_eq!(out, MICHELE.replace("gaps 8", "gaps 12"));
+        let out = set_ok(MICHELE, "touchpad.speed", json!(-0.35));
+        assert_eq!(out, MICHELE.replace("accel-speed 0.2", "accel-speed -0.35"));
+        let out = set_ok(MICHELE, "touchpad.speed", json!(0));
+        assert!(out.contains("accel-speed 0.0\n"));
+    }
+
+    #[test]
+    fn every_setting_sets_and_reads_back() {
+        let cases = [
+            ("keyboard.repeat_delay", json!(300)),
+            ("keyboard.repeat_rate", json!(40)),
+            ("keyboard.compose", json!("ralt")),
+            ("keyboard.caps", json!("escape")),
+            ("keyboard.numlock", json!(true)),
+            ("keyboard.per_window", json!(true)),
+            ("touchpad.speed", json!(0.5)),
+            ("touchpad.tap", json!(false)),
+            ("touchpad.natural_scroll", json!(false)),
+            ("touchpad.click", json!("button-areas")),
+            ("touchpad.dwt", json!(false)),
+            ("mouse.speed", json!(-0.5)),
+            ("mouse.accel", json!(false)),
+            ("mouse.natural_scroll", json!(true)),
+            ("mouse.left_handed", json!(true)),
+            ("layout.gaps", json!(0)),
+            ("layout.focus_ring", json!("off")),
+            ("layout.center", json!("always")),
+            ("layout.radius", json!(12)),
+            ("input.focus_follows_mouse", json!(false)),
+        ];
+        for text in [MICHELE, ""] {
+            for (key, value) in &cases {
+                let out = set_ok(text, key, value.clone());
+                assert_eq!(read(&out)[*key], *value, "{key} from {text:?}");
+                assert!(scan(&out).1, "{key} left the file unbalanced");
+            }
+        }
+    }
+
+    #[test]
+    fn a_setting_goes_back_to_its_default_when_unset() {
+        let on = set_ok("", "mouse.left_handed", json!(true));
+        assert_eq!(on, "input {\n    mouse {\n        left-handed\n    }\n}\n");
+        assert_eq!(
+            set_ok(&on, "mouse.left_handed", json!(false)),
+            "input {\n    mouse {\n    }\n}\n"
+        );
+        let flat = set_ok("", "mouse.accel", json!(false));
+        assert_eq!(read(&flat)["mouse.accel"], false);
+        assert_eq!(
+            read(&set_ok(&flat, "mouse.accel", json!(true)))["mouse.accel"],
+            true
+        );
+        let window = set_ok("", "keyboard.per_window", json!(true));
+        assert!(window.contains("track-layout \"window\""));
+        assert!(!set_ok(&window, "keyboard.per_window", json!(false)).contains("track-layout"));
+    }
+
+    #[test]
+    fn a_trailing_comment_and_odd_spacing_survive() {
+        let text = "layout {\n\tgaps   8   // tight\n}\n";
+        assert_eq!(
+            set_ok(text, "layout.gaps", json!(10)),
+            "layout {\n\tgaps 10   // tight\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_new_setting_is_added_last_in_its_block_with_its_siblings_indent() {
+        let text = "input {\n  touchpad {\n    tap\n  }\n}\n";
+        assert_eq!(
+            set_ok(text, "touchpad.dwt", json!(true)),
+            "input {\n  touchpad {\n    tap\n    dwt\n  }\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_new_section_goes_before_the_include_and_its_comment() {
+        let out = set_ok(
+            "a 1\n\n// poco's\ninclude \"poco.kdl\"\n",
+            "layout.gaps",
+            json!(4),
+        );
+        assert_eq!(
+            out,
+            "a 1\n\nlayout {\n    gaps 4\n}\n\n// poco's\ninclude \"poco.kdl\"\n"
+        );
+        let out = set_ok("a 1\n", "layout.gaps", json!(4));
+        assert_eq!(out, "a 1\n\nlayout {\n    gaps 4\n}\n");
+    }
+
+    #[test]
+    fn turning_a_flag_off_deletes_its_line_and_keeps_properties_when_on() {
+        let text = "input {\n    focus-follows-mouse max-scroll-amount=\"0%\"\n    x\n}\n";
+        assert_eq!(set_ok(text, "input.focus_follows_mouse", json!(true)), text);
+        assert_eq!(
+            set_ok(text, "input.focus_follows_mouse", json!(false)),
+            "input {\n    x\n}\n"
+        );
+    }
+
+    #[test]
+    fn braces_in_strings_and_comments_do_not_count() {
+        let text = "spawn \"echo }{\" // }\n/* { */ layout {\n    gaps 1\n}\nr#\"}\"#\n";
+        assert!(scan(text).1);
+        assert_eq!(read(text)["layout.gaps"], 1);
+        assert_eq!(
+            set_ok(text, "layout.gaps", json!(2)),
+            text.replace("gaps 1", "gaps 2")
+        );
+    }
+
+    #[test]
+    fn a_slashdashed_node_is_ignored() {
+        let text = "/- layout {\n    gaps 1\n}\nlayout {\n    gaps 2\n}\n";
+        assert_eq!(read(text)["layout.gaps"], 2);
+        assert_eq!(
+            set_ok(text, "layout.gaps", json!(3)),
+            text.replace("gaps 2", "gaps 3")
+        );
+    }
+
+    #[test]
+    fn xkb_options_of_one_group_change_and_the_others_stay() {
+        let text = "input {\n    keyboard {\n        xkb {\n            options \"grp:alt_shift_toggle,compose:rwin\"\n        }\n    }\n}\n";
+        let out = set_ok(text, "keyboard.compose", json!("caps"));
+        assert!(out.contains("options \"grp:alt_shift_toggle,compose:caps\""));
+        let out = set_ok(&out, "keyboard.caps", json!("ctrl"));
+        assert!(out.contains("options \"grp:alt_shift_toggle,compose:caps,ctrl:nocaps\""));
+        assert_eq!(read(&out)["keyboard.compose"], "caps");
+        assert_eq!(read(&out)["keyboard.caps"], "ctrl");
+        let out = set_ok(&out, "keyboard.compose", json!(""));
+        assert!(out.contains("options \"grp:alt_shift_toggle,ctrl:nocaps\""));
+    }
+
+    #[test]
+    fn an_empty_xkb_options_string_drops_the_line() {
+        let out = set_ok(MICHELE, "keyboard.compose", json!(""));
+        assert_eq!(
+            out,
+            MICHELE.replace("            options \"compose:rwin\"\n", "")
+        );
+        assert_eq!(set_ok("", "keyboard.compose", json!("")), "");
+    }
+
+    #[test]
+    fn the_focus_ring_round_trips_through_off_thin_and_bold() {
+        let off = set_ok(MICHELE, "layout.focus_ring", json!("off"));
+        assert!(off.contains("focus-ring {\n        off\n    }"));
+        assert_eq!(read(&off)["layout.focus_ring"], "off");
+        let thin = set_ok(&off, "layout.focus_ring", json!("thin"));
+        assert!(!thin.contains("off"));
+        assert!(thin.contains("width 2"));
+        assert_eq!(read(&thin)["layout.focus_ring"], "thin");
+        let bold = set_ok(&thin, "layout.focus_ring", json!("bold"));
+        assert_eq!(read(&bold)["layout.focus_ring"], "bold");
+    }
+
+    #[test]
+    fn the_corner_radius_belongs_to_the_rule_with_no_match() {
+        assert_eq!(
+            set_ok(MICHELE, "layout.radius", json!(8)),
+            MICHELE.replace("radius 4", "radius 8")
+        );
+        let only_matched = "window-rule {\n    match app-id=\"x\"\n}\n\ninclude \"p.kdl\"\n";
+        let out = set_ok(only_matched, "layout.radius", json!(6));
+        assert_eq!(
+            out,
+            "window-rule {\n    geometry-corner-radius 6\n    clip-to-geometry true\n}\n\nwindow-rule {\n    match app-id=\"x\"\n}\n\ninclude \"p.kdl\"\n"
+        );
+        assert_eq!(read(only_matched)["layout.radius"], 0);
+    }
+
+    #[test]
+    fn a_node_that_shares_its_line_is_refused() {
+        let err = set(
+            "layout { gaps 8; center-focused-column \"never\" }\n",
+            "layout.gaps",
+            &json!(4),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            "config.kdl has gaps on one line with others; change it there"
+        );
+    }
+
+    #[test]
+    fn a_broken_file_and_bad_values_are_refused() {
+        assert_eq!(
+            set("layout {\n", "layout.gaps", &json!(4)).unwrap_err(),
+            BROKEN
+        );
+        assert_eq!(
+            set("", "layout.nope", &json!(4)).unwrap_err(),
+            "layout.nope: unknown niri setting"
+        );
+        assert_eq!(
+            set("", "layout.gaps", &json!(40)).unwrap_err(),
+            "layout.gaps: expected a whole number from 0 to 32"
+        );
+        assert_eq!(
+            set("", "layout.center", &json!("sometimes")).unwrap_err(),
+            "layout.center: expected \"never\", \"on-overflow\" or \"always\""
+        );
+        assert_eq!(
+            set("", "touchpad.tap", &json!("yes")).unwrap_err(),
+            "touchpad.tap: expected true or false"
+        );
+    }
+
+    #[test]
+    fn changed_names_the_settings_and_notes_other_edits() {
+        let new = set_ok(
+            &set_ok(MICHELE, "layout.gaps", json!(12)),
+            "touchpad.tap",
+            json!(false),
+        );
+        assert_eq!(
+            changed(MICHELE, &new).unwrap(),
+            ["touchpad tap", "layout gaps"]
+        );
+        let first = set_ok(MICHELE, "mouse.left_handed", json!(true));
+        assert_eq!(changed(MICHELE, &first).unwrap(), ["mouse left handed"]);
+        let edited = MICHELE.replace("// poco's keys.", "// poco's keys, edited.");
+        assert_eq!(changed(MICHELE, &edited).unwrap(), ["niri config"]);
+        assert_eq!(changed(MICHELE, MICHELE).unwrap(), Vec::<String>::new());
+        assert!(changed(MICHELE, "layout {").is_none());
+    }
+}

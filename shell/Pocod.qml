@@ -26,6 +26,9 @@ Singleton {
     property var services: ({ items: [], system: 0, problems: [] })
     // niri's windows and workspaces (its IPC's own fields) and whether the overview is open.
     property var niri: ({ windows: [], workspaces: [], overview: false })
+    // niri's config.kdl, which Settings edits: {path, exists, writable, problem (why not), values (by
+    // setting key)}.
+    property var niriConfig: ({ path: "", exists: false, writable: false, problem: "", values: ({}) })
     // Provider files (board HProviders): each file's fields, status and recent errors.
     property var providers: []
     // rules.toml (board HCustomize): {name, when, then, active} in words, and its problems.
@@ -73,6 +76,8 @@ Singleton {
             controls = msg;
         } else if (msg.event === "niri") {
             niri = msg;
+        } else if (msg.event === "niriconfig") {
+            niriConfig = msg;
         } else if (msg.event === "pressure") {
             busy = msg.busy;
         } else if (msg.event === "activity") {

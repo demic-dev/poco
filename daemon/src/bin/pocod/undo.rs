@@ -65,6 +65,19 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
                 format!("Put the {name} back"),
             )
         }
+        "niri.set" => {
+            let key = req["key"].as_str()?;
+            let back =
+                json!({ "op": "niri.set", "key": key, "value": crate::niri_config::values()[key] });
+            let name = config::short(key);
+            step(
+                "sliders",
+                format!("Changed the {name}"),
+                "Settings",
+                vec![back],
+                format!("Put the {name} back"),
+            )
+        }
         "dnd.set" | "dnd.toggle" => {
             let now = if op == "dnd.toggle" { !st.dnd } else { on };
             step(

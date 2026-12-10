@@ -492,7 +492,7 @@ fn get<'a>(config: &'a Value, key: &str) -> &'a Value {
 }
 
 /// `"a", "b" or "c"`
-fn one_of(choices: &[&str]) -> String {
+pub(crate) fn one_of(choices: &[&str]) -> String {
     let quoted: Vec<String> = choices.iter().map(|c| format!("\"{c}\"")).collect();
     let (last, rest) = quoted.split_last().expect("choices are never empty");
     format!("{} or {last}", rest.join(", "))

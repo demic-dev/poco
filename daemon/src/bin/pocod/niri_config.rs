@@ -1,0 +1,186 @@
+//! niri's `config.kdl`, edited in place by the settings that live there (the table and the
+//! text edits are `pocod::niri_config`). niri reloads the file by itself.
+
+use crate::Events;
+use notify::{RecursiveMode, Watcher};
+use pocod::niri_config;
+use serde_json::{Value, json};
+use std::ffi::CString;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use tokio::process::Command;
+use tokio::sync::{Mutex, mpsc};
+
+/// Beside the file, so the `include "poco.kdl"` in it resolves while niri validates it.
+const TEMP: &str = ".config.kdl.poco";
+
+static WRITING: Mutex<()> = Mutex::const_new(());
+
+/// `$NIRI_CONFIG`, else niri's own `$XDG_CONFIG_HOME/niri/config.kdl`.
+fn path() -> PathBuf {
+    if let Some(file) = std::env::var_os("NIRI_CONFIG") {
+        return file.into();
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .unwrap_or_default();
+    base.join("niri/config.kdl")
+}
+
+fn can_write(dir: &Path) -> bool {
+    CString::new(dir.as_os_str().as_bytes())
+        .is_ok_and(|dir| unsafe { libc::access(dir.as_ptr(), libc::W_OK) } == 0)
+}
+
+/// The file a write goes to, through links: renaming onto a link would replace it. Why it can't
+/// be written otherwise. A missing file isn't written either: a new one would replace niri's
+/// built-in config, and its binds, with an almost empty one.
+fn writable() -> Result<PathBuf, String> {
+    let file = std::fs::canonicalize(path()).map_err(|_| "niri has no config.kdl".to_string())?;
+    if file.starts_with("/nix/store") {
+        return Err("In the Nix store: link config.kdl out of the store to change it here".into());
+    }
+    match file.parent() {
+        Some(dir) if can_write(dir) => Ok(file),
+        _ => Err(format!("{} can't be written to", file.display())),
+    }
+}
+
+pub fn values() -> Value {
+    niri_config::read(&std::fs::read_to_string(path()).unwrap_or_default())
+}
+
+/// The file Make permanent commits, when it can be written.
+pub fn file() -> Option<PathBuf> {
+    writable().ok()
+}
+
+pub fn event() -> Value {
+    let shown = path();
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let shown = home
+        .and_then(|home| {
+            shown
+                .strip_prefix(home)
+                .ok()
+                .map(|p| Path::new("~").join(p))
+        })
+        .unwrap_or(shown);
+    let problem = writable().err();
+    json!({
+        "event": "niriconfig",
+        "path": shown,
+        "exists": path().exists(),
+        "writable": problem.is_none(),
+        "values": values(),
+        "problem": problem.unwrap_or_default(),
+    })
+}
+
+/// niri's own message: the last "Error:" line, without the frame it draws around it.
+fn complaint(stderr: &str) -> String {
+    stderr
+        .lines()
+        .rev()
+        .find_map(|l| l.trim_start().strip_prefix("Error:"))
+        .map(|l| l.trim_start_matches(|c: char| !c.is_alphanumeric()).trim())
+        .filter(|l| !l.is_empty())
+        .unwrap_or("it didn't say why")
+        .to_string()
+}
+
+async fn set(req: &Value) -> Result<(), String> {
+    if crate::safe() {
+        return Err("Safe start: settings aren't saved until you log in again".into());
+    }
+    let key = req["key"].as_str().ok_or("niri.set needs a key")?;
+    let _writing = WRITING.lock().await;
+    let file = writable()?;
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let edited = niri_config::set(&text, key, &req["value"])?;
+    if edited == text {
+        return Ok(());
+    }
+    let temp = file.with_file_name(TEMP);
+    let wrote = std::fs::write(&temp, &edited)
+        .and_then(|()| std::fs::set_permissions(&temp, std::fs::metadata(&file)?.permissions()));
+    if let Err(e) = wrote {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!("{}: {e}", temp.display()));
+    }
+    let checked = Command::new("niri")
+        .args(["validate", "-c"])
+        .arg(&temp)
+        .output()
+        .await;
+    let verdict = match checked {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!(
+            "niri says: {}",
+            complaint(&String::from_utf8_lossy(&out.stderr))
+        )),
+        Err(e) => Err(format!("niri validate: {e}")),
+    };
+    match verdict {
+        Ok(()) => std::fs::rename(&temp, &file).map_err(|e| format!("{}: {e}", file.display())),
+        Err(e) => {
+            let _ = std::fs::remove_file(&temp);
+            Err(e)
+        }
+    }
+}
+
+pub async fn handle(op: &str, req: &Value, events: &Events) -> Option<Value> {
+    if op != "niri.set" {
+        return None;
+    }
+    Some(match set(req).await {
+        Ok(()) => {
+            let _ = events.send(event().to_string());
+            let _ = events.send(json!({ "event": "permanent" }).to_string());
+            json!({ "ok": true })
+        }
+        Err(e) => json!({ "error": e }),
+    })
+}
+
+/// Sends the event again when the file changes by hand, or its link is moved.
+pub async fn watch(events: Events) {
+    let (changed, mut on_change) = mpsc::unbounded_channel();
+    let link = path();
+    let names: Vec<_> = [Some(link.clone()), std::fs::canonicalize(&link).ok()]
+        .into_iter()
+        .flatten()
+        .filter_map(|p| Some((p.parent()?.to_path_buf(), p.file_name()?.to_os_string())))
+        .collect();
+    let seen = names.clone();
+    let Ok(mut watcher) = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        let ours = |p: &PathBuf| seen.iter().any(|(_, name)| p.file_name() == Some(name));
+        if res.is_ok_and(|ev| !ev.kind.is_access() && ev.paths.iter().any(ours)) {
+            let _ = changed.send(());
+        }
+    }) else {
+        return;
+    };
+    // The folders, not the files: editors replace the file on save.
+    for (dir, _) in &names {
+        let _ = watcher.watch(dir, RecursiveMode::NonRecursive);
+    }
+    while on_change.recv().await.is_some() {
+        let _ = events.send(event().to_string());
+        let _ = events.send(json!({ "event": "permanent" }).to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn complaint_is_the_last_error_line_without_its_frame() {
+        let stderr = "Error:   × error loading config\n  ├─▶ error parsing\n\nError:   × unexpected node `bogus-key`\n   ╭─[b.kdl:2:1]\n 3 │     bogus-key 1\n   ╰────\n";
+        assert_eq!(complaint(stderr), "unexpected node `bogus-key`");
+        assert_eq!(complaint(""), "it didn't say why");
+    }
+}

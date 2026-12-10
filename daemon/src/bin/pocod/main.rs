@@ -14,6 +14,7 @@ mod edge;
 mod greeter;
 mod headset;
 mod niri;
+mod niri_config;
 mod overrides;
 mod permanent;
 mod phone;
@@ -265,6 +266,7 @@ async fn session_services(state: &Shared, events: &Events) {
     let locked = state.lock().await.locked.clone();
     tokio::spawn(session::watch(state.clone(), events.clone(), locked));
     tokio::spawn(niri::watch(state.clone(), events.clone()));
+    tokio::spawn(niri_config::watch(events.clone()));
     tokio::spawn(activity::watch(state.clone(), events.clone()));
     tokio::spawn(activity::watch_pressure(state.clone(), events.clone()));
     tokio::spawn(services::watch(state.clone(), events.clone()));
@@ -459,6 +461,7 @@ async fn handle(
                 let _ = out.send(notifications_event(&st).to_string());
                 let _ = out.send(controls::event(&st).to_string());
                 let _ = out.send(st.niri.event().to_string());
+                let _ = out.send(niri_config::event().to_string());
                 let _ = out.send(activity::pressure_event(&st).to_string());
                 let _ = out.send(providers::event(&st).to_string());
                 let _ = out.send(dictionaries::event(&st).to_string());
@@ -736,6 +739,8 @@ async fn handle(
             } else if let Some(reply) = dictionaries::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = niri::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = niri_config::handle(op, &req, events).await {
                 reply
             } else if let Some(reply) = activity::handle(op, &req, state, events).await {
                 reply

@@ -3,7 +3,7 @@
 //! pushes when asked. Plain git, as the user.
 
 use crate::{Shared, State, now, post};
-use pocod::{config, notifications::Notification};
+use pocod::{config, niri_config, notifications::Notification};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
@@ -23,24 +23,42 @@ async fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
-/// The repo holding the config folder, and the folder's path inside it.
-async fn place(config_dir: &Path) -> Option<(PathBuf, String)> {
+/// The repo holding the config folder, and what Make permanent covers inside it: the folder,
+/// and niri's config.kdl when it lives in the same repo.
+async fn place(config_dir: &Path) -> Option<(PathBuf, Vec<String>)> {
     let dir = std::fs::canonicalize(config_dir).ok()?;
     let top = PathBuf::from(git(&dir, &["rev-parse", "--show-toplevel"]).await.ok()?);
     let inside = dir.strip_prefix(&top).ok()?.to_string_lossy().into_owned();
-    Some((
-        top,
-        if inside.is_empty() {
-            ".".into()
-        } else {
-            inside
-        },
-    ))
+    let mut paths = vec![if inside.is_empty() {
+        ".".into()
+    } else {
+        inside
+    }];
+    if let Some(kdl) = crate::niri_config::file()
+        && let Some(kdl_dir) = kdl.parent()
+        && let Ok(kdl_top) = git(kdl_dir, &["rev-parse", "--show-toplevel"]).await
+        && Path::new(&kdl_top) == top
+        && let Ok(inside) = kdl.strip_prefix(&top)
+    {
+        paths.push(inside.to_string_lossy().into_owned());
+    }
+    Some((top, paths))
+}
+
+/// `git <args> -- <paths>`.
+async fn git_in(repo: &Path, args: &[&str], paths: &[String]) -> Result<String, String> {
+    let all: Vec<&str> = args
+        .iter()
+        .copied()
+        .chain(["--"])
+        .chain(paths.iter().map(String::as_str))
+        .collect();
+    git(repo, &all).await
 }
 
 /// What changed since the last commit, and how far the branch is from its upstream.
-async fn status(repo: &Path, path: &str) -> Value {
-    let porcelain = git(repo, &["status", "--porcelain", "--", path])
+async fn status(repo: &Path, paths: &[String]) -> Value {
+    let porcelain = git_in(repo, &["status", "--porcelain"], paths)
         .await
         .unwrap_or_default();
     let files: Vec<String> = porcelain
@@ -50,12 +68,17 @@ async fn status(repo: &Path, path: &str) -> Value {
         .collect();
     let mut names = Vec::new();
     for file in &files {
-        let parsed = if file.ends_with("config.toml") {
+        let name = file.rsplit('/').next().unwrap_or(file);
+        let parsed = if name == "config.toml" || name == "config.kdl" {
             let old = git(repo, &["show", &format!("HEAD:{file}")])
                 .await
                 .unwrap_or_default();
             let new = std::fs::read_to_string(repo.join(file)).unwrap_or_default();
-            config::changed(&old, &new)
+            if name == "config.toml" {
+                config::changed(&old, &new)
+            } else {
+                niri_config::changed(&old, &new)
+            }
         } else {
             None
         };
@@ -182,11 +205,11 @@ pub async fn handle(
         .config_path
         .parent()
         .map(Path::to_path_buf)?;
-    let Some((repo, path)) = place(&config_dir).await else {
+    let Some((repo, paths)) = place(&config_dir).await else {
         return Some(json!({ "repo": null }));
     };
     let result = match op {
-        "permanent.status" => Ok(status(&repo, &path).await),
+        "permanent.status" => Ok(status(&repo, &paths).await),
         "permanent.commit" => {
             let message = req["message"]
                 .as_str()
@@ -194,16 +217,16 @@ pub async fn handle(
                 .trim()
                 .to_string();
             let message = if message.is_empty() {
-                status(&repo, &path).await["message"]
+                status(&repo, &paths).await["message"]
                     .as_str()
                     .unwrap_or_default()
                     .to_string()
             } else {
                 message
             };
-            match git(&repo, &["add", "--", &path]).await {
+            match git_in(&repo, &["add"], &paths).await {
                 Err(e) => Err(e),
-                Ok(_) => match git(&repo, &["commit", "-m", &message, "--", &path]).await {
+                Ok(_) => match git_in(&repo, &["commit", "-m", &message], &paths).await {
                     Err(e) => Err(e),
                     Ok(_) => {
                         let hash = git(&repo, &["rev-parse", "--short", "HEAD"])
@@ -246,7 +269,7 @@ pub async fn handle(
                 Err(e)
             }
         },
-        "permanent.diff" => git(&repo, &["diff", "HEAD", "--", &path])
+        "permanent.diff" => git_in(&repo, &["diff", "HEAD"], &paths)
             .await
             .map(|diff| json!({ "diff": diff })),
         _ => Err(format!("{op}: unknown op")),

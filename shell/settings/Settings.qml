@@ -234,7 +234,7 @@ Scope {
                 root.refresh();
                 if (msg.do === "permanent")
                     root.reviewing = true;
-            } else if (root.open && (msg.event === "config" || msg.event === "permanent")) {
+            } else if (root.open && (msg.event === "config" || msg.event === "permanent" || msg.event === "niriconfig")) {
                 root.refresh();
             }
         }
@@ -2477,6 +2477,7 @@ Scope {
         readonly property var showing: waiting ? wanted : value
         // A button's words while its request runs, as "Signing in…"; "" when idle.
         readonly property string pending: row.pending?.() ?? ""
+        signal answered
         // What a row of live state says now, from `row.live()`: {sub, tone ("waiting" pulses in the
         // accent, "urgent"), btn, danger}.
         readonly property var live: row.live?.() ?? ({})
@@ -2488,17 +2489,19 @@ Scope {
         // reach a service pass it on, so an error shows. Config rows settle when the value comes.
         function put(v) {
             const waits = row.t === "toggle" || row.t === "seg";
-            if (waits && (waiting || v === value))
+            if (off || (waits && (waiting || v === value)))
                 return;
-            if (waits) {
+            failed = "";
+            if (waits)
                 wanted = v;
-                failed = "";
-            }
+            // A slider that writes on release keeps its knob where it was let go until the answer.
             const done = reply => {
-                if (!reply.error || !waiting)
+                if (row.release)
+                    answered();
+                if (!reply.error || !(waiting || row.release))
                     return;
                 wanted = undefined;
-                failed = row.t === "toggle" ? (v ? "Couldn't turn it on" : "Couldn't turn it off") : "Couldn't change it";
+                failed = row.why ? reply.error : row.t === "toggle" ? (v ? "Couldn't turn it on" : "Couldn't turn it off") : "Couldn't change it";
             };
             if (row.set)
                 row.set(v, done);
@@ -2772,11 +2775,19 @@ Scope {
                         }
                         onPositionChanged: mouse => {
                             sliderRow.dragged = at(mouse);
-                            if (!throttle.running)
+                            if (!throttle.running && !r.row.release)
                                 throttle.start();
                         }
                         onReleased: {
                             r.put(Math.round(sliderRow.dragged * 100) / 100);
+                            if (!r.row.release)
+                                sliderRow.dragged = -1;
+                        }
+                    }
+                    Connections {
+                        target: r
+
+                        function onAnswered() {
                             sliderRow.dragged = -1;
                         }
                     }
