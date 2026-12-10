@@ -376,19 +376,8 @@ Item {
         Pocod.call(d.paired ? "bt.connect" : "bt.pair", { device: d.dbusPath, on: !d.connected }, r => {
             btBusy = { device: "", text: "" };
             if (r.error)
-                btFailed = { device: d.dbusPath, why: btWhy(r.error) };
+                btFailed = { device: d.dbusPath, why: Devices.btWhy(r.error) };
         });
-    }
-
-    // BlueZ's errors in words, from replies such as "org.bluez.Error.Failed: br-connection-page-timeout".
-    function btWhy(error) {
-        if (/page-timeout|host-down|NotAvailable|does not exist/i.test(error))
-            return "Not in range";
-        if (/AuthenticationFailed|AuthenticationRejected|Rejected|Canceled/i.test(error))
-            return "Pairing refused";
-        if (/Timeout/i.test(error))
-            return "No answer";
-        return "Couldn't connect";
     }
 
     // Scrolls the open list so that `item` shows, as the keys move onto it.

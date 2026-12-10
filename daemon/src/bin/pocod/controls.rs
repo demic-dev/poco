@@ -241,9 +241,9 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             }
             Ok(json!({ "ok": true }))
         }
-        "wifi.scan" | "wifi.saved" | "wifi.autojoin" | "wifi.connect" | "wifi.forget"
-        | "bt.power" | "bt.connect" | "bt.forget" | "bt.discover" | "bt.discoverable"
-        | "bt.pair" | "power.set" => {
+        "wifi.scan" | "wifi.saved" | "wifi.details" | "wifi.set" | "wifi.autojoin"
+        | "wifi.connect" | "wifi.forget" | "bt.power" | "bt.connect" | "bt.forget"
+        | "bt.discover" | "bt.discoverable" | "bt.pair" | "power.set" => {
             let bus = match system_bus(&st) {
                 Ok(bus) => bus,
                 Err(e) => return Some(json!({ "error": e })),
@@ -257,10 +257,27 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                         Err(e) => json!({ "error": e }),
                     });
                 }
+                "wifi.details" => {
+                    return Some(match system::wifi_details(&bus, &str_arg("ssid")).await {
+                        Ok(details) => details,
+                        Err(e) => json!({ "error": e }),
+                    });
+                }
+                "wifi.set" => {
+                    let empty = serde_json::Map::new();
+                    let set = req["set"].as_object().unwrap_or(&empty);
+                    system::wifi_set(&bus, &str_arg("ssid"), set).await
+                }
                 "wifi.scan" => system::wifi_scan(&bus).await,
                 "wifi.autojoin" => system::wifi_autojoin(&bus, &str_arg("ssid"), on).await,
                 "wifi.connect" => {
-                    system::wifi_connect(&bus, &str_arg("ssid"), req["psk"].as_str()).await
+                    let join = system::Join {
+                        psk: req["psk"].as_str(),
+                        hidden: req["hidden"] == true,
+                        security: req["security"].as_str().unwrap_or_default(),
+                        eap: req.get("eap").filter(|e| e.is_object()),
+                    };
+                    system::wifi_connect(&bus, &str_arg("ssid"), &join).await
                 }
                 "wifi.forget" => system::wifi_forget(&bus, &str_arg("ssid")).await,
                 "bt.power" => system::bt_power(&bus, &str_arg("adapter"), on).await,

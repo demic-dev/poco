@@ -143,14 +143,16 @@ async fn saved(bus: &Connection, ssid: &str) -> Result<Vec<OwnedObjectPath>, Str
         .collect())
 }
 
-/// The saved Wi-Fi networks as `{ssid, autojoin, uuid}`.
+fn text_of(s: &ConnectionSettings, section: &str, key: &str) -> String {
+    s.get(section)
+        .and_then(|c| c.get(key))
+        .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
+        .unwrap_or_default()
+}
+
+/// The saved Wi-Fi networks as `{ssid, autojoin, uuid, security}`; `security` is the profile's
+/// key management ("" when open).
 pub async fn wifi_saved(bus: &Connection) -> Result<Vec<serde_json::Value>, String> {
-    let text = |s: &ConnectionSettings, key: &str| {
-        s.get("connection")
-            .and_then(|c| c.get(key))
-            .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
-            .unwrap_or_default()
-    };
     Ok(wifi_connections(bus)
         .await?
         .iter()
@@ -163,27 +165,46 @@ pub async fn wifi_saved(bus: &Connection) -> Result<Vec<serde_json::Value>, Stri
             serde_json::json!({
                 "ssid": String::from_utf8_lossy(&ssid_of(s).unwrap_or_default()),
                 "autojoin": autojoin,
-                "uuid": text(s, "uuid"),
+                "uuid": text_of(s, "connection", "uuid"),
+                "security": text_of(s, "802-11-wireless-security", "key-mgmt"),
             })
         })
         .collect())
 }
 
-/// nmcli's arguments to let NetworkManager join a saved connection by itself, or not. An
-/// `Update` over D-Bus would need the secrets sent back too.
-fn autojoin_args(uuid: &str, on: bool) -> Vec<String> {
-    [
-        "connection",
-        "modify",
-        uuid,
-        "connection.autoconnect",
-        if on { "yes" } else { "no" },
-    ]
-    .map(String::from)
-    .to_vec()
+/// The keys `wifi.set` may change.
+const WIFI_KEYS: [&str; 6] = [
+    "ipv4.method",
+    "ipv4.addresses",
+    "ipv4.gateway",
+    "ipv4.dns",
+    "ipv4.ignore-auto-dns",
+    "connection.metered",
+];
+
+/// nmcli's arguments to change settings of a saved connection. An `Update` over D-Bus would need
+/// the secrets sent back too.
+fn modify_args(uuid: &str, pairs: &[(String, String)]) -> Vec<String> {
+    ["connection", "modify", uuid]
+        .map(String::from)
+        .into_iter()
+        .chain(pairs.iter().flat_map(|(k, v)| [k.clone(), v.clone()]))
+        .collect()
 }
 
-pub async fn wifi_autojoin(bus: &Connection, ssid: &str, on: bool) -> Result<(), String> {
+async fn nm_modify(uuid: &str, pairs: &[(String, String)]) -> Result<(), String> {
+    let out = Command::new("nmcli")
+        .args(modify_args(uuid, pairs))
+        .output()
+        .await
+        .map_err(|e| format!("nmcli: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok(())
+}
+
+async fn uuids_of(bus: &Connection, ssid: &str) -> Result<Vec<String>, String> {
     let uuids: Vec<String> = wifi_saved(bus)
         .await?
         .iter()
@@ -193,21 +214,359 @@ pub async fn wifi_autojoin(bus: &Connection, ssid: &str, on: bool) -> Result<(),
     if uuids.is_empty() {
         return Err(format!("{ssid} isn't saved"));
     }
-    for uuid in uuids {
-        let out = Command::new("nmcli")
-            .args(autojoin_args(&uuid, on))
-            .output()
+    Ok(uuids)
+}
+
+pub async fn wifi_autojoin(bus: &Connection, ssid: &str, on: bool) -> Result<(), String> {
+    let pairs = [(
+        "connection.autoconnect".to_string(),
+        if on { "yes" } else { "no" }.to_string(),
+    )];
+    for uuid in uuids_of(bus, ssid).await? {
+        nm_modify(&uuid, &pairs).await?;
+    }
+    Ok(())
+}
+
+/// Changes the saved connections of `ssid` and, while one is active, reapplies it to the device
+/// without dropping the link.
+pub async fn wifi_set(
+    bus: &Connection,
+    ssid: &str,
+    set: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let mut pairs = Vec::new();
+    for (k, v) in set {
+        if !WIFI_KEYS.contains(&k.as_str()) {
+            return Err(format!("{k} can't be changed here"));
+        }
+        pairs.push((k.clone(), v.as_str().unwrap_or_default().to_string()));
+    }
+    for uuid in uuids_of(bus, ssid).await? {
+        nm_modify(&uuid, &pairs).await?;
+        if let Some(device) = active_device(bus, &uuid).await? {
+            proxy(
+                bus,
+                NM,
+                device.as_str(),
+                "org.freedesktop.NetworkManager.Device",
+            )
+            .await?
+            .call::<_, _, ()>(
+                "Reapply",
+                &(HashMap::<String, HashMap<String, Value>>::new(), 0u64, 0u32),
+            )
             .await
-            .map_err(|e| format!("nmcli: {e}"))?;
-        if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            .map_err(err)?;
         }
     }
     Ok(())
 }
 
-/// Joins `ssid`: its saved connection if there is one, else a new one with `psk`.
-pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Result<(), String> {
+/// The Wi-Fi device that has the connection `uuid` active.
+async fn active_device(bus: &Connection, uuid: &str) -> Result<Option<OwnedObjectPath>, String> {
+    for path in wifi_devices(bus).await? {
+        let device = proxy(
+            bus,
+            NM,
+            path.as_str(),
+            "org.freedesktop.NetworkManager.Device",
+        )
+        .await?;
+        let active = device
+            .get_property::<OwnedObjectPath>("ActiveConnection")
+            .await
+            .map_err(err)?;
+        if active.as_str() == "/" {
+            continue;
+        }
+        let active = proxy(
+            bus,
+            NM,
+            active.as_str(),
+            "org.freedesktop.NetworkManager.Connection.Active",
+        )
+        .await?;
+        if active.get_property::<String>("Uuid").await.map_err(err)? == uuid {
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
+}
+
+type Dicts = Vec<HashMap<String, OwnedValue>>;
+
+fn dict_text(d: &HashMap<String, OwnedValue>, key: &str) -> String {
+    d.get(key)
+        .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
+        .unwrap_or_default()
+}
+
+/// "a.b.c.d/24" for each `{address, prefix}`.
+fn cidrs(list: &Dicts) -> Vec<String> {
+    list.iter()
+        .map(|d| {
+            let prefix = d
+                .get("prefix")
+                .and_then(|v| u32::try_from(v).ok())
+                .map(|p| format!("/{p}"))
+                .unwrap_or_default();
+            dict_text(d, "address") + &prefix
+        })
+        .collect()
+}
+
+fn dicts_of(s: &ConnectionSettings, section: &str, key: &str) -> Dicts {
+    s.get(section)
+        .and_then(|c| c.get(key))
+        .and_then(|v| Dicts::try_from(v.try_clone().ok()?).ok())
+        .unwrap_or_default()
+}
+
+fn flag_of(s: &ConnectionSettings, section: &str, key: &str) -> bool {
+    s.get(section)
+        .and_then(|c| c.get(key))
+        .and_then(|v| bool::try_from(v).ok())
+        .unwrap_or(false)
+}
+
+fn strings_of(s: &ConnectionSettings, section: &str, key: &str) -> Vec<String> {
+    s.get(section)
+        .and_then(|c| c.get(key))
+        .and_then(|v| Vec::<String>::try_from(v.try_clone().ok()?).ok())
+        .unwrap_or_default()
+}
+
+/// `nameserver` lines of resolv.conf.
+fn resolv_nameservers(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix("nameserver"))
+        .map(|a| a.trim().to_string())
+        .filter(|a| !a.is_empty())
+        .collect()
+}
+
+/// What a saved network is set to and, while it is joined, what the link really uses.
+pub async fn wifi_details(bus: &Connection, ssid: &str) -> Result<serde_json::Value, String> {
+    let (_, s) = wifi_connections(bus)
+        .await?
+        .into_iter()
+        .find(|(_, s)| ssid_of(s).as_deref() == Some(ssid.as_bytes()))
+        .ok_or_else(|| format!("{ssid} isn't saved"))?;
+    let uuid = text_of(&s, "connection", "uuid");
+    let metered = match s
+        .get("connection")
+        .and_then(|c| c.get("metered"))
+        .and_then(|v| i32::try_from(v).ok())
+    {
+        Some(1 | 3) => "yes",
+        Some(2 | 4) => "no",
+        _ => "unknown",
+    };
+    let eap = strings_of(&s, "802-1x", "eap");
+    let domain = text_of(&s, "802-1x", "domain-suffix-match");
+    let eap = eap.first().map(|method| {
+        serde_json::json!({
+            "method": method,
+            "inner": text_of(&s, "802-1x", "phase2-auth"),
+            "identity": text_of(&s, "802-1x", "identity"),
+            "anonymous": text_of(&s, "802-1x", "anonymous-identity"),
+            "domain": if domain.is_empty() { text_of(&s, "802-1x", "domain-match") } else { domain },
+            "ca": s.get("802-1x").is_some_and(|c| c.contains_key("ca-cert")),
+        })
+    });
+    let dns_mode = proxy(
+        bus,
+        NM,
+        "/org/freedesktop/NetworkManager/DnsManager",
+        "org.freedesktop.NetworkManager.DnsManager",
+    )
+    .await?
+    .get_property::<String>("Mode")
+    .await
+    .unwrap_or_default();
+    let live = match active_device(bus, &uuid).await? {
+        Some(device) => Some(wifi_live(bus, &device, &dns_mode).await?),
+        None => None,
+    };
+    Ok(serde_json::json!({
+        "uuid": uuid,
+        "security": text_of(&s, "802-11-wireless-security", "key-mgmt"),
+        "autojoin": s.get("connection").and_then(|c| c.get("autoconnect")).and_then(|v| bool::try_from(v).ok()).unwrap_or(true),
+        "metered": metered,
+        "ipv4": {
+            "method": text_of(&s, "ipv4", "method"),
+            "addresses": cidrs(&dicts_of(&s, "ipv4", "address-data")),
+            "gateway": text_of(&s, "ipv4", "gateway"),
+            "dns": strings_of(&s, "ipv4", "dns-data"),
+            "ignore_auto_dns": flag_of(&s, "ipv4", "ignore-auto-dns"),
+        },
+        "eap": eap,
+        "dns_mode": dns_mode,
+        "live": live,
+    }))
+}
+
+async fn wifi_live(
+    bus: &Connection,
+    device: &OwnedObjectPath,
+    dns_mode: &str,
+) -> Result<serde_json::Value, String> {
+    let dev = proxy(
+        bus,
+        NM,
+        device.as_str(),
+        "org.freedesktop.NetworkManager.Device",
+    )
+    .await?;
+    let wireless = proxy(
+        bus,
+        NM,
+        device.as_str(),
+        "org.freedesktop.NetworkManager.Device.Wireless",
+    )
+    .await?;
+    let config = async |property: &str, iface: &str| -> Result<(Dicts, String, Dicts), String> {
+        let path = dev
+            .get_property::<OwnedObjectPath>(property)
+            .await
+            .map_err(err)?;
+        if path.as_str() == "/" {
+            return Ok((Vec::new(), String::new(), Vec::new()));
+        }
+        let c = proxy(bus, NM, path.as_str(), iface).await?;
+        let addresses = c.get_property::<Dicts>("AddressData").await.map_err(err)?;
+        let gateway = c
+            .get_property::<String>("Gateway")
+            .await
+            .unwrap_or_default();
+        let dns = c
+            .get_property::<Dicts>("NameserverData")
+            .await
+            .unwrap_or_default();
+        Ok((addresses, gateway, dns))
+    };
+    let (ip4, gateway, dns4) =
+        config("Ip4Config", "org.freedesktop.NetworkManager.IP4Config").await?;
+    let (ip6, _, _) = config("Ip6Config", "org.freedesktop.NetworkManager.IP6Config").await?;
+    let dns = if dns_mode == "none" {
+        resolv_nameservers(&std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default())
+    } else {
+        dns4.iter().map(|d| dict_text(d, "address")).collect()
+    };
+    let ap = wireless
+        .get_property::<OwnedObjectPath>("ActiveAccessPoint")
+        .await
+        .map_err(err)?;
+    let frequency = if ap.as_str() == "/" {
+        0
+    } else {
+        proxy(
+            bus,
+            NM,
+            ap.as_str(),
+            "org.freedesktop.NetworkManager.AccessPoint",
+        )
+        .await?
+        .get_property::<u32>("Frequency")
+        .await
+        .map_err(err)?
+    };
+    Ok(serde_json::json!({
+        "ip4": cidrs(&ip4),
+        "gateway": gateway,
+        "dns": dns,
+        "ip6": cidrs(&ip6),
+        "mac": wireless.get_property::<String>("HwAddress").await.map_err(err)?,
+        "permanent_mac": wireless.get_property::<String>("PermHwAddress").await.map_err(err)?,
+        "bitrate_mbps": wireless.get_property::<u32>("Bitrate").await.map_err(err)? / 1000,
+        "frequency_mhz": frequency,
+    }))
+}
+
+/// How a new connection is asked for: from the shell's `wifi.connect`.
+pub struct Join<'a> {
+    pub psk: Option<&'a str>,
+    pub hidden: bool,
+    /// "psk", "sae" or "open", for a hidden network, where no access point says which.
+    pub security: &'a str,
+    pub eap: Option<&'a serde_json::Value>,
+}
+
+type NewSettings = HashMap<&'static str, HashMap<&'static str, Value<'static>>>;
+
+/// The settings of a new connection. NetworkManager picks wpa-psk or WPA3's sae from the access
+/// point when `key-mgmt` is left out, as Quickshell's connectWithPsk does; a hidden network has
+/// no access point, so it is named. `suite_b` is an access point with WPA3 Enterprise 192-bit.
+fn join_settings(ssid: &str, join: &Join, suite_b: bool) -> Result<NewSettings, String> {
+    let mut wireless = HashMap::from([("ssid", Value::from(ssid.as_bytes().to_vec()))]);
+    if join.hidden {
+        wireless.insert("hidden", Value::from(true));
+    }
+    let mut settings = NewSettings::from([("802-11-wireless", wireless)]);
+    let mut security = HashMap::new();
+    if let Some(eap) = join.eap {
+        let key_mgmt = if suite_b {
+            "wpa-eap-suite-b-192"
+        } else {
+            "wpa-eap"
+        };
+        security.insert("key-mgmt", Value::from(key_mgmt));
+        settings.insert("802-1x", eap_settings(eap)?);
+    } else {
+        if join.hidden && join.security != "open" {
+            let key_mgmt = if join.security == "sae" {
+                "sae"
+            } else {
+                "wpa-psk"
+            };
+            security.insert("key-mgmt", Value::from(key_mgmt));
+        }
+        if let Some(psk) = join.psk {
+            security.insert("psk", Value::from(psk.to_string()));
+        }
+    }
+    if !security.is_empty() {
+        settings.insert("802-11-wireless-security", security);
+    }
+    Ok(settings)
+}
+
+/// The `802-1x` section from the form's fields. Empty ones are left out; certificates go to
+/// NetworkManager as their bytes, since iwd (ProtectHome) can't read a file under /home.
+fn eap_settings(eap: &serde_json::Value) -> Result<HashMap<&'static str, Value<'static>>, String> {
+    let field = |k: &str| eap[k].as_str().unwrap_or_default().trim().to_string();
+    let mut out = HashMap::from([("eap", Value::from(vec![field("method")]))]);
+    for (key, from) in [
+        ("phase2-auth", "inner"),
+        ("identity", "identity"),
+        ("password", "password"),
+        ("anonymous-identity", "anonymous"),
+        ("domain-suffix-match", "domain"),
+        ("private-key-password", "key_password"),
+    ] {
+        let v = field(from);
+        if !v.is_empty() {
+            out.insert(key, Value::from(v));
+        }
+    }
+    for (key, from) in [
+        ("ca-cert", "ca"),
+        ("client-cert", "cert"),
+        ("private-key", "key"),
+    ] {
+        let path = field(from);
+        if !path.is_empty() {
+            let bytes = std::fs::read(&path).map_err(|e| format!("Can't read {path}: {e}"))?;
+            out.insert(key, Value::from(bytes));
+        }
+    }
+    Ok(out)
+}
+
+/// Joins `ssid`: its saved connection if there is one, else a new one, with a password or
+/// enterprise sign-in if `join` has one.
+pub async fn wifi_connect(bus: &Connection, ssid: &str, join: &Join<'_>) -> Result<(), String> {
     let device = wifi_devices(bus)
         .await?
         .into_iter()
@@ -215,11 +574,12 @@ pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Re
         .ok_or("no Wi-Fi device")?;
     let nm = proxy(bus, NM, NM_PATH, NM).await?;
     let root = ObjectPath::try_from("/").map_err(err)?;
-    // A new password replaces the saved one, which was wrong.
-    if psk.is_some() {
+    // A new password or sign-in replaces the saved one, which was wrong.
+    let replace = join.psk.is_some() || join.eap.is_some();
+    if replace {
         wifi_forget(bus, ssid).await?;
     }
-    if let (Some(conn), None) = (saved(bus, ssid).await?.into_iter().next(), psk) {
+    if let (Some(conn), false) = (saved(bus, ssid).await?.into_iter().next(), replace) {
         nm.call::<_, _, OwnedObjectPath>("ActivateConnection", &(conn, device, root))
             .await
             .map_err(err)?;
@@ -233,6 +593,7 @@ pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Re
     )
     .await?;
     let mut access_point = OwnedObjectPath::from(root.clone());
+    let mut suite_b = false;
     for ap in wireless
         .get_property::<Vec<OwnedObjectPath>>("AccessPoints")
         .await
@@ -247,21 +608,11 @@ pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Re
         .await?;
         if p.get_property::<Vec<u8>>("Ssid").await.map_err(err)? == ssid.as_bytes() {
             access_point = ap;
+            suite_b = p.get_property::<u32>("RsnFlags").await.unwrap_or(0) & SUITE_B_192 != 0;
             break;
         }
     }
-    // NetworkManager picks key-mgmt (wpa-psk or WPA3's sae) from the access point when it is
-    // left out, as Quickshell's connectWithPsk does. Enterprise networks need nmcli.
-    let mut settings: HashMap<&str, HashMap<&str, Value>> = HashMap::from([(
-        "802-11-wireless",
-        HashMap::from([("ssid", Value::from(ssid.as_bytes().to_vec()))]),
-    )]);
-    if let Some(psk) = psk {
-        settings.insert(
-            "802-11-wireless-security",
-            HashMap::from([("psk", Value::from(psk))]),
-        );
-    }
+    let settings = join_settings(ssid, join, suite_b)?;
     nm.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>(
         "AddAndActivateConnection",
         &(settings, device, access_point),
@@ -270,6 +621,9 @@ pub async fn wifi_connect(bus: &Connection, ssid: &str, psk: Option<&str>) -> Re
     .map_err(err)?;
     Ok(())
 }
+
+/// NM_802_11_AP_SEC_KEY_MGMT_EAP_SUITE_B_192 in an access point's `RsnFlags`.
+const SUITE_B_192: u32 = 0x2000;
 
 pub async fn wifi_forget(bus: &Connection, ssid: &str) -> Result<(), String> {
     for path in saved(bus, ssid).await? {
@@ -661,18 +1015,109 @@ mod tests {
     }
 
     #[test]
-    fn autojoin_runs_nmcli_modify_on_the_connection_s_uuid() {
+    fn modify_args_keep_pairs_in_order() {
+        let pairs = [
+            ("connection.autoconnect".to_string(), "no".to_string()),
+            ("ipv4.dns".to_string(), "1.1.1.1 9.9.9.9".to_string()),
+        ];
         assert_eq!(
-            autojoin_args("1234", false),
+            modify_args("1234", &pairs),
             [
                 "connection",
                 "modify",
                 "1234",
                 "connection.autoconnect",
-                "no"
+                "no",
+                "ipv4.dns",
+                "1.1.1.1 9.9.9.9"
             ]
         );
-        assert_eq!(autojoin_args("1234", true)[4], "yes");
+    }
+
+    #[test]
+    fn only_listed_keys_can_be_modified() {
+        assert!(WIFI_KEYS.contains(&"ipv4.method"));
+        assert!(!WIFI_KEYS.contains(&"802-1x.password"));
+        assert!(!WIFI_KEYS.contains(&"connection.id"));
+    }
+
+    #[test]
+    fn hidden_network_settings_name_the_key_management() {
+        let join = |security| Join {
+            psk: Some("secret"),
+            hidden: true,
+            security,
+            eap: None,
+        };
+        let sec = |s: &NewSettings, k: &str| s["802-11-wireless-security"].get(k).cloned();
+        let sae = join_settings("home", &join("sae"), false).unwrap();
+        assert_eq!(sec(&sae, "key-mgmt"), Some(Value::from("sae")));
+        assert_eq!(sae["802-11-wireless"]["hidden"], Value::from(true));
+        let psk = join_settings("home", &join("psk"), false).unwrap();
+        assert_eq!(sec(&psk, "key-mgmt"), Some(Value::from("wpa-psk")));
+        let open = join_settings(
+            "home",
+            &Join {
+                psk: None,
+                hidden: true,
+                security: "open",
+                eap: None,
+            },
+            false,
+        )
+        .unwrap();
+        assert!(!open.contains_key("802-11-wireless-security"));
+        let seen = Join {
+            psk: Some("secret"),
+            hidden: false,
+            security: "",
+            eap: None,
+        };
+        let plain = join_settings("home", &seen, false).unwrap();
+        assert_eq!(sec(&plain, "key-mgmt"), None);
+        assert!(!plain["802-11-wireless"].contains_key("hidden"));
+    }
+
+    #[test]
+    fn enterprise_settings_leave_empty_fields_out() {
+        let eap = serde_json::json!({
+            "method": "peap", "inner": "mschapv2", "identity": "me@example.org",
+            "password": "pw", "anonymous": "", "ca": "", "domain": "radius.example.org",
+        });
+        let join = Join {
+            psk: None,
+            hidden: false,
+            security: "",
+            eap: Some(&eap),
+        };
+        let s = join_settings("campus", &join, false).unwrap();
+        let x = &s["802-1x"];
+        assert_eq!(x["eap"], Value::from(vec!["peap".to_string()]));
+        assert_eq!(x["phase2-auth"], Value::from("mschapv2".to_string()));
+        assert!(!x.contains_key("anonymous-identity"));
+        assert!(!x.contains_key("ca-cert"));
+        assert_eq!(
+            s["802-11-wireless-security"]["key-mgmt"],
+            Value::from("wpa-eap")
+        );
+        let suite_b = join_settings("campus", &join, true).unwrap();
+        assert_eq!(
+            suite_b["802-11-wireless-security"]["key-mgmt"],
+            Value::from("wpa-eap-suite-b-192")
+        );
+        let missing = serde_json::json!({ "method": "tls", "ca": "/nonexistent/ca.pem" });
+        let bad = Join {
+            eap: Some(&missing),
+            ..join
+        };
+        let e = join_settings("campus", &bad, false).unwrap_err();
+        assert!(e.starts_with("Can't read /nonexistent/ca.pem: "));
+    }
+
+    #[test]
+    fn resolv_conf_gives_its_nameservers() {
+        let text = "# generated\nnameserver 1.1.1.1\nsearch lan\nnameserver  fe80::1\n";
+        assert_eq!(resolv_nameservers(text), ["1.1.1.1", "fe80::1"]);
     }
 
     #[test]

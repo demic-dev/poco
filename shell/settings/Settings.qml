@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
+import Quickshell.Networking
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import Quickshell.Wayland
@@ -54,7 +55,7 @@ Scope {
     property Item searchRef: null
     property var pickerRef: null
 
-    // A Bluetooth device, a saved Wi-Fi network ({wifi: name}), an online account ({goa}), a
+    // A Bluetooth device, a saved Wi-Fi network ({wifi: name}), a network to join ({join: name}), an online account ({goa}), a
     // keyboard layout ({layout: code}), a workspace ({workspace: name}) or a choice ({pick}) whose
     // page is open, over its section.
     property var device: null
@@ -68,7 +69,7 @@ Scope {
         dropdown = null;
         row?.forceActiveFocus();
     }
-    readonly property var section: device ? (device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : device.layout ? sections.layout(device.layout) : device.workspace ? sections.workspace(device.workspace) : sections.device(device)) : sections.all[current]
+    readonly property var section: device ? (device.join !== undefined ? sections.join(device) : device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : device.layout ? sections.layout(device.layout) : device.workspace ? sections.workspace(device.workspace) : sections.device(device)) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
     // Tokens only this window uses (HSettingsGlass renderVals).
@@ -316,12 +317,17 @@ Scope {
     onCurrentChanged: {
         dropdown = null;
         why = "";
-        sections.hideAgain();
+        if (sections.all[current].title === "Network & Bluetooth")
+            sections.hideAgain();
+        else
+            sections.leaveNetwork();
         if (device?.address)
             Pocod.call("headphones.profiles", { address: device.address }, r => sections.headset = { current: r.current, profiles: r.profiles ?? [], mic: r.mic ?? "headset" });
         const at = current;
-        if (!device && sections.all[at].title === "Network & Bluetooth" || device?.wifi)
+        if (!device && sections.all[at].title === "Network & Bluetooth" || device?.wifi || device?.join !== undefined)
             refreshSaved();
+        if (device?.wifi)
+            sections.loadDetails(device.wifi, false);
         const title = sections.all[at].title;
         if (title === "Keyboard")
             sections.loadXkb();
@@ -343,6 +349,41 @@ Scope {
         id: sections
 
         win: root
+    }
+
+    // Quickshell lists a network that is neither saved nor connected only while its scanner runs
+    // (src/network/nm/wireless.cpp), which also rescans now and then.
+    Binding {
+        when: root.open && sections.wifiSearched && sections.wifi !== null
+        target: sections.wifi
+        property: "scannerEnabled"
+        value: true
+    }
+
+    // The pairing question BlueZ asks, shown on this page as in the control center.
+    Connections {
+        target: Pocod
+
+        function onEvent(msg) {
+            if (msg.event === "bt.agent")
+                sections.agent = msg.kind === "done" ? null : msg;
+        }
+    }
+
+    // A join waits for the network to come up, or for NetworkManager to refuse it.
+    Connections {
+        target: sections.waitingFor
+
+        function onConnectionFailed(reason) {
+            const why = { [ConnectionFailReason.NoSecrets]: "Wrong password", [ConnectionFailReason.WifiAuthTimeout]: "No answer", [ConnectionFailReason.WifiNetworkLost]: "Out of range" };
+            sections.failJoin(why[reason] ?? "Couldn't join");
+        }
+    }
+    Timer {
+        interval: 500
+        repeat: true
+        running: sections.joining !== ""
+        onTriggered: sections.joinStep()
     }
 
     PwObjectTracker {
@@ -422,7 +463,7 @@ Scope {
             color: "transparent"
             onVisibleChanged: {
                 if (!visible) {
-                    sections.hideAgain();
+                    sections.leaveNetwork();
                     root.open = false;
                 }
             }
@@ -1197,7 +1238,7 @@ Scope {
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
                                 visible: root.device !== null && root.search === ""
-                                text: root.device?.goa ? "Back to accounts" : root.device?.wifi ? "Back to Network" : root.device?.pick || root.device?.layout || root.device?.workspace ? "Back to " + sections.all[root.current].title : "Back to Bluetooth"
+                                text: root.device?.goa ? "Back to accounts" : root.device?.wifi || root.device?.join !== undefined ? "Back to Network" : root.device?.pick || root.device?.layout || root.device?.workspace ? "Back to " + sections.all[root.current].title : "Back to Bluetooth"
                                 flat: true
                                 onClicked: root.device = null
                             }
@@ -1569,14 +1610,23 @@ Scope {
                                             }
                                         }
                                         Label {
-                                            visible: parent.items.length === 0
+                                            id: noneText
+
+                                            readonly property var said: rowLoader.modelData.empty
+                                            readonly property string words: typeof said === "function" ? said() : said ?? "None yet"
+
+                                            visible: parent.items.length === 0 && words !== ""
                                             width: parent.width
                                             height: 48
                                             leftPadding: 12
                                             verticalAlignment: Text.AlignVCenter
-                                            text: "None yet"
+                                            text: words
                                             font.pixelSize: Theme.fs(13)
-                                            color: Theme.tok.fgFaint
+                                            color: words.endsWith("…") ? Theme.tok.accent : Theme.tok.fgFaint
+
+                                            Pulse on opacity {
+                                                waiting: noneText.words.endsWith("…")
+                                            }
                                         }
                                     }
                                 }
@@ -3261,6 +3311,7 @@ Scope {
                 visible: r.row.t === "device" && r.row.icon !== ""
                 icon: r.row.icon ?? "grid"
                 size: 15
+                level: r.row.level ?? 100
                 color: Theme.tok.fgMuted
             }
             ClippingRectangle {
@@ -3608,7 +3659,7 @@ Scope {
                     text: r.value ?? ""
                     font.family: r.row.mono ? Theme.tok.fontMono : Theme.tok.fontUi
                     font.pixelSize: Theme.fs(12)
-                    color: Theme.tok.fgMuted
+                    color: r.row.urgent ? Theme.tok.urgent : Theme.tok.fgMuted
                 }
                 Icon {
                     visible: !!r.row.chev

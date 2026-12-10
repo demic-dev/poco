@@ -28,9 +28,37 @@ QtObject {
     readonly property var link: ({ at: "", name: "" })
     property string linkError: ""
     property string forgetError: ""
-    // Saved Wi-Fi networks from pocod, [{ssid, autojoin, uuid}]; null until the first answer.
+    // Saved Wi-Fi networks from pocod, [{ssid, autojoin, uuid, security}]; null until the first answer.
     property var saved: null
     property string netError: ""
+    // The open network's wifi.details, with its `ssid`, or {ssid, failed}; null until the first answer.
+    // `ipMode` is "manual" while Manual is chosen and nothing is saved yet.
+    property var details: null
+    property string ipMode: ""
+    // Network & Bluetooth: the lists opened past their first three rows, the Search buttons
+    // pressed (Quickshell shows unsaved networks only while its scanner runs, which the window
+    // starts for `wifiSearched`), the one running, and why the last one failed.
+    property bool allSaved: false
+    property bool allDevices: false
+    property bool wifiSearched: false
+    property bool searchingWifi: false
+    property string searchError: ""
+    property bool btSearched: false
+    // The network being joined (its name) and how the last join failed ({ssid, why}). Until
+    // NetworkManager has the network up or gives up, 30 s at most.
+    property string joining: ""
+    property var joinFailed: ({ ssid: "", why: "" })
+    property int joinTicks: 0
+    // The device being paired, how the last pairing failed, and the question BlueZ asks
+    // ({kind: "confirm" or "show", device, code}, from the bt.agent event).
+    property string pairing: ""
+    property var pairFailed: ({ device: "", why: "" })
+    property var agent: null
+    // The join page's choices, which rebuild it, and its fields, changed in place like `form`.
+    property string joinSecurity: "psk"
+    property string joinMethod: "peap"
+    property string joinInner: "mschapv2"
+    readonly property var joinForm: ({ ssid: "", password: "", identity: "", anonymous: "", ca: "", domain: "", cert: "", key: "", keyPassword: "" })
     // Set while Bluetooth is visible to others, which only lasts while the Network page is open.
     property bool madeVisible: false
     // The button whose request runs ("signin", "calendar", "remove"), so it says so and a second
@@ -183,6 +211,160 @@ QtObject {
             return;
         madeVisible = false;
         Pocod.call("bt.discoverable", { adapter: adapter?.dbusPath, on: false });
+    }
+    // Leaving the page for another section, or closing the window: the lists close again and the
+    // searches stop.
+    function leaveNetwork() {
+        hideAgain();
+        allSaved = false;
+        allDevices = false;
+        wifiSearched = false;
+        btSearched = false;
+        searchError = "";
+    }
+
+    // What an access point's security is called (board HSettingsSections: "Connected with WPA3").
+    function securityName(type) {
+        return ({ [WifiSecurityType.Open]: "Open", [WifiSecurityType.Owe]: "Enhanced Open", [WifiSecurityType.WpaPsk]: "WPA", [WifiSecurityType.Wpa2Psk]: "WPA2", [WifiSecurityType.Sae]: "WPA3", [WifiSecurityType.WpaEap]: "Enterprise", [WifiSecurityType.Wpa2Eap]: "Enterprise", [WifiSecurityType.Wpa3SuiteB192]: "WPA3 Enterprise", [WifiSecurityType.StaticWep]: "WEP", [WifiSecurityType.DynamicWep]: "WEP", [WifiSecurityType.Leap]: "LEAP" })[type] ?? "";
+    }
+    // What joining asks for: "open", "psk", "sae" or "eap"; "" for WEP and LEAP, which neither
+    // the hardware nor iwd do.
+    function joinKind(type) {
+        return ({ [WifiSecurityType.Open]: "open", [WifiSecurityType.Owe]: "open", [WifiSecurityType.WpaPsk]: "psk", [WifiSecurityType.Wpa2Psk]: "psk", [WifiSecurityType.Sae]: "sae", [WifiSecurityType.WpaEap]: "eap", [WifiSecurityType.Wpa2Eap]: "eap", [WifiSecurityType.Wpa3SuiteB192]: "eap" })[type] ?? "";
+    }
+    // The networks the radio hears, one per name, strongest first.
+    function heard() {
+        const seen = new Set();
+        return (wifi?.networks.values ?? []).filter(n => n.name !== "" && !seen.has(n.name) && seen.add(n.name)).sort((a, b) => b.signalStrength - a.signalStrength);
+    }
+    // The network the window waits for, to see it connect or fail.
+    readonly property var waitingFor: joining === "" ? null : (wifi?.networks.values ?? []).find(n => n.name === joining) ?? null
+    // Only a flip reaches the page, so a scan doesn't rebuild it.
+    readonly property bool joinedNow: (wifi?.networks.values ?? []).some(n => n.connected && n.name === (win.device?.wifi ?? ""))
+    onJoinedNowChanged: if (win.device?.wifi)
+        loadDetails(win.device.wifi, false)
+
+    function openNetwork(ssid) {
+        netError = "";
+        details = null;
+        ipMode = "";
+        win.device = { wifi: ssid };
+    }
+    // The join page of a network: `kind` is what it asks for, `label` how its security is named.
+    function openJoin(ssid, kind, label, suite) {
+        netError = "";
+        joinFailed = { ssid: "", why: "" };
+        Object.assign(joinForm, { ssid: "", password: "", identity: "", anonymous: "", ca: "", domain: "", cert: "", key: "", keyPassword: "" });
+        joinSecurity = "psk";
+        joinMethod = suite ? "tls" : "peap";
+        joinInner = "mschapv2";
+        win.device = { join: ssid, hidden: ssid === "", kind: kind, label: label, suite: suite === true };
+    }
+    function searchWifi() {
+        if (searchingWifi)
+            return;
+        wifiSearched = true;
+        searchingWifi = true;
+        searchError = "";
+        Pocod.call("wifi.scan", {}, r => {
+            searchingWifi = false;
+            searchError = r.error ?? "";
+        });
+    }
+    function searchBluetooth() {
+        if (adapter?.discovering)
+            return;
+        btSearched = true;
+        Pocod.call("bt.discover", { adapter: adapter?.dbusPath });
+    }
+
+    // Asks pocod to join `ssid` with `args` (wifi.connect), then waits for NetworkManager, which
+    // answers once it has begun; a failure after that comes from the network's own signal.
+    function startJoin(ssid, args) {
+        if (joining !== "")
+            return;
+        joining = ssid;
+        joinTicks = 0;
+        if (joinFailed.why !== "")
+            joinFailed = { ssid: "", why: "" };
+        Pocod.call("wifi.connect", Object.assign({ ssid: ssid }, args), r => {
+            if (r.error)
+                failJoin(r.error.startsWith("Can't read ") ? r.error : "Couldn't join");
+        });
+    }
+    function failJoin(why) {
+        joinFailed = { ssid: joining, why: why };
+        joining = "";
+    }
+    // Every 500 ms while waiting.
+    function joinStep() {
+        if (waitingFor?.connected) {
+            joining = "";
+            win.refreshSaved();
+            if (win.device?.join !== undefined)
+                win.device = null;
+        } else if (++joinTicks > 60) {
+            failJoin("No answer");
+        }
+    }
+    // The join page's Join: checks what it asks for, then joins.
+    function submitJoin(d, kind) {
+        const f = joinForm;
+        const ssid = d.hidden ? f.ssid.trim() : d.join;
+        const args = d.hidden ? { hidden: true, security: kind === "eap" ? "" : kind } : {};
+        const missing = ssid === "" ? "Enter the network's name" : (kind === "psk" || kind === "sae") && f.password === "" ? "Enter the password" : kind === "eap" && f.identity.trim() === "" ? "Enter the username" : "";
+        if (missing !== "") {
+            joinFailed = { ssid: ssid, why: missing };
+            return;
+        }
+        if (kind === "psk" || kind === "sae")
+            args.psk = f.password;
+        else if (kind === "eap")
+            args.eap = { method: joinMethod, inner: joinMethod === "ttls" || joinMethod === "peap" ? joinInner : "", identity: f.identity, password: joinMethod === "tls" ? "" : f.password, anonymous: f.anonymous, ca: f.ca, domain: f.domain, cert: f.cert, key: f.key, key_password: f.keyPassword };
+        startJoin(ssid, args);
+    }
+
+    function pairDevice(d) {
+        if (pairing !== "")
+            return;
+        pairing = d.dbusPath;
+        pairFailed = { device: "", why: "" };
+        Pocod.call("bt.pair", { device: d.dbusPath }, r => {
+            pairing = "";
+            if (r.error)
+                pairFailed = { device: d.dbusPath, why: Devices.btWhy(r.error) };
+        });
+    }
+    function answerPairing(accept) {
+        Pocod.call("bt.answer", { accept: accept });
+        agent = null;
+    }
+
+    function loadDetails(ssid, resetMode) {
+        Pocod.call("wifi.details", { ssid: ssid }, r => {
+            if (win.device?.wifi !== ssid)
+                return;
+            delete r.id;
+            if (r.error)
+                netError = r.error;
+            const d = r.error ? { failed: true } : r;
+            d.ssid = ssid;
+            if (JSON.stringify(d) !== JSON.stringify(details))
+                details = d;
+            if (resetMode)
+                ipMode = "";
+        });
+    }
+    // Changes the open network's settings (wifi.set); `done` gets the reply, else a failure shows
+    // above the rows. The details are fetched again either way.
+    function wifiSet(ssid, set, done) {
+        Pocod.call("wifi.set", { ssid: ssid, set: set }, r => {
+            if (done)
+                done(r);
+            else if (r.error)
+                netError = r.error;
+            loadDetails(ssid, true);
+        });
     }
 
     // The slider's right end is the warmest light, 1700 K; its left end is 6500 K, none.
@@ -632,12 +814,44 @@ QtObject {
         };
     }
 
-    // Settings › Network & Bluetooth › a saved Wi-Fi network. What changes (joined or not, auto-join)
-    // is read inside rows, so a scan doesn't rebuild the page.
+    // Settings › Network & Bluetooth › a saved Wi-Fi network (board HSettingsSections). What changes
+    // (joined or not, auto-join) is read inside rows, so a scan doesn't rebuild the page; the
+    // details are read here, so their answer does.
     function network(name) {
         const live = () => root.wifi?.networks.values.find(n => n.name === name);
         const mine = () => root.saved?.find(n => n.ssid === name);
         const connected = () => live()?.connected === true;
+        const d = root.details?.ssid === name && !root.details.failed ? root.details : null;
+        const joined = root.joinedNow;
+        const ip = d?.live ?? null;
+        const noDns = d?.dns_mode === "none";
+        const manual = root.ipMode !== "" ? root.ipMode === "manual" : d?.ipv4.method === "manual";
+        const dnsManual = d?.ipv4.ignore_auto_dns === true;
+        const mac = ip?.mac ?? "";
+        const value = (l, v, extra) => Object.assign({ t: "value", l: l, v: v, mono: true }, extra);
+        // Setting or saving IPv4 by hand needs an address, so the three go in together.
+        const saveIp = (address, gateway) => {
+            if (address === "")
+                root.netError = "Manual needs an IP address, like 192.168.1.20/24";
+            else
+                root.wifiSet(name, { "ipv4.method": "manual", "ipv4.addresses": address, "ipv4.gateway": gateway });
+        };
+        const chooseIp = (m, done) => {
+            const address = ip?.ip4[0] ?? "";
+            if (m === "auto") {
+                root.ipMode = "";
+                root.wifiSet(name, { "ipv4.method": "auto", "ipv4.addresses": "", "ipv4.gateway": "" }, done);
+            } else if (address === "") {
+                done({});
+                root.ipMode = "manual";
+            } else {
+                root.wifiSet(name, { "ipv4.method": "manual", "ipv4.addresses": address, "ipv4.gateway": ip.gateway }, done);
+            }
+        };
+        const dnsOff = row => noDns ? off(Object.assign(row, { sub: "NetworkManager leaves DNS to the system here (dns = none)" }), "auto") : row;
+        const plain = (l, v) => value(l, v, { mono: false });
+        const method = m => ({ peap: "PEAP", ttls: "TTLS", tls: "TLS" })[m] ?? m.toUpperCase();
+        const inner = m => ({ mschapv2: "MSCHAPv2", mschap: "MSCHAP", gtc: "GTC", pap: "PAP", chap: "CHAP" })[m] ?? m;
         return {
             icon: "wifi",
             title: name,
@@ -657,8 +871,38 @@ QtObject {
                         { t: "toggle", l: "Join automatically", get: () => mine()?.autojoin ?? true, set: (on, done) => Pocod.call("wifi.autojoin", { ssid: name, on: on }, r => {
                                 done(r);
                                 root.win.refreshSaved();
-                            }) }
-                    ]),
+                            }) },
+                        d ? { t: "toggle", l: "Metered connection", sub: "Apps that respect it hold back large downloads", why: true, get: () => d.metered === "yes", set: (on, done) => root.wifiSet(name, { "connection.metered": on ? "yes" : "no" }, done) } : null
+                    ].filter(x => x)),
+                    root.details?.ssid !== name ? grp("", [{ t: "devices", list: () => [], empty: () => "Loading…" }]) : null,
+                    ip ? grp("Connection", [
+                        value("Security", "", { get: () => root.securityName(live()?.security) }),
+                        ip.ip4.length > 0 ? value("IP address", ip.ip4.join(", ")) : null,
+                        ip.gateway !== "" ? value("Router", ip.gateway) : null,
+                        ip.dns.length > 0 ? value("DNS", ip.dns.join(", ")) : null,
+                        ip.ip6.length > 0 ? value("IPv6 address", ip.ip6[0].replace(/\/\d+$/, "")) : null,
+                        ip.bitrate_mbps > 0 ? value("Speed", `${ip.bitrate_mbps} Mb/s · ${ip.frequency_mhz > 5950 ? "6 GHz" : ip.frequency_mhz > 4900 ? "5 GHz" : "2.4 GHz"}`) : null,
+                        mac !== "" ? value("Wi-Fi address", mac, { sub: (parseInt(mac.slice(0, 2), 16) & 2) !== 0 ? "Private address" : "The hardware's own address" }) : null
+                    ].filter(x => x)) : null,
+                    d ? grp("IP settings", [
+                        { t: "seg", l: "Configure IPv4", why: true, opts: [["Automatic", "auto"], ["Manual", "manual"]], get: () => manual ? "manual" : "auto", set: chooseIp },
+                        manual ? { t: "field", l: "IP address", v: d.ipv4.addresses[0] ?? "", hint: "192.168.1.20/24", mono: true, save: t => t.trim() !== (d.ipv4.addresses[0] ?? "") && saveIp(t.trim(), d.ipv4.gateway) } : null,
+                        manual ? { t: "field", l: "Router", v: d.ipv4.gateway, hint: "192.168.1.1", mono: true, save: t => t.trim() !== d.ipv4.gateway && saveIp(d.ipv4.addresses[0] ?? "", t.trim()) } : null,
+                        dnsOff({ t: "seg", l: "DNS", why: true, opts: [["Automatic", "auto"], ["Manual", "manual"]], get: () => dnsManual ? "manual" : "auto", set: (m, done) => root.wifiSet(name, { "ipv4.ignore-auto-dns": m === "manual" ? "yes" : "no" }, done) }),
+                        dnsManual && !noDns ? { t: "field", l: "DNS servers", v: d.ipv4.dns.join(", "), hint: "1.1.1.1, 9.9.9.9", mono: true, save: t => t.trim() !== d.ipv4.dns.join(", ") && root.wifiSet(name, { "ipv4.dns": t.replace(/,/g, " ").trim().split(/\s+/).filter(x => x).join(" ") }) } : null
+                    ].filter(x => x)) : null,
+                    d?.eap ? grp("Sign-in", [
+                        plain("Method", method(d.eap.method) + (d.eap.inner !== "" ? " · " + inner(d.eap.inner) : "")),
+                        d.eap.identity !== "" ? plain("Username", d.eap.identity) : null,
+                        d.eap.domain !== "" ? plain("Server domain", d.eap.domain) : null,
+                        { t: "value", l: "CA certificate", v: d.eap.ca ? "Checked" : "Not checked", urgent: !d.eap.ca },
+                        { t: "btn", l: "Sign-in", btn: "Change sign-in…", act: () => {
+                                root.openJoin(name, "eap", "Enterprise", d.security === "wpa-eap-suite-b-192");
+                                Object.assign(root.joinForm, { identity: d.eap.identity, anonymous: d.eap.anonymous, domain: d.eap.domain });
+                                root.joinMethod = d.eap.method;
+                                root.joinInner = d.eap.inner || "mschapv2";
+                            } }
+                    ].filter(x => x)) : null,
                     grp("", [
                         { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the saved password. Join again from the control center.", danger: true, pending: () => root.waiting === "forgetnet" ? "Forgetting…" : "", act: () => {
                                 if (root.waiting !== "")
@@ -675,6 +919,60 @@ QtObject {
                             } }
                     ])
                 ].filter(x => x)]
+        };
+    }
+
+    // Settings › Network & Bluetooth › joining a network that isn't saved: a password, or an
+    // enterprise sign-in, or for a hidden network its name too (`d.hidden`). The fields hold
+    // their text in `joinForm`; what changes the form's shape rebuilds it.
+    function join(d) {
+        const hidden = d.hidden;
+        const kind = hidden ? root.joinSecurity : d.kind;
+        const f = root.joinForm;
+        const put = k => v => f[k] = v;
+        const go = () => root.submitJoin(d, kind);
+        const text = (l, k, hint, extra) => Object.assign({ t: "field", l: l, v: f[k], hint: hint ?? "", set: put(k), done: go }, extra);
+        const tls = root.joinMethod === "tls";
+        const innerOpts = root.joinMethod === "ttls" ? [["PAP", "pap"], ["MSCHAPv2", "mschapv2"], ["MSCHAP", "mschap"], ["CHAP", "chap"]] : [["MSCHAPv2", "mschapv2"], ["GTC", "gtc"]];
+        const choose = (prop, then) => (v, done) => {
+            done({});
+            root[prop] = v;
+            if (then)
+                then(v);
+        };
+        const sign = !tls ? [
+            text("Username", "identity"),
+            text("Password", "password", "", { secret: true }),
+            text("Anonymous identity", "anonymous", "Optional, anonymous@example.org")
+        ] : [
+            text("Username", "identity"),
+            text("Client certificate", "cert", "/path/to/client.pem", { mono: true }),
+            text("Private key", "key", "/path/to/key.pem", { mono: true }),
+            text("Key password", "keyPassword", "", { secret: true })
+        ];
+        const eap = [
+            ...(d.suite ? [] : [{ t: "seg", l: "Method", opts: [["PEAP", "peap"], ["TTLS", "ttls"], ["TLS", "tls"]], get: () => root.joinMethod, set: choose("joinMethod", m => root.joinInner = m === "ttls" ? "pap" : "mschapv2") }]),
+            ...(tls ? [] : [{ t: "seg", l: "Inner method", opts: innerOpts, get: () => root.joinInner, set: choose("joinInner") }]),
+            ...sign,
+            text("CA certificate", "ca", "/path/to/ca.pem", { mono: true, sub: "Without one, any server can pose as this network." }),
+            text("Server domain", "domain", "radius.example.org")
+        ];
+        return {
+            icon: "wifi",
+            title: hidden ? "Other network" : d.join,
+            sub: hidden ? "Hidden network" : d.label,
+            cols: [[
+                    root.joinFailed.why !== "" ? note("alert", root.joinFailed.why, "urgent") : null,
+                    grp("", [
+                        ...(hidden ? [
+                            text("Network name", "ssid", "", { autofocus: true }),
+                            { t: "seg", l: "Security", opts: [["None", "open"], ["WPA2 or WPA3", "psk"], ["WPA3 only", "sae"], ["Enterprise", "eap"]], get: () => root.joinSecurity, set: choose("joinSecurity") }
+                        ] : []),
+                        ...(kind === "psk" || kind === "sae" ? [text("Password", "password", "", { secret: true, autofocus: !hidden })] : []),
+                        ...(kind === "eap" ? eap : []),
+                        { t: "btn", l: "Join", btn: "Join", pending: () => root.joining !== "" ? "Joining…" : "", act: go }
+                    ])
+                ]]
         };
     }
 
@@ -1045,18 +1343,40 @@ QtObject {
                     off(sw("Noise suppression"), false)
                 ])
             ]] },
-        { group: "HARDWARE", icon: "wifi", title: "Network & Bluetooth", cols: [[
+        { group: "HARDWARE", icon: "wifi", title: "Network & Bluetooth", cap: "Quick toggles live in the control center. This page joins networks, pairs devices and manages what is saved.", cols: [[
                 grp("Wi-Fi", [
                     { t: "toggle", l: "Wi-Fi", get: () => Networking.wifiEnabled, set: (on, done) => Pocod.call("wifi.enable", { on: on }, done) },
-                    { t: "devices", list: () => {
-                            const live = root.wifi?.networks.values ?? [];
-                            const connected = ssid => live.some(n => n.name === ssid && n.connected);
-                            const names = root.saved ?? live.filter(n => n.known).map(n => ({ ssid: n.name, autojoin: true }));
-                            return [...new Map(names.map(n => [n.ssid, n])).values()].map(n => ({ icon: "wifi", l: n.ssid, sub: connected(n.ssid) ? "Connected" : n.autojoin ? "Saved" : "Saved, auto-join off", dot: connected(n.ssid) ? "ok" : "", chev: true, act: () => {
-                                        root.netError = "";
-                                        root.win.device = { wifi: n.ssid };
-                                    } }));
-                        } }
+                    { t: "devices", empty: "", list: () => root.heard().filter(n => n.connected).map(n => ({ icon: "wifi", level: Math.round(n.signalStrength * 100), l: n.name, sub: "Connected with " + root.securityName(n.security), dot: "ok", chev: true, act: () => root.openNetwork(n.name) })) }
+                ]),
+                grp("Saved networks", [{ t: "devices", empty: "None yet", list: () => {
+                            const heard = root.heard();
+                            const strength = new Map(heard.map(n => [n.name, n.signalStrength]));
+                            const connected = heard.find(n => n.connected)?.name;
+                            const names = root.saved ?? heard.filter(n => n.known).map(n => ({ ssid: n.name, autojoin: true }));
+                            const rows = [...new Map(names.map(n => [n.ssid, n])).values()].filter(n => n.ssid !== connected).sort((a, b) => strength.has(b.ssid) - strength.has(a.ssid) || (strength.get(b.ssid) ?? 0) - (strength.get(a.ssid) ?? 0) || a.ssid.localeCompare(b.ssid));
+                            const shown = rows.slice(0, root.allSaved ? rows.length : 3).map(n => ({ icon: "wifi", level: strength.has(n.ssid) ? Math.round(strength.get(n.ssid) * 100) : 100, l: n.ssid, sub: n.autojoin ? "Saved" : "Saved, auto-join off", chev: true, act: () => root.openNetwork(n.ssid) }));
+                            if (rows.length > 3)
+                                shown.push(root.allSaved ? { t: "value", l: "Show fewer", act: () => root.allSaved = false } : { t: "value", l: "All known networks", v: String(rows.length), chev: true, act: () => root.allSaved = true });
+                            return shown;
+                        } }]),
+                grp("Other networks", [
+                    { t: "btn", l: "Find networks nearby", btn: "Search", pending: () => root.searchingWifi ? "Searching…" : "", live: () => root.searchError !== "" ? { sub: root.searchError.replace(/^[\w.]+: /, ""), tone: "urgent" } : ({}), act: () => root.searchWifi() },
+                    { t: "devices", empty: () => root.wifiSearched ? (root.searchingWifi ? "None yet" : "None found") : "", list: () => {
+                            if (!root.wifiSearched)
+                                return [];
+                            const saved = new Set((root.saved ?? []).map(n => n.ssid));
+                            return root.heard().filter(n => !n.connected && !n.known && !saved.has(n.name)).map(n => {
+                                const kind = root.joinKind(n.security);
+                                const label = root.securityName(n.security);
+                                return { icon: "wifi", level: Math.round(n.signalStrength * 100), l: n.name, sub: label, off: kind === "", state: kind === "" ? "Not supported" : "", live: () => root.joining === n.name ? { sub: "Joining…", tone: "waiting" } : root.joinFailed.ssid === n.name ? { sub: root.joinFailed.why, tone: "urgent" } : ({}), act: () => {
+                                        if (kind === "open")
+                                            root.startJoin(n.name, {});
+                                        else
+                                            root.openJoin(n.name, kind, label, n.security === WifiSecurityType.Wpa3SuiteB192);
+                                    } };
+                            });
+                        } },
+                    { t: "devices", empty: "", list: () => [{ icon: "plus", l: "Other network…", act: () => root.openJoin("", "psk", "", false) }] }
                 ])
             ], [
                 grp("Bluetooth", [
@@ -1065,11 +1385,29 @@ QtObject {
                             if (!r.error)
                                 root.madeVisible = on;
                             done(r);
-                        }) },
-                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: Devices.icon(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => {
-                            root.forgetError = "";
-                            root.win.device = d;
-                        } })) }
+                        }) }
+                ]),
+                grp("My devices", [{ t: "devices", empty: "None yet", list: () => {
+                            const paired = (root.adapter?.devices.values ?? []).filter(d => d.paired).sort((a, b) => b.connected - a.connected || a.name.localeCompare(b.name));
+                            const shown = paired.slice(0, root.allDevices ? paired.length : 3).map(d => ({ icon: Devices.icon(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => {
+                                        root.forgetError = "";
+                                        root.win.device = d;
+                                    } }));
+                            if (paired.length > 3)
+                                shown.push(root.allDevices ? { t: "value", l: "Show fewer", act: () => root.allDevices = false } : { t: "value", l: "All devices", v: String(paired.length), chev: true, act: () => root.allDevices = true });
+                            return shown;
+                        } }]),
+                grp("Nearby devices", [
+                    { t: "btn", l: "Find devices nearby", btn: "Search", pending: () => root.adapter?.discovering ? "Searching…" : "", act: () => root.searchBluetooth() },
+                    { t: "devices", empty: () => root.btSearched ? (root.adapter?.discovering ? "None yet" : "None found") : "", list: () => {
+                            const all = root.adapter?.devices.values ?? [];
+                            const asking = root.agent === null ? [] : [{ t: "value", l: root.agent.kind === "show" ? "Type this code on " + (all.find(d => d.dbusPath === root.agent.device)?.name ?? "the device") + ", then press its Enter key" : "Pair with " + (all.find(d => d.dbusPath === root.agent.device)?.name ?? "the device") + "?", v: root.agent.code ?? "", mono: true, sub: root.agent.kind === "confirm" && root.agent.code != null ? "Pair only if the device shows the same code." : "" }].concat(root.agent.kind === "confirm" ? [
+                                    { t: "btn", l: "Pair", btn: "Pair", act: () => root.answerPairing(true) },
+                                    { t: "btn", l: "Cancel", btn: "Cancel", act: () => root.answerPairing(false) }
+                                ] : []);
+                            const nearby = root.btSearched ? all.filter(d => !d.paired && !d.connected && d.deviceName !== "") : [];
+                            return asking.concat(nearby.map(d => ({ icon: Devices.icon(d), l: d.name, live: () => root.pairing === d.dbusPath ? { sub: "Pairing…", tone: "waiting" } : root.pairFailed.device === d.dbusPath ? { sub: root.pairFailed.why, tone: "urgent" } : ({}), act: () => root.pairDevice(d) })));
+                        } }
                 ])
             ]] },
         // Board HAccounts: a face for GNOME Online Accounts. The accounts are read in their own

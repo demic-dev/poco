@@ -40,4 +40,15 @@ Singleton {
         const s = description + " " + (node?.name ?? "");
         return /hdmi/i.test(s) ? "monitor" : /headset/i.test(s) ? "headset" : /head/i.test(s) ? "headphones" : "speaker";
     }
+
+    // BlueZ's errors in words, from replies such as "org.bluez.Error.Failed: br-connection-page-timeout".
+    function btWhy(error) {
+        if (/page-timeout|host-down|NotAvailable|does not exist/i.test(error))
+            return "Not in range";
+        if (/AuthenticationFailed|AuthenticationRejected|Rejected|Canceled/i.test(error))
+            return "Pairing refused";
+        if (/Timeout/i.test(error))
+            return "No answer";
+        return "Couldn't connect";
+    }
 }
