@@ -456,7 +456,7 @@ QtObject {
                 const n = choices().length;
                 const p = { title: l, choices: choices, get: get, set: set, search: n > 12 };
                 if (item && n >= 2 && n <= 12)
-                    root.win.drop(item, p);
+                    root.win.drop(item, "pick", p);
                 else
                     root.win.device = { pick: p };
             } }, extra);
@@ -628,13 +628,12 @@ QtObject {
     function workspaceNames() {
         return Pocod.niriConfig.values?.workspaces ?? [];
     }
-    function ordinal(i) {
-        return ["1st", "2nd", "3rd"][i] ?? `${i + 1}th`;
-    }
     // One change at a time; why it failed shows above the rows, and `then` runs once it's done.
-    function changeWorkspace(fields, then) {
-        if (waiting !== "")
+    function changeWorkspace(fields, then, done) {
+        if (waiting !== "") {
+            done?.({ error: "busy" });
             return;
+        }
         pickError = "";
         waiting = "workspace";
         Pocod.call("niri.workspace", fields, r => {
@@ -642,6 +641,7 @@ QtObject {
             pickError = r.error ?? "";
             if (!r.error)
                 then?.();
+            done?.(r);
         });
     }
     function addWorkspace() {
@@ -652,27 +652,28 @@ QtObject {
                 added++;
             });
     }
-    // A workspace's own page.
-    function workspace(name) {
-        const names = workspaceNames(), at = names.indexOf(name);
-        const act = (l, btn, danger, run, sub) => ({ t: "btn", l: l, btn: btn, sub: sub, danger: danger, pending: () => root.waiting === "workspace" ? "Changing…" : "", act: run });
-        const move = up => root.changeWorkspace({ action: "move", name: name, up: up });
-        return {
-            icon: "region",
-            title: name,
-            sub: at >= 0 ? ordinal(at) + " workspace" : "",
-            cols: [[
-                    ...root.pickNote,
-                    grp("", [
-                        { t: "field", l: "Name", v: name, hint: "A name", save: v => {
-                                if (v.trim() !== name)
-                                    root.changeWorkspace({ action: "rename", name: name, new: v.trim() }, () => root.win.device = { workspace: v.trim() });
-                            } }
-                    ].concat(at > 0 ? [act("Earlier in the order", "Move up", false, () => move(true))] : [], at >= 0 && at < names.length - 1 ? [act("Later in the order", "Move down", false, () => move(false))] : [], [
-                        act("Remove this workspace", "Remove", true, () => root.changeWorkspace({ action: "remove", name: name }, () => root.win.device = null), "Binds and rules that name it stay in config.kdl")
-                    ]))
-                ]]
-        };
+    // The workspace open in its list, by name; it stays open when the page rebuilds.
+    property string openWorkspace: ""
+    // The keys of the bind that focuses the workspace, "" when there is none.
+    function workspaceKeys(name) {
+        return keys?.niri.find(k => k.action === `focus-workspace ${JSON.stringify(name)}`)?.keys ?? "";
+    }
+    function workspaceOutput(name) {
+        return Pocod.niriConfig.values?.["workspaces.outputs"]?.[name] ?? "";
+    }
+    // What a workspace's row opens: its name, the display it opens on, and removing it.
+    function workspaceDetail(name) {
+        const outputs = [...new Set((Pocod.niri.workspaces ?? []).map(w => w.output).filter(o => o))];
+        if (workspaceOutput(name) !== "" && !outputs.includes(workspaceOutput(name)))
+            outputs.push(workspaceOutput(name));
+        return [
+            { t: "field", l: "Name", v: name, hint: "A name", save: v => {
+                    if (v.trim() !== name)
+                        root.changeWorkspace({ action: "rename", name: name, new: v.trim() }, () => root.openWorkspace = v.trim());
+                } },
+            { t: "seg", l: "Open on display", why: true, opts: [["Any", ""]].concat(outputs.map(o => [o, o])), get: () => root.workspaceOutput(name), set: (v, done) => Pocod.call("niri.workspace", { action: "output", name: name, output: v }, done) },
+            { t: "btn", l: "Remove this workspace", btn: "Remove", sub: "Binds and rules that name it stay in config.kdl", danger: true, pending: () => root.waiting === "workspace" ? "Changing…" : "", act: () => root.changeWorkspace({ action: "remove", name: name }, () => root.openWorkspace = "") }
+        ];
     }
 
     // Settings › Keyboard › one of the layouts. The list's order is the order the switch cycles.
@@ -680,35 +681,44 @@ QtObject {
     function layoutName(code) {
         return xkb?.find(x => x.code === code)?.name ?? code;
     }
-    function setLayouts(codes) {
+    // niri keeps the layout's index across a change of the list, not the layout: once its config
+    // is reloaded, `using` is switched back to.
+    function setLayouts(codes, done) {
+        const using = layoutCodes[Pocod.niri.layouts?.current ?? 0];
         pickError = "";
-        pickWaiting = "layouts";
         Pocod.call("niri.set", { key: "keyboard.layouts", value: codes }, r => {
-            pickWaiting = "";
             pickError = r.error ?? "";
-            if (!r.error)
-                win.device = null;
+            if (!r.error && codes.includes(using)) {
+                relayout.index = codes.indexOf(using);
+                relayout.restart();
+            }
+            done(r);
         });
     }
-    function layout(code) {
-        const codes = layoutCodes, at = codes.indexOf(code);
-        const up = codes.slice();
-        if (at > 0) {
-            up[at - 1] = code;
-            up[at] = codes[at - 1];
-        }
-        const act = (l, btn, danger, run) => ({ t: "btn", l: l, btn: btn, danger: danger, pending: () => root.pickWaiting === "layouts" ? "Changing…" : "", act: run });
-        return {
-            icon: "globe",
-            title: layoutName(code),
-            sub: code,
-            cap: "The layout order is the order the switch shortcut cycles through.",
-            cols: [[
-                    root.pickError !== "" ? note("alert", root.pickError, "urgent") : null,
-                    grp("", [act("Switch to this layout", "Use now", false, () => Pocod.call("niri.action", { action: { SwitchLayout: { layout: { Index: at } } } }, r => root.pickError = r.error ?? ""))].concat(at > 0 ? [act("Earlier in the order", "Move up", false, () => root.setLayouts(up))] : [], codes.length > 1 ? [act("Take it off the list", "Remove", true, () => root.setLayouts(codes.filter(c => c !== code)))] : []))
-                ].filter(x => x)]
-        };
+    readonly property Timer relayout: Timer {
+        property int index: 0
+
+        interval: 400
+        onTriggered: if (index !== (Pocod.niri.layouts?.current ?? 0))
+            Pocod.call("niri.action", { action: { SwitchLayout: { layout: { Index: index } } } }, () => {})
     }
+    property string layoutWait: ""
+    // The several-choice list of the layouts, for `win.drop(item, "picks", …)`.
+    readonly property var layoutPicks: ({
+            choices: () => (root.xkb ?? []).map(x => [x.name, x.code, x.code]),
+            chosen: () => root.layoutCodes,
+            waiting: () => root.layoutWait,
+            keepOne: "niri needs one layout",
+            heading: "All layouts",
+            noun: "layout",
+            hint: "Filter layouts",
+            toggle: code => {
+                if (root.layoutWait !== "")
+                    return;
+                root.layoutWait = code;
+                root.setLayouts(root.layoutCodes.includes(code) ? root.layoutCodes.filter(c => c !== code) : root.layoutCodes.concat(code), () => root.layoutWait = "");
+            }
+        })
 
     // A choice among fixed words that is a config key.
     function configPick(l, key, choices) {
@@ -1216,11 +1226,17 @@ QtObject {
                 ...root.niriNote,
                 ...root.pickNote,
                 grp("Layouts", [
-                    { t: "devices", list: () => root.layoutCodes.map((c, i) => ({ icon: "globe", l: root.layoutName(c), sub: c, state: ["1st", "2nd", "3rd"][i] ?? `${i + 1}th`, radio: i === (Pocod.niri.layouts?.current ?? 0), chev: true, act: () => {
-                                    root.pickError = "";
-                                    root.win.device = { layout: c };
-                                } })) },
-                    root.pick("Add a layout", () => (root.xkb ?? []).filter(x => !root.layoutCodes.includes(x.code)).map(x => [x.name, x.code, x.code]), () => "", (v, done) => Pocod.call("niri.set", { key: "keyboard.layouts", value: root.layoutCodes.concat(v) }, done), { get: () => "Add…", loading: () => root.xkb === null }),
+                    { t: "order", items: () => root.layoutCodes.map((c, i) => ({ id: c, l: root.layoutName(c), sub: c, radio: i === (Pocod.niri.layouts?.current ?? 0), act: () => Pocod.call("niri.action", { action: { SwitchLayout: { layout: { Index: root.layoutCodes.indexOf(c) } } } }, r => root.pickError = r.error ?? "") })), move: (code, to, done) => {
+                            const codes = root.layoutCodes.filter(c => c !== code);
+                            codes.splice(to, 0, code);
+                            root.setLayouts(codes, done);
+                        } },
+                    { t: "select", l: "Keyboard layouts", get: () => root.xkb === null ? "" : root.layoutCodes.length === 1 ? "1 layout" : `${root.layoutCodes.length} layouts`, live: () => root.xkb === null ? { sub: "Loading…", tone: "waiting" } : ({}), act: item => {
+                            if (root.xkb !== null) {
+                                root.pickError = "";
+                                root.win.drop(item, "picks", root.layoutPicks);
+                            }
+                        } },
                     { t: "key", l: "Switch layout", get: () => root.keyOf("switch_layout", "mod+shift+space") }
                 ]),
                 grp("Typing", [
@@ -1299,10 +1315,7 @@ QtObject {
                 ...root.pickNote,
                 grp("Workspaces", [
                     sw("Name workspaces", "strip.names", "Show names instead of numbers in the strip"),
-                    { t: "devices", list: () => root.workspaceNames().map((name, i) => ({ icon: "region", l: name, state: root.ordinal(i), chev: true, act: () => {
-                                    root.pickError = "";
-                                    root.win.device = { workspace: name };
-                                } })) },
+                    { t: "order", items: () => root.workspaceNames().map(n => ({ id: n, l: n, keys: root.workspaceKeys(n) })), move: (name, to, done) => root.changeWorkspace({ action: "move", name: name, to: to }, null, done), detail: root.workspaceDetail, open: () => root.openWorkspace, toggle: id => root.openWorkspace = root.openWorkspace === id ? "" : id },
                     { t: "field", l: "Add a workspace", sub: "niri adds and removes the others as you use them.", v: root.workspaceDraft.name, hint: "A name", rev: root.added, set: v => root.workspaceDraft.name = v, done: root.addWorkspace, live: () => root.waiting === "workspace" ? { sub: "Adding…", tone: "waiting" } : ({}) }
                 ])
             ]] },

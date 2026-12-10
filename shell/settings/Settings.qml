@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
@@ -55,21 +56,22 @@ Scope {
     property Item searchRef: null
     property var pickerRef: null
 
-    // A Bluetooth device, a saved Wi-Fi network ({wifi: name}), a network to join ({join: name}), an online account ({goa}), a
-    // keyboard layout ({layout: code}), a workspace ({workspace: name}) or a choice ({pick}) whose
+    // A Bluetooth device, a saved Wi-Fi network ({wifi: name}), a network to join ({join: name}), an
+    // online account ({goa}) or a choice ({pick}) whose
     // page is open, over its section.
     property var device: null
-    // The short list open over a row ({item: the row, p: the choice as Sections.pick has it}), or null.
+    // The list open over a row, or null: {item: the row, kind: "pick" (one choice, as Sections.pick
+    // has it) or "picks" (several, as Sections.picks has it), p: the choice}.
     property var dropdown: null
-    function drop(item, p) {
-        dropdown = { item: item, p: p };
+    function drop(item, kind, p) {
+        dropdown = { item: item, kind: kind, p: p };
     }
     function closeDrop() {
         const row = dropdown?.item;
         dropdown = null;
         row?.forceActiveFocus();
     }
-    readonly property var section: device ? (device.join !== undefined ? sections.join(device) : device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : device.layout ? sections.layout(device.layout) : device.workspace ? sections.workspace(device.workspace) : sections.device(device)) : sections.all[current]
+    readonly property var section: device ? (device.join !== undefined ? sections.join(device) : device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : sections.device(device)) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
     // Tokens only this window uses (HSettingsGlass renderVals).
@@ -1426,7 +1428,7 @@ Scope {
                 }
                 Loader {
                     z: 101
-                    active: root.dropdown !== null && !!root.dropdown.item
+                    active: root.dropdown?.kind === "pick" && !!root.dropdown.item
 
                     Window.onActiveChanged: if (!Window.active)
                         root.dropdown = null
@@ -1446,6 +1448,26 @@ Scope {
                             if (!current)
                                 sections.choose(p, v);
                         }
+                    }
+                }
+                Loader {
+                    z: 101
+                    active: root.dropdown?.kind === "picks"
+
+                    sourceComponent: Picks {
+                        readonly property var d: root.dropdown
+
+                        anchorItem: d?.item ?? null
+                        bounds: frame
+                        choices: d?.p.choices() ?? []
+                        chosen: d?.p.chosen() ?? []
+                        waiting: d?.p.waiting() ?? ""
+                        keepOne: d?.p.keepOne ?? ""
+                        heading: d?.p.heading ?? "All"
+                        noun: d?.p.noun ?? "options"
+                        hint: d?.p.hint ?? "Filter"
+                        onClosed: root.closeDrop()
+                        onToggled: v => d.p.toggle(v)
                     }
                 }
             }
@@ -1542,7 +1564,7 @@ Scope {
                                 readonly property bool last: index === blockLoader.modelData.rows.length - 1
 
                                 width: rows.width
-                                sourceComponent: modelData.t === "devices" ? devices : modelData.t === "shortcuts" ? shortcuts : single
+                                sourceComponent: modelData.t === "devices" ? devices : modelData.t === "shortcuts" ? shortcuts : modelData.t === "order" ? order : single
 
                                 Component {
                                     id: single
@@ -1589,6 +1611,14 @@ Scope {
                                                 waiting: emptyText.words.endsWith("…")
                                             }
                                         }
+                                    }
+                                }
+                                Component {
+                                    id: order
+
+                                    Reorder {
+                                        spec: rowLoader.modelData
+                                        last: rowLoader.last
                                     }
                                 }
                                 Component {
@@ -2953,6 +2983,343 @@ Scope {
     // One shortcut of Settings › Shortcuts (board HSettingsGlass): its name and keys. ↵ or a click
     // records new keys; the key presses are all taken while it does (Esc cancels, ⌫ removes the
     // shortcut). Keys that clash wait for ↵; others save at once.
+    // A list put in order by dragging (board GGalleryLists › Reorderable list). `spec` is
+    // {items: () => [{id, l, sub?, keys?, radio?, act?}], move: (id, to, done), detail?: id => [rows],
+    // open: () => id, toggle: id => void}. A row opens its detail, or runs `act`; the detail is
+    // kept in `open` by the page's own builder, so a rebuild doesn't close it.
+    component Reorder: Item {
+        id: ord
+
+        required property var spec
+        property bool last: false
+
+        readonly property int rowH: Theme.row(48)
+        readonly property var source: spec.items()
+        readonly property var baseIds: source.map(i => i.id)
+        readonly property string open: spec.open?.() ?? ""
+        // The order just dropped, shown until pocod answers or the file's own order arrives.
+        property var held: null
+        property string busy: ""
+        property string lifted: ""
+        property bool inside: true
+        property int liftTo: 0
+        property real liftY: 0
+        readonly property var order: lifted !== "" ? placed(held ?? baseIds, lifted, liftTo) : (held ?? baseIds)
+        readonly property real detailH: order.includes(open) ? detailHeights : 0
+        property real detailHeights: 0
+
+        implicitHeight: source.length === 0 ? rowH : source.length * rowH + detailH
+        onSourceChanged: held = null
+
+        function placed(ids, id, to) {
+            const a = ids.filter(x => x !== id);
+            a.splice(to, 0, id);
+            return a;
+        }
+        function slotY(slot) {
+            const o = order.indexOf(open);
+            return slot * rowH + (o >= 0 && slot > o ? detailH : 0);
+        }
+        function commit(id, to) {
+            if (busy !== "" || to === baseIds.indexOf(id))
+                return;
+            held = placed(held ?? baseIds, id, to);
+            busy = id;
+            spec.move(id, to, r => {
+                busy = "";
+                if (r?.error)
+                    held = null;
+            });
+        }
+
+        Label {
+            visible: ord.source.length === 0
+            width: parent.width
+            height: ord.rowH
+            leftPadding: 12
+            verticalAlignment: Text.AlignVCenter
+            text: "None yet"
+            font.pixelSize: Theme.fs(13)
+            color: Theme.tok.fgFaint
+        }
+        // Where the lifted row will land.
+        Shape {
+            visible: ord.lifted !== "" && ord.inside
+            x: 6
+            y: ord.slotY(ord.liftTo)
+            width: ord.width - 12
+            height: ord.rowH
+
+            ShapePath {
+                strokeColor: Theme.tok.lineStrong
+                strokeWidth: 1.5
+                strokeStyle: ShapePath.DashLine
+                dashPattern: [3, 3]
+                fillColor: "transparent"
+
+                PathRectangle {
+                    x: 1
+                    y: 1
+                    width: ord.width - 14
+                    height: ord.rowH - 2
+                    radius: 12
+                }
+            }
+        }
+        Repeater {
+            model: ord.source
+
+            Item {
+                id: rw
+
+                required property var modelData
+                required property int index
+                readonly property var item: modelData
+                readonly property var row: ({})
+                readonly property int slot: ord.order.indexOf(item.id)
+                readonly property bool isLifted: ord.lifted === item.id
+                readonly property bool opened: ord.open === item.id
+                readonly property bool hot: grip.containsMouse || activeFocus
+                property real grabY: 0
+                property real pressY: 0
+                property bool moving: false
+
+                // The page is rebuilt when the file changes: the row asks for the keyboard back.
+                function keep() {
+                    root.focusKey = "order:" + item.id;
+                    focusTimer.restart();
+                }
+                function reach(e) {
+                    keep();
+                    const at = ord.order.indexOf(item.id);
+                    if (e.key === Qt.Key_Home || e.key === Qt.Key_End)
+                        ord.commit(item.id, e.key === Qt.Key_Home ? 0 : ord.order.length - 1);
+                    else
+                        ord.commit(item.id, Math.max(0, Math.min(ord.order.length - 1, at + (e.key === Qt.Key_Down ? 1 : -1))));
+                }
+                function click() {
+                    // Switching layout while a move waits would rebuild the list from the old order.
+                    if (ord.busy !== "")
+                        return;
+                    keep();
+                    if (item.act)
+                        item.act();
+                    else if (ord.spec.detail)
+                        ord.spec.toggle(item.id);
+                }
+                function drop(commit) {
+                    const to = ord.liftTo;
+                    ord.lifted = "";
+                    moving = false;
+                    if (commit)
+                        ord.commit(item.id, to);
+                }
+
+                width: ord.width
+                height: ord.rowH
+                x: isLifted ? 14 : 0
+                y: isLifted ? ord.liftY : ord.slotY(slot)
+                z: isLifted ? 2 : 0
+                activeFocusOnTab: true
+                Component.onCompleted: if (root.focusKey === "order:" + item.id)
+                    Qt.callLater(forceActiveFocus)
+
+                Behavior on y {
+                    enabled: !rw.isLifted && Theme.motion !== "off"
+
+                    NumberAnimation {
+                        duration: Theme.ms("quick")
+                    }
+                }
+                Keys.onShortcutOverride: e => {
+                    if (e.key === Qt.Key_Escape && (ord.lifted !== "" || rw.opened))
+                        e.accepted = true;
+                }
+                Keys.onPressed: e => {
+                    if (e.key === Qt.Key_Escape && ord.lifted === rw.item.id) {
+                        rw.drop(false);
+                    } else if (e.key === Qt.Key_Escape && rw.opened) {
+                        ord.spec.toggle(rw.item.id);
+                    } else if ((e.modifiers & Qt.AltModifier) && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(e.key)) {
+                        if (ord.source.length > 1)
+                            rw.reach(e);
+                    } else if (e.key === Qt.Key_Up || e.key === Qt.Key_Down) {
+                        root.nextRow(rw, e.key === Qt.Key_Down)?.forceActiveFocus();
+                    } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
+                        rw.click();
+                    } else {
+                        return;
+                    }
+                    e.accepted = true;
+                }
+
+                RectangularShadow {
+                    anchors.fill: body
+                    visible: rw.isLifted
+                    radius: body.radius
+                    offset.y: Theme.tok.shadow.y
+                    blur: Theme.tok.shadow.blur
+                    color: Theme.tok.shadow.color
+                }
+                Rectangle {
+                    id: body
+
+                    anchors.fill: parent
+                    radius: rw.isLifted ? Theme.tok.rPanel : rw.activeFocus ? 10 : 0
+                    color: rw.isLifted ? Qt.alpha(Theme.tok.surface, 1) : rw.activeFocus ? Theme.tok.selectBg : "transparent"
+                    border.width: rw.isLifted || rw.activeFocus ? (rw.activeFocus && !rw.isLifted && Theme.focusThick ? 2 : 1) : 0
+                    border.color: rw.isLifted ? Theme.tok.line : Theme.tok.selRing
+                }
+                MouseArea {
+                    id: grip
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: rw.isLifted ? Qt.ClosedHandCursor : mouseX < 40 && ord.source.length > 1 ? Qt.OpenHandCursor : Qt.PointingHandCursor
+                    onPressed: m => {
+                        rw.forceActiveFocus();
+                        rw.pressY = mapToItem(ord, m.x, m.y).y;
+                        rw.grabY = rw.pressY - rw.y;
+                    }
+                    onPositionChanged: m => {
+                        if (!pressed || ord.source.length < 2 || ord.busy !== "")
+                            return;
+                        const p = mapToItem(ord, m.x, m.y);
+                        if (!rw.moving) {
+                            if (Math.abs(p.y - rw.pressY) < 4)
+                                return;
+                            rw.moving = true;
+                            ord.lifted = rw.item.id;
+                            ord.liftTo = rw.slot;
+                            if (rw.opened)
+                                ord.spec.toggle(rw.item.id);
+                            rw.grabY = rw.pressY - ord.slotY(rw.slot);
+                        }
+                        ord.liftY = p.y - rw.grabY;
+                        ord.inside = p.x >= -20 && p.x <= ord.width + 20 && p.y >= -ord.rowH / 2 && p.y <= ord.height + ord.rowH / 2;
+                        ord.liftTo = ord.inside ? Math.max(0, Math.min(ord.order.length - 1, Math.floor((ord.liftY + ord.rowH / 2) / ord.rowH))) : rw.slot;
+                    }
+                    onReleased: if (rw.moving)
+                        rw.drop(ord.inside)
+                    onCanceled: if (rw.moving)
+                        rw.drop(false)
+                    onClicked: if (!rw.moving)
+                        rw.click()
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: body.radius
+                        color: grip.pressed && !rw.isLifted ? Theme.tok.press : grip.containsMouse && !rw.isLifted ? Theme.tok.hover : "transparent"
+                    }
+                }
+                RowLayout {
+                    x: ord.source.length > 1 ? 10 : 12
+                    width: parent.width - 24
+                    height: ord.rowH
+                    spacing: 12
+
+                    Grid {
+                        visible: ord.source.length > 1
+                        Layout.preferredWidth: 20
+                        Layout.alignment: Qt.AlignVCenter
+                        columns: 2
+                        rowSpacing: 3
+                        columnSpacing: 4
+                        leftPadding: 5
+
+                        Repeater {
+                            model: 6
+
+                            Rectangle {
+                                width: 3
+                                height: 3
+                                radius: 1.5
+                                color: rw.hot ? Theme.tok.fgMuted : Theme.tok.fgFaint
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: rw.item.l
+                        font.pixelSize: Theme.fs(13)
+                        font.weight: Font.Medium
+
+                        Pulse on opacity {
+                            waiting: ord.busy === rw.item.id
+                        }
+                    }
+                    Label {
+                        visible: !!rw.item.sub
+                        text: rw.item.sub ?? ""
+                        font.pixelSize: Theme.fs(12)
+                        color: Theme.tok.fgMuted
+                    }
+                    Key {
+                        visible: !!rw.item.keys
+                        keys: rw.item.keys ?? ""
+                        color: Theme.tok.fgMuted
+                    }
+                    Rectangle {
+                        visible: rw.item.radio !== undefined
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
+                        radius: 8
+                        color: "transparent"
+                        border.width: rw.item.radio ? 5 : 1.5
+                        border.color: rw.item.radio ? Theme.tok.accent : Theme.tok.lineStrong
+                    }
+                    Icon {
+                        visible: !!ord.spec.detail
+                        icon: "chevron"
+                        size: 13
+                        color: Theme.tok.fgFaint
+                        rotation: rw.opened ? 90 : 0
+
+                        Behavior on rotation {
+                            NumberAnimation {
+                                duration: Theme.ms("quick")
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: !rw.isLifted && !rw.activeFocus && !(ord.last && rw.slot === ord.order.length - 1 && !rw.opened)
+                    x: 12
+                    anchors.bottom: parent.bottom
+                    width: parent.width - 24
+                    height: 1
+                    color: Theme.tok.line
+                }
+                Loader {
+                    active: rw.opened && !!ord.spec.detail
+                    y: ord.rowH
+                    x: 32
+                    width: ord.width - 32
+
+                    onHeightChanged: ord.detailHeights = active ? height : 0
+                    onActiveChanged: if (!active)
+                        ord.detailHeights = 0
+
+                    sourceComponent: Column {
+                        width: parent.width
+
+                        Repeater {
+                            model: ord.spec.detail(rw.item.id)
+
+                            SettingRow {
+                                required property var modelData
+                                required property int index
+
+                                width: parent.width
+                                row: modelData
+                                last: true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     component ShortcutRow: Rectangle {
         id: sc
 

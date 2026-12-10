@@ -174,17 +174,22 @@ pub async fn bind(old: &str, new: &str, events: &Events) -> Value {
     )
 }
 
-/// `niri.workspace {action: "add" | "remove" | "move" | "rename", name, new?, up?}`.
+/// `niri.workspace {action: "add" | "remove" | "move" | "rename" | "output", name, new?, to?, output?}`.
 async fn workspace(req: &Value, events: &Events) -> Value {
     let (Some(action), Some(name)) = (req["action"].as_str(), req["name"].as_str()) else {
         return json!({ "error": "niri.workspace needs an action and a name" });
     };
     let new = req["new"].as_str().unwrap_or_default();
+    let output = req["output"].as_str().unwrap_or_default();
     reply(
         write(|text| match action {
             "add" => niri_config::add_workspace(text, name),
             "remove" => niri_config::remove_workspace(text, name),
-            "move" => niri_config::move_workspace(text, name, req["up"] == true),
+            "move" => {
+                let to = req["to"].as_u64().ok_or("move needs a place to go to")?;
+                niri_config::move_workspace(text, name, to as usize)
+            }
+            "output" => niri_config::set_workspace_output(text, name, output),
             "rename" => niri_config::rename_workspace(text, name, new),
             _ => Err(format!("{action}: unknown workspace action")),
         })
@@ -193,14 +198,25 @@ async fn workspace(req: &Value, events: &Events) -> Value {
     )
 }
 
-/// The request that puts back a `niri.workspace`; a removed workspace can't come back, since its
+/// The request that puts back a `niri.workspace`, given the file's values from before it ran; a removed workspace can't come back, since its
 /// children would need the whole node.
-pub fn workspace_undo(req: &Value) -> Option<Vec<Value>> {
+pub fn workspace_undo(req: &Value, values: &Value) -> Option<Vec<Value>> {
     let name = req["name"].as_str()?;
     let mut back = match req["action"].as_str()? {
         "add" => json!({ "action": "remove", "name": name }),
         "rename" => json!({ "action": "rename", "name": req["new"], "new": name }),
-        "move" => json!({ "action": "move", "name": name, "up": req["up"] != true }),
+        "move" => {
+            let old = values["workspaces"]
+                .as_array()?
+                .iter()
+                .position(|w| w == name)?;
+            json!({ "action": "move", "name": name, "to": old })
+        }
+        "output" => json!({
+            "action": "output",
+            "name": name,
+            "output": values["workspaces.outputs"][name].as_str().unwrap_or_default(),
+        }),
         _ => return None,
     };
     back["op"] = "niri.workspace".into();
@@ -257,7 +273,9 @@ mod tests {
 
     #[test]
     fn a_removed_workspace_has_no_undo_but_the_other_changes_do() {
-        let undo = |req: Value| workspace_undo(&req);
+        let before =
+            json!({ "workspaces": ["a", "b", "c"], "workspaces.outputs": { "a": "DP-1" } });
+        let undo = |req: Value| workspace_undo(&req, &before);
         assert!(undo(json!({ "action": "remove", "name": "a" })).is_none());
         let added = undo(json!({ "action": "add", "name": "a" })).unwrap();
         assert_eq!(added[0]["action"], "remove");
@@ -266,8 +284,18 @@ mod tests {
             (&renamed[0]["name"], &renamed[0]["new"]),
             (&json!("b"), &json!("a"))
         );
-        let moved = undo(json!({ "action": "move", "name": "a", "up": true })).unwrap();
-        assert_eq!(moved[0]["up"], false);
+        let output = undo(json!({ "action": "output", "name": "a", "output": "eDP-1" })).unwrap();
+        assert_eq!(output[0]["output"], "DP-1");
+        let cleared = undo(json!({ "action": "output", "name": "b", "output": "eDP-1" })).unwrap();
+        assert_eq!(cleared[0]["output"], "");
+    }
+
+    #[test]
+    fn a_move_undoes_to_the_old_index() {
+        let before = json!({ "workspaces": ["a", "b", "c"] });
+        let moved =
+            workspace_undo(&json!({ "action": "move", "name": "c", "to": 0 }), &before).unwrap();
+        assert_eq!(moved[0]["to"], 2);
     }
 
     #[test]

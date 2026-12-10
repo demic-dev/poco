@@ -760,6 +760,7 @@ pub fn read(text: &str) -> Value {
         json!(main.map_or(String::new(), |o| o.name)),
     );
     values.insert("workspaces".into(), json!(workspaces(text)));
+    values.insert("workspaces.outputs".into(), workspace_outputs(text));
     values.into()
 }
 
@@ -1011,6 +1012,22 @@ pub fn workspaces(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// `{name: output}` for the workspaces that have an `open-on-output`.
+fn workspace_outputs(text: &str) -> Value {
+    let (top, clean) = scan(text);
+    if !clean {
+        return json!({});
+    }
+    workspace_nodes(text, &top)
+        .into_iter()
+        .filter_map(|(name, n)| {
+            let output = unquote(args(text, inner(n, "open-on-output")?));
+            Some((name, json!(output)))
+        })
+        .collect::<Map<_, _>>()
+        .into()
+}
+
 fn workspace_edit<T>(
     text: &str,
     name: &str,
@@ -1064,32 +1081,69 @@ pub fn remove_workspace(text: &str, name: &str) -> Result<String, String> {
     })
 }
 
-/// Swaps the node with the one before or after it, whole and with what lies between them.
-pub fn move_workspace(text: &str, name: &str, up: bool) -> Result<String, String> {
+/// Puts the node, whole and with its body, at index `to` (clamped to the last): before the
+/// workspace that is there now when moving up, after it when moving down.
+pub fn move_workspace(text: &str, name: &str, to: usize) -> Result<String, String> {
     workspace_edit(text, name, |_, nodes, at| {
-        let other = if up { at.checked_sub(1) } else { Some(at + 1) };
-        let Some(other) = other.and_then(|i| nodes.get(i)) else {
+        let to = to.min(nodes.len() - 1);
+        if to == at {
             return Ok(text.to_string());
-        };
-        let (first, second) = if up {
-            (other.1, nodes[at].1)
-        } else {
-            (nodes[at].1, other.1)
-        };
-        for n in [first, second] {
+        }
+        for n in [nodes[at].1, nodes[to].1] {
             if !alone(text, n) {
                 return Err(on_one_line(n));
             }
         }
-        let ((a, b), (c, d)) = (lines_of(first, text), lines_of(second, text));
+        let (a, b) = lines_of(nodes[at].1, text);
+        let (c, d) = lines_of(nodes[to].1, text);
+        let mut moved = text[a..b].to_string();
+        if !moved.ends_with('\n') {
+            moved.push('\n');
+        }
+        let rest = format!("{}{}", &text[..a], &text[b..]);
+        let landing = if to < at { c } else { d - (b - a) };
+        let lead = if landing == rest.len() && !rest.ends_with('\n') {
+            "\n"
+        } else {
+            ""
+        };
         Ok(format!(
-            "{}{}{}{}{}",
-            &text[..a],
-            &text[c..d],
-            &text[b..c],
-            &text[a..b],
-            &text[d..]
+            "{}{lead}{moved}{}",
+            &rest[..landing],
+            &rest[landing..]
         ))
+    })
+}
+
+/// Sets the display the workspace opens on (`open-on-output`), or clears it with "".
+pub fn set_workspace_output(text: &str, name: &str, output: &str) -> Result<String, String> {
+    workspace_edit(text, name, |_, nodes, at| {
+        let node = nodes[at].1;
+        match (inner(node, "open-on-output"), output.is_empty()) {
+            (None, true) => Ok(text.to_string()),
+            (Some(n), _) if !alone(text, n) => Err(on_one_line(n)),
+            (Some(n), true) => {
+                let (from, to) = lines_of(n, text);
+                let out = splice(text, from, to, "");
+                let (top, _) = scan(&out);
+                let node = workspace_nodes(&out, &top)[at].1;
+                if node.body.as_ref().is_some_and(|b| b.nodes.is_empty()) {
+                    return Ok(splice(&out, node.end, node.stop, ""));
+                }
+                Ok(out)
+            }
+            (Some(n), false) => Ok(splice(
+                text,
+                n.name_end,
+                n.end,
+                &format!(" {}", quote(output)),
+            )),
+            (None, false) => Ok(insert_child(
+                text,
+                node,
+                &[format!("open-on-output {}", quote(output))],
+            )),
+        }
     })
 }
 
@@ -1740,15 +1794,49 @@ include optional=true "poco.kdl"
     }
 
     #[test]
-    fn move_swaps_whole_nodes() {
-        let out = move_workspace(DESK, "browser", true).unwrap();
-        assert_eq!(workspaces(&out), ["term", "browser", "notes"]);
+    fn moving_a_workspace_to_an_index_takes_its_body_along() {
+        let out = move_workspace(DESK, "browser", 0).unwrap();
+        assert_eq!(workspaces(&out), ["browser", "term", "notes"]);
         assert!(out.contains(
-            "workspace \"term\"\nworkspace \"browser\" {\n    open-on-output \"eDP-1\"\n}\n// the browser\nworkspace \"notes\"\n"
+            "workspace \"browser\" {\n    open-on-output \"eDP-1\"\n}\nworkspace \"term\"\n"
         ));
-        let down = move_workspace(DESK, "term", false).unwrap();
+        let down = move_workspace(DESK, "term", 1).unwrap();
         assert_eq!(workspaces(&down), ["notes", "term", "browser"]);
-        assert_eq!(move_workspace(DESK, "term", true).unwrap(), DESK);
-        assert_eq!(move_workspace(DESK, "browser", false).unwrap(), DESK);
+        assert_eq!(move_workspace(DESK, "term", 0).unwrap(), DESK);
+        assert!(scan(&out).1);
+    }
+
+    #[test]
+    fn moving_a_workspace_past_the_end_puts_it_last() {
+        let out = move_workspace(DESK, "term", 9).unwrap();
+        assert_eq!(workspaces(&out), ["notes", "browser", "term"]);
+        assert!(out.contains("    open-on-output \"eDP-1\"\n}\nworkspace \"term\"\n"));
+        let bare = "workspace \"a\"\nworkspace \"b\"";
+        assert_eq!(
+            move_workspace(bare, "a", 1).unwrap(),
+            "workspace \"b\"\nworkspace \"a\"\n"
+        );
+    }
+
+    #[test]
+    fn setting_a_workspace_output_turns_a_bare_line_into_a_block() {
+        let out = set_workspace_output(DESK, "term", "DP-1").unwrap();
+        assert!(
+            out.contains(
+                "workspace \"term\" {\n    open-on-output \"DP-1\"\n}\nworkspace \"notes\""
+            )
+        );
+        assert_eq!(workspace_outputs(&out)["term"], "DP-1");
+        let out = set_workspace_output(DESK, "browser", "DP-1").unwrap();
+        assert_eq!(workspace_outputs(&out)["browser"], "DP-1");
+        assert!(scan(&out).1);
+    }
+
+    #[test]
+    fn clearing_a_workspace_output_leaves_a_bare_line() {
+        let out = set_workspace_output(DESK, "browser", "").unwrap();
+        assert!(out.contains("// the browser\nworkspace \"browser\"\n\nwindow-rule"));
+        assert_eq!(set_workspace_output(DESK, "term", "").unwrap(), DESK);
+        assert!(workspace_outputs(&out).get("browser").is_none());
     }
 }

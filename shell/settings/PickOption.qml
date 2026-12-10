@@ -12,6 +12,9 @@ Rectangle {
     property string reason: ""
     property bool disabled: false
     property bool highlighted: false
+    // A checkbox in the mark slot, for a list of several choices; `pulsing` while its change waits.
+    property bool box: false
+    property bool pulsing: false
     signal clicked
     signal hovered
 
@@ -23,10 +26,29 @@ Rectangle {
     border.color: Theme.tok.selRing
     opacity: disabled ? .45 : 1
 
+    Rectangle {
+        x: 10
+        anchors.verticalCenter: parent.verticalCenter
+        visible: option.box
+        width: 14
+        height: 14
+        radius: 4
+        color: option.mark === "check" ? Theme.tok.accent : "transparent"
+        border.width: option.mark === "check" ? 0 : 1.5
+        border.color: Theme.tok.lineStrong
+
+        Icon {
+            anchors.centerIn: parent
+            visible: option.mark === "check"
+            icon: "check"
+            size: 10
+            color: Theme.tok.onAccent
+        }
+    }
     Icon {
         x: 10
         anchors.verticalCenter: parent.verticalCenter
-        visible: option.mark === "check"
+        visible: option.mark === "check" && !option.box
         icon: "check"
         size: 14
         color: Theme.tok.accent
@@ -39,6 +61,10 @@ Rectangle {
         width: Math.min(implicitWidth, option.width - x - (option.reason !== "" ? 26 + hint.implicitWidth : 10))
         text: option.label
         font.pixelSize: Theme.fs(13)
+
+        Pulse on opacity {
+            waiting: option.pulsing
+        }
     }
     Label {
         id: hint

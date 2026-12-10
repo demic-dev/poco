@@ -82,7 +82,7 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
             "region",
             "Changed the workspaces".into(),
             "Settings",
-            crate::niri_config::workspace_undo(req)?,
+            crate::niri_config::workspace_undo(req, &crate::niri_config::values())?,
             "The workspaces are back".into(),
         ),
         "displays.set" | "displays.keep" => {
