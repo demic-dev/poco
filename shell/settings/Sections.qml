@@ -53,6 +53,20 @@ QtObject {
     property var keys: null
     property string keyQuery: ""
     property bool onlyClashes: false
+    // Settings › Displays, from pocod's displays.list: {outputs}, or {error} while niri can't be asked;
+    // null until the first answer. The card selected, the output just dropped somewhere ({name, x,
+    // y}, drawn there until niri agrees), Keep waiting for its answer and why it failed, and the
+    // second now, which counts the 15 s down.
+    property var displays: null
+    property string shownOutput: ""
+    property var dropped: null
+    property bool keeping: false
+    property string keepError: ""
+    property int nowSec: Math.floor(Date.now() / 1000)
+    // The name typed in Add a workspace, changed in place like `form`; reading `added` rebuilds
+    // the page, which empties the field once the workspace is there.
+    readonly property var workspaceDraft: ({ name: "" })
+    property int added: 0
     // The last Export, Import or Reset that failed ({kind, text}), and Reset waiting for a second press.
     property var configFailed: ({ kind: "", text: "" })
     property bool resetArmed: false
@@ -277,6 +291,123 @@ QtObject {
     // Spread into a column that holds pick rows: why the last choice failed.
     readonly property var pickNote: pickError !== "" ? [note("alert", pickError, "urgent")] : []
 
+    function loadDisplays() {
+        Pocod.call("displays.list", {}, r => {
+            delete r.id;
+            if (JSON.stringify(r) !== JSON.stringify(displays))
+                displays = r;
+            const d = dropped;
+            if (d && r.outputs?.some(o => o.name === d.name && o.x === d.x && o.y === d.y))
+                dropped = null;
+        });
+    }
+
+    // The outputs as drawn: the one just dropped sits where it was let go.
+    function drawnOutputs() {
+        const d = dropped;
+        return (displays?.outputs ?? []).map(o => d && o.name === d.name ? Object.assign({}, o, { x: d.x, y: d.y }) : o);
+    }
+    function shownDisplay() {
+        const list = displays?.outputs ?? [];
+        return list.find(o => o.name === shownOutput) ?? list.find(o => o.name === Pocod.niriConfig.values?.["displays.main"]) ?? list[0] ?? null;
+    }
+    // Where `s` goes against `r`: on the `side` of it, lined up with (wantX, wantY) as far as the
+    // two still share at least 100 px of edge.
+    function placed(s, r, side, wantX, wantY) {
+        const along = (want, from, size, other) => Math.round(Math.max(from - size + 100, Math.min(from + other - 100, want)));
+        if (side === "left")
+            return { x: r.x - s.lw, y: along(wantY, r.y, s.lh, r.lh) };
+        if (side === "right")
+            return { x: r.x + r.lw, y: along(wantY, r.y, s.lh, r.lh) };
+        if (side === "up")
+            return { x: along(wantX, r.x, s.lw, r.lw), y: r.y - s.lh };
+        return { x: along(wantX, r.x, s.lw, r.lw), y: r.y + r.lh };
+    }
+    // The spot beside another output closest to where `s` was dropped (x, y: its top left).
+    function snap(s, x, y) {
+        let best = null;
+        for (const r of drawnOutputs().filter(o => o.name !== s.name)) {
+            for (const side of ["left", "right", "up", "down"]) {
+                const p = placed(s, r, side, x, y);
+                const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+                if (!best || d < best.d)
+                    best = { x: p.x, y: p.y, d: d };
+            }
+        }
+        return best;
+    }
+    // The arrow keys' way to move the card: past the nearest other output, to its `side`.
+    function nudge(s, side) {
+        const others = drawnOutputs().filter(o => o.name !== s.name);
+        const mid = o => [o.x + o.lw / 2, o.y + o.lh / 2];
+        const [sx, sy] = mid(s);
+        const r = others.sort((a, b) => Math.hypot(mid(a)[0] - sx, mid(a)[1] - sy) - Math.hypot(mid(b)[0] - sx, mid(b)[1] - sy))[0];
+        return r ? placed(s, r, side, r.x, r.y) : null;
+    }
+    function moveOutput(s, at) {
+        if (!at || (at.x === s.x && at.y === s.y))
+            return;
+        pickError = "";
+        dropped = { name: s.name, x: at.x, y: at.y };
+        Pocod.call("displays.set", { output: s.name, position: { x: at.x, y: at.y } }, r => {
+            if (!r.error)
+                return;
+            dropped = null;
+            pickError = r.error;
+        });
+    }
+    function keepDisplays() {
+        if (keeping)
+            return;
+        keeping = true;
+        keepError = "";
+        Pocod.call("displays.keep", {}, r => {
+            keeping = false;
+            keepError = r.error ?? "";
+        });
+    }
+    function sizeOf(m) {
+        return `${m.w}x${m.h}`;
+    }
+    function hz(m) {
+        return `${+(m.mhz / 1000).toFixed(2)} Hz`;
+    }
+    // Settings › Displays: Keep and Go back while a change waits, the arrangement, and the rows of
+    // the selected output.
+    function displayBlocks() {
+        if (displays === null)
+            return [{ t: "displays" }];
+        if (displays.error)
+            return [note("monitor", displays.error === "niri isn't running" ? "niri isn't running, so displays can't be read." : displays.error, displays.error === "niri isn't running" ? "" : "urgent")];
+        const o = shownDisplay();
+        const waiting = Pocod.displaysPending !== null;
+        const out = o.name;
+        const cur = o.modes[o.current] ?? null;
+        const tryMode = (m, done) => Pocod.call("displays.try", { output: out, mode: { w: m.w, h: m.h, mhz: m.mhz } }, done);
+        const sizes = () => [...new Map(o.modes.slice().sort((a, b) => b.w * b.h - a.w * a.h || b.mhz - a.mhz).map(m => [sizeOf(m), [`${m.w} × ${m.h}`, sizeOf(m), o.modes.some(x => x.preferred && sizeOf(x) === sizeOf(m)) ? "Recommended" : ""]])).values()];
+        const rates = () => o.modes.filter(m => cur && m.w === cur.w && m.h === cur.h).sort((a, b) => b.mhz - a.mhz).map(m => [hz(m), m.mhz]);
+        // The size's mode at the refresh rate in use, else its fastest.
+        const bestAt = v => {
+            const at = o.modes.filter(m => sizeOf(m) === v).sort((a, b) => b.mhz - a.mhz);
+            return at.find(m => m.mhz === cur?.mhz) ?? at[0];
+        };
+        const many = displays.outputs.length > 1;
+        return [
+            waiting ? grp("", [
+                { t: "btn", l: "Keep these settings?", btn: "Keep", autofocus: true, pending: () => root.keeping ? "Keeping…" : "", live: () => root.keepError !== "" ? { sub: root.keepError, tone: "urgent" } : { sub: `Going back in ${Math.max(0, (Pocod.displaysPending?.until ?? 0) - root.nowSec)} s, or press Esc` }, act: root.keepDisplays },
+                { t: "btn", l: "Go back to how it was", btn: "Go back", act: () => Pocod.call("displays.revert", {}) }
+            ]) : null,
+            { t: "displays" },
+            grp(out.startsWith("eDP") ? "Built-in display" : o.label, [
+                pick("Resolution", sizes, () => cur ? sizeOf(cur) : "", (v, done) => tryMode(bestAt(v), done)),
+                { t: "seg", l: "Scale", why: true, opts: [1, 1.25, 1.5, 2].map(f => [`${f}×`, f]), fmt: v => `${v}×`, get: () => o.scale, set: (v, done) => Pocod.call("displays.try", { output: out, scale: v }, done) },
+                pick("Refresh rate", rates, () => cur?.mhz, (v, done) => tryMode({ w: cur.w, h: cur.h, mhz: v }, done)),
+                o.vrr.supported ? { t: "toggle", l: "Variable refresh", why: true, get: () => o.vrr.on === true, set: (on, done) => Pocod.call("displays.set", { output: out, vrr: on }, done) } : null,
+                many ? { t: "toggle", l: "Main display", sub: "Gets the strip and new windows", why: true, get: () => Pocod.niriConfig.values?.["displays.main"] === out, set: (on, done) => Pocod.call("displays.set", { output: out, main: on }, done) } : null
+            ].filter(x => x))
+        ].filter(x => x);
+    }
+
     function loadXkb() {
         if (!xkb)
             Pocod.call("xkb.layouts", {}, r => xkb = r.items ?? []);
@@ -290,6 +421,57 @@ QtObject {
             if (JSON.stringify(r) !== JSON.stringify(apps))
                 apps = r;
         });
+    }
+
+    // Settings › Workspaces & windows: the named workspaces of config.kdl, in order.
+    function workspaceNames() {
+        return Pocod.niriConfig.values?.workspaces ?? [];
+    }
+    function ordinal(i) {
+        return ["1st", "2nd", "3rd"][i] ?? `${i + 1}th`;
+    }
+    // One change at a time; why it failed shows above the rows, and `then` runs once it's done.
+    function changeWorkspace(fields, then) {
+        if (waiting !== "")
+            return;
+        pickError = "";
+        waiting = "workspace";
+        Pocod.call("niri.workspace", fields, r => {
+            waiting = "";
+            pickError = r.error ?? "";
+            if (!r.error)
+                then?.();
+        });
+    }
+    function addWorkspace() {
+        const name = workspaceDraft.name.trim();
+        if (name !== "")
+            changeWorkspace({ action: "add", name: name }, () => {
+                workspaceDraft.name = "";
+                added++;
+            });
+    }
+    // A workspace's own page.
+    function workspace(name) {
+        const names = workspaceNames(), at = names.indexOf(name);
+        const act = (l, btn, danger, run, sub) => ({ t: "btn", l: l, btn: btn, sub: sub, danger: danger, pending: () => root.waiting === "workspace" ? "Changing…" : "", act: run });
+        const move = up => root.changeWorkspace({ action: "move", name: name, up: up });
+        return {
+            icon: "region",
+            title: name,
+            sub: at >= 0 ? ordinal(at) + " workspace" : "",
+            cols: [[
+                    ...root.pickNote,
+                    grp("", [
+                        { t: "field", l: "Name", v: name, hint: "A name", save: v => {
+                                if (v.trim() !== name)
+                                    root.changeWorkspace({ action: "rename", name: name, new: v.trim() }, () => root.win.device = { workspace: v.trim() });
+                            } }
+                    ].concat(at > 0 ? [act("Earlier in the order", "Move up", false, () => move(true))] : [], at >= 0 && at < names.length - 1 ? [act("Later in the order", "Move down", false, () => move(false))] : [], [
+                        act("Remove this workspace", "Remove", true, () => root.changeWorkspace({ action: "remove", name: name }, () => root.win.device = null), "Binds and rules that name it stay in config.kdl")
+                    ]))
+                ]]
+        };
     }
 
     // Settings › Keyboard › one of the layouts. The list's order is the order the switch cycles.
@@ -771,6 +953,15 @@ QtObject {
                     seg("Window switcher", "windows.switcher", [["Alt+Tab", "alt"], ["Mod+Tab", "mod"], ["Off", "off"]], "Mod+Tab leaves Alt+Tab to apps")
                 ]),
                 ...root.niriNote,
+                ...root.pickNote,
+                grp("Workspaces", [
+                    sw("Name workspaces", "strip.names", "Show names instead of numbers in the strip"),
+                    { t: "devices", list: () => root.workspaceNames().map((name, i) => ({ icon: "region", l: name, state: root.ordinal(i), chev: true, act: () => {
+                                    root.pickError = "";
+                                    root.win.device = { workspace: name };
+                                } })) },
+                    { t: "field", l: "Add a workspace", sub: "niri adds and removes the others as you use them.", v: root.workspaceDraft.name, hint: "A name", rev: root.added, set: v => root.workspaceDraft.name = v, done: root.addWorkspace, live: () => root.waiting === "workspace" ? { sub: "Adding…", tone: "waiting" } : ({}) }
+                ]),
                 grp("Windows", [
                     nslider("Corner radius", "layout.radius", 0, 24, 1, v => `${v} px`),
                     nslider("Gaps", "layout.gaps", 0, 32, 2, v => `${v} px`),
@@ -780,7 +971,10 @@ QtObject {
                     { t: "value", l: "Everything else", v: "config.kdl", mono: true, chev: true, act: root.openNiri }
                 ])
             ]] },
-        { group: "HARDWARE", icon: "monitor", title: "Displays", cols: [[
+        { group: "HARDWARE", icon: "monitor", title: "Displays", cap: "A change in resolution or scale asks “Keep these settings?” and reverts after 15 s if you can’t see to answer.", cols: [[
+                ...root.niriNote,
+                ...root.pickNote,
+                ...root.displayBlocks(),
                 grp("Night light", [
                     { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, set: (on, done) => Pocod.call("nightlight.set", { on: on }, done) },
                     seg("Schedule", "nightlight.schedule", [["Sunset to sunrise", "sun"], ["Custom", "custom"]], "From your time zone, not your location")
@@ -790,9 +984,6 @@ QtObject {
                 ] : [], [
                     { t: "slider", l: "Warmth", key: "nightlight.warmth", release: true, get: () => (6500 - (win.value("nightlight.warmth") ?? 4000)) / 4800, text: f => `${kelvin(f)} K`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.warmth", value: kelvin(f) }, done) }
                 ]))
-            ], [
-                ...root.niriNote,
-                note("monitor", "Arrangement, resolution and scale aren't built yet. They're in your niri config until then.", "", niriExists ? "Open niri config" : "", openNiri)
             ]] },
         { group: "HARDWARE", icon: "volume", title: "Sound", cols: [[
                 grp("Output", [

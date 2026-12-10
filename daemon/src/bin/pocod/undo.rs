@@ -78,6 +78,27 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
                 format!("Put the {name} back"),
             )
         }
+        "niri.workspace" => step(
+            "region",
+            "Changed the workspaces".into(),
+            "Settings",
+            crate::niri_config::workspace_undo(req)?,
+            "The workspaces are back".into(),
+        ),
+        "displays.set" | "displays.keep" => {
+            let undo = crate::displays::undo(req, &st)?;
+            let mut step = step(
+                "monitor",
+                "Changed a display".into(),
+                "Settings",
+                undo,
+                "The display is back".into(),
+            );
+            if op == "displays.keep" {
+                step.redo = crate::displays::redo(&st)?;
+            }
+            step
+        }
         "keys.set" | "niri.bind" => {
             let undo = crate::keys::undo(req, &st.config)?;
             let what = if op == "keys.set" {

@@ -747,12 +747,19 @@ fn read_one(text: &str, top: &[Node], setting: &Setting) -> Value {
 }
 
 /// Every setting, as the file has it now; a setting the file doesn't mention has niri's default.
+/// Besides them, `displays.main` (the output with `focus-at-startup`, or "") and `workspaces`.
 pub fn read(text: &str) -> Value {
     let (top, _) = scan(text);
-    let values: Map<String, Value> = SETTINGS
+    let mut values: Map<String, Value> = SETTINGS
         .iter()
         .map(|s| (s.key.to_string(), read_one(text, &top, s)))
         .collect();
+    let main = outputs(text).into_iter().find(|o| o.focus);
+    values.insert(
+        "displays.main".into(),
+        json!(main.map_or(String::new(), |o| o.name)),
+    );
+    values.insert("workspaces".into(), json!(workspaces(text)));
     values.into()
 }
 
@@ -827,6 +834,327 @@ pub fn rebind(text: &str, old: &str, new: &str) -> Result<String, String> {
         ));
     }
     Ok(splice(text, node.start, node.name_end, new))
+}
+
+/// An `output` node of config.kdl: what the displays page can change besides mode and scale
+/// (those come from niri itself).
+#[derive(Debug, PartialEq)]
+pub struct OutputConf {
+    pub name: String,
+    pub vrr: bool,
+    pub position: Option<(i64, i64)>,
+    /// `focus-at-startup`: the main display.
+    pub focus: bool,
+}
+
+pub enum OutputField {
+    Mode(u32, u32, u32),
+    Scale(f64),
+    Vrr(bool),
+    Position(i64, i64),
+    /// `focus-at-startup` here, and nowhere else when on.
+    Main(bool),
+}
+
+/// A mode as niri prints and reads it: `2560x1600@60.000`, the refresh rate given in mHz.
+pub fn mode_arg(w: u32, h: u32, mhz: u32) -> String {
+    format!("{w}x{h}@{}.{:03}", mhz / 1000, mhz % 1000)
+}
+
+fn output_nodes<'a>(text: &str, top: &'a [Node]) -> Vec<(String, &'a Node)> {
+    top.iter()
+        .filter(|n| !n.skipped && n.name == "output")
+        .map(|n| (unquote(args(text, n)), n))
+        .collect()
+}
+
+fn inner<'a>(node: &'a Node, name: &str) -> Option<&'a Node> {
+    node.body.as_ref().and_then(|b| child(&b.nodes, name))
+}
+
+fn position(args: &str) -> Option<(i64, i64)> {
+    let get = |axis: &str| {
+        args.split_whitespace()
+            .find_map(|t| t.strip_prefix(axis)?.strip_prefix('=')?.parse().ok())
+    };
+    Some((get("x")?, get("y")?))
+}
+
+/// The `output` nodes of config.kdl; none when the file doesn't scan.
+pub fn outputs(text: &str) -> Vec<OutputConf> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Vec::new();
+    }
+    output_nodes(text, &top)
+        .into_iter()
+        .map(|(name, node)| OutputConf {
+            name,
+            vrr: inner(node, "variable-refresh-rate").is_some(),
+            position: inner(node, "position").and_then(|n| position(args(text, n))),
+            focus: inner(node, "focus-at-startup").is_some(),
+        })
+        .collect()
+}
+
+/// Puts `block` on the lines after `node`, behind `gap` (a blank line, or nothing).
+fn insert_after(text: &str, node: &Node, block: &str, gap: &str) -> String {
+    let (_, end) = lines_of(node, text);
+    let nl = if text[..end].ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    splice(text, end, end, &format!("{nl}{gap}{block}\n"))
+}
+
+/// The text with an `output` node for `name`: a new one goes after the last, else before the
+/// include.
+fn with_output(text: &str, name: &str) -> Result<String, String> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Err(BROKEN.into());
+    }
+    let outputs = output_nodes(text, &top);
+    if outputs.iter().any(|(n, _)| n == name) {
+        return Ok(text.to_string());
+    }
+    let block = format!("output {} {{\n}}", quote(name));
+    Ok(match outputs.last() {
+        Some((_, last)) => insert_after(text, last, &block, "\n"),
+        None => insert_top(text, &top, &["include"], &[block]),
+    })
+}
+
+/// Edits the node `key` of the output `name`, which exists by now.
+fn edit_output(
+    text: &str,
+    name: &str,
+    key: &str,
+    edit: impl FnOnce(&str, &Node, Option<&Node>) -> Result<String, String>,
+) -> Result<String, String> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Err(BROKEN.into());
+    }
+    let (_, node) = output_nodes(text, &top)
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .ok_or_else(|| format!("config.kdl has no output {name}"))?;
+    edit(text, node, inner(node, key))
+}
+
+fn put_in_output(text: &str, name: &str, key: &str, value: &str) -> Result<String, String> {
+    edit_output(text, name, key, |text, output, found| match found {
+        Some(n) if !alone(text, n) => Err(on_one_line(n)),
+        Some(n) => Ok(splice(text, n.name_end, n.end, &format!(" {value}"))),
+        None => Ok(insert_child(text, output, &[format!("{key} {value}")])),
+    })
+}
+
+/// A flag stays as it is when on, so `variable-refresh-rate on-demand=true` keeps its property.
+fn flag_in_output(text: &str, name: &str, key: &str, on: bool) -> Result<String, String> {
+    edit_output(text, name, key, |text, output, found| match (found, on) {
+        (Some(_), true) | (None, false) => Ok(text.to_string()),
+        (Some(n), false) if !alone(text, n) => Err(on_one_line(n)),
+        (Some(n), false) => {
+            let (from, to) = lines_of(n, text);
+            Ok(splice(text, from, to, ""))
+        }
+        (None, true) => Ok(insert_child(text, output, &[key.to_string()])),
+    })
+}
+
+/// Writes one field of the output `name`, creating its node when the file has none.
+pub fn set_output(text: &str, name: &str, field: &OutputField) -> Result<String, String> {
+    let text = with_output(text, name)?;
+    match field {
+        OutputField::Mode(w, h, mhz) => {
+            put_in_output(&text, name, "mode", &quote(&mode_arg(*w, *h, *mhz)))
+        }
+        OutputField::Scale(s) if (0.1..=10.0).contains(s) => {
+            put_in_output(&text, name, "scale", &format!("{s:?}"))
+        }
+        OutputField::Scale(_) => Err("scale: expected a number from 0.1 to 10".into()),
+        OutputField::Vrr(on) => flag_in_output(&text, name, "variable-refresh-rate", *on),
+        OutputField::Position(x, y) => {
+            put_in_output(&text, name, "position", &format!("x={x} y={y}"))
+        }
+        OutputField::Main(on) => {
+            let mut text = flag_in_output(&text, name, "focus-at-startup", *on)?;
+            if *on {
+                for other in outputs(&text).iter().filter(|o| o.focus && o.name != name) {
+                    text = flag_in_output(&text, &other.name, "focus-at-startup", false)?;
+                }
+            }
+            Ok(text)
+        }
+    }
+}
+
+fn workspace_nodes<'a>(text: &str, top: &'a [Node]) -> Vec<(String, &'a Node)> {
+    top.iter()
+        .filter(|n| !n.skipped && n.name == "workspace")
+        .map(|n| (unquote(args(text, n)), n))
+        .collect()
+}
+
+/// The named workspaces of config.kdl, in order; none when the file doesn't scan.
+pub fn workspaces(text: &str) -> Vec<String> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Vec::new();
+    }
+    workspace_nodes(text, &top)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+fn workspace_edit<T>(
+    text: &str,
+    name: &str,
+    edit: impl FnOnce(&[Node], &[(String, &Node)], usize) -> Result<T, String>,
+) -> Result<T, String> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Err(BROKEN.into());
+    }
+    let nodes = workspace_nodes(text, &top);
+    let at = nodes
+        .iter()
+        .position(|(n, _)| n == name)
+        .ok_or_else(|| format!("config.kdl has no workspace named {name}"))?;
+    edit(&top, &nodes, at)
+}
+
+fn free_name(text: &str, name: &str) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("A workspace needs a name".into());
+    }
+    if workspaces(text).iter().any(|w| w == name) {
+        return Err(format!("There is a workspace named {name} already"));
+    }
+    Ok(())
+}
+
+/// A new `workspace` node after the last one, else before the include.
+pub fn add_workspace(text: &str, name: &str) -> Result<String, String> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Err(BROKEN.into());
+    }
+    free_name(text, name)?;
+    let line = format!("workspace {}", quote(name));
+    Ok(match workspace_nodes(text, &top).last() {
+        Some((_, last)) => insert_after(text, last, &line, ""),
+        None => insert_top(text, &top, &["include"], &[line]),
+    })
+}
+
+/// Deletes the node and its body. The binds and rules that name it stay.
+pub fn remove_workspace(text: &str, name: &str) -> Result<String, String> {
+    workspace_edit(text, name, |_, nodes, at| {
+        let node = nodes[at].1;
+        if !alone(text, node) {
+            return Err(on_one_line(node));
+        }
+        let (from, to) = lines_of(node, text);
+        Ok(splice(text, from, to, ""))
+    })
+}
+
+/// Swaps the node with the one before or after it, whole and with what lies between them.
+pub fn move_workspace(text: &str, name: &str, up: bool) -> Result<String, String> {
+    workspace_edit(text, name, |_, nodes, at| {
+        let other = if up { at.checked_sub(1) } else { Some(at + 1) };
+        let Some(other) = other.and_then(|i| nodes.get(i)) else {
+            return Ok(text.to_string());
+        };
+        let (first, second) = if up {
+            (other.1, nodes[at].1)
+        } else {
+            (nodes[at].1, other.1)
+        };
+        for n in [first, second] {
+            if !alone(text, n) {
+                return Err(on_one_line(n));
+            }
+        }
+        let ((a, b), (c, d)) = (lines_of(first, text), lines_of(second, text));
+        Ok(format!(
+            "{}{}{}{}{}",
+            &text[..a],
+            &text[c..d],
+            &text[b..c],
+            &text[a..b],
+            &text[d..]
+        ))
+    })
+}
+
+/// The nodes that name a workspace by its first argument.
+const WORKSPACE_REFERENCES: &[&str] = &[
+    "focus-workspace",
+    "move-column-to-workspace",
+    "move-window-to-workspace",
+    "open-on-workspace",
+];
+
+/// The byte range of the quoted first argument of `node`, quotes included.
+fn first_string(text: &str, node: &Node) -> Option<(usize, usize)> {
+    let rest = &text[node.name_end..node.end];
+    let from = node.name_end + rest.len() - rest.trim_start().len();
+    if !text[from..node.end].starts_with('"') {
+        return None;
+    }
+    let mut at = from + 1;
+    while at < node.end {
+        match text.as_bytes()[at] {
+            b'\\' => at += 2,
+            b'"' => return Some((from, at + 1)),
+            _ => at += 1,
+        }
+    }
+    None
+}
+
+fn references(text: &str, nodes: &[Node], old: &str, found: &mut Vec<(usize, usize)>) {
+    for node in nodes {
+        if WORKSPACE_REFERENCES.contains(&node.name.as_str())
+            && let Some((from, to)) = first_string(text, node)
+            && unquote(&text[from..to]) == old
+        {
+            found.push((from, to));
+        }
+        if let Some(body) = &node.body {
+            references(text, &body.nodes, old, found);
+        }
+    }
+}
+
+/// Renames the node and the binds and rules that name it by their first argument.
+pub fn rename_workspace(text: &str, old: &str, new: &str) -> Result<String, String> {
+    if old != new {
+        free_name(text, new)?;
+    }
+    workspace_edit(text, old, |top, nodes, at| {
+        let node = nodes[at].1;
+        let mut edits = Vec::new();
+        references(text, top, old, &mut edits);
+        edits.push((node.name_end, node.end));
+        edits.sort_unstable();
+        let mut out = text.to_string();
+        for (from, to) in edits.into_iter().rev() {
+            let with = if from == node.name_end {
+                format!(" {}", quote(new))
+            } else {
+                quote(new)
+            };
+            out = splice(&out, from, to, &with);
+        }
+        Ok(out)
+    })
 }
 
 /// The text without the lines of the settings, trimmed, and without lines that only open or
@@ -1249,5 +1577,178 @@ include optional=true "poco.kdl"
         );
         assert!(rebind(BINDS, "Mod+Q", "Mod+K").is_err());
         assert!(rebind(BINDS, "Mod+T", "K").is_err());
+    }
+
+    const DESK: &str = r#"input {
+    focus-follows-mouse
+}
+
+output "eDP-1" {
+    mode "2560x1600"
+    scale 1.25
+    variable-refresh-rate on-demand=true
+    focus-at-startup
+}
+
+layout {
+    gaps 8
+}
+
+workspace "term"
+workspace "notes"
+// the browser
+workspace "browser" {
+    open-on-output "eDP-1"
+}
+
+window-rule {
+    match app-id="^zen$"
+    open-on-workspace "browser"
+}
+
+window-rule {
+    match app-id="^notes$"
+    open-on-workspace "notes"
+}
+
+binds {
+    Mod+1 { focus-workspace "term"; }
+    Mod+2 { focus-workspace "notes"; }
+    Mod+3 { focus-workspace "browser"; }
+    Mod+5 { focus-workspace 5; }
+    Mod+Shift+1 { move-column-to-workspace "term"; }
+    Mod+Shift+2 { move-window-to-workspace "notes"; }
+    Mod+T { spawn "term"; }
+}
+
+include optional=true "poco.kdl"
+"#;
+
+    #[test]
+    fn mode_written_with_three_decimals() {
+        assert_eq!(mode_arg(2560, 1600, 59_940), "2560x1600@59.940");
+        assert_eq!(mode_arg(1920, 1080, 60_000), "1920x1080@60.000");
+        let out = set_output(DESK, "eDP-1", &OutputField::Mode(2880, 1800, 120_000)).unwrap();
+        assert_eq!(
+            out,
+            DESK.replace("mode \"2560x1600\"", "mode \"2880x1800@120.000\"")
+        );
+    }
+
+    #[test]
+    fn scale_and_position_are_written_in_the_output_block() {
+        let out = set_output(DESK, "eDP-1", &OutputField::Scale(2.0)).unwrap();
+        assert_eq!(out, DESK.replace("scale 1.25", "scale 2.0"));
+        let out = set_output(DESK, "eDP-1", &OutputField::Position(-2560, 0)).unwrap();
+        assert_eq!(outputs(&out)[0].position, Some((-2560, 0)));
+        assert!(out.contains("    position x=-2560 y=0\n}"));
+        assert!(set_output(DESK, "eDP-1", &OutputField::Scale(0.0)).is_err());
+    }
+
+    #[test]
+    fn output_block_is_created_before_include() {
+        let out = set_output("", "DP-1", &OutputField::Vrr(true)).unwrap();
+        assert_eq!(out, "output \"DP-1\" {\n    variable-refresh-rate\n}\n");
+        let text =
+            "layout {\n    gaps 8\n}\n\n// poco's keys.\ninclude optional=true \"poco.kdl\"\n";
+        let out = set_output(text, "DP-1", &OutputField::Scale(1.5)).unwrap();
+        assert_eq!(
+            out,
+            "layout {\n    gaps 8\n}\n\noutput \"DP-1\" {\n    scale 1.5\n}\n\n// poco's keys.\ninclude optional=true \"poco.kdl\"\n"
+        );
+        let out = set_output(DESK, "DP-1", &OutputField::Scale(1.5)).unwrap();
+        assert!(
+            out.contains(
+                "    focus-at-startup\n}\n\noutput \"DP-1\" {\n    scale 1.5\n}\n\nlayout"
+            )
+        );
+    }
+
+    #[test]
+    fn main_moves_between_outputs() {
+        let out = set_output(DESK, "DP-1", &OutputField::Main(true)).unwrap();
+        let main: Vec<_> = outputs(&out).into_iter().filter(|o| o.focus).collect();
+        assert_eq!(main.len(), 1);
+        assert_eq!(main[0].name, "DP-1");
+        assert_eq!(read(&out)["displays.main"], "DP-1");
+        let out = set_output(&out, "DP-1", &OutputField::Main(false)).unwrap();
+        assert_eq!(read(&out)["displays.main"], "");
+    }
+
+    #[test]
+    fn vrr_keeps_on_demand() {
+        let out = set_output(DESK, "eDP-1", &OutputField::Vrr(true)).unwrap();
+        assert_eq!(out, DESK);
+        let off = set_output(DESK, "eDP-1", &OutputField::Vrr(false)).unwrap();
+        assert!(!off.contains("variable-refresh-rate"));
+        let on = set_output(&off, "eDP-1", &OutputField::Vrr(true)).unwrap();
+        assert!(outputs(&on)[0].vrr);
+    }
+
+    #[test]
+    fn workspaces_are_listed_in_order() {
+        assert_eq!(workspaces(DESK), ["term", "notes", "browser"]);
+        assert_eq!(
+            read(DESK)["workspaces"],
+            json!(["term", "notes", "browser"])
+        );
+    }
+
+    #[test]
+    fn adding_a_workspace_goes_after_the_last_or_before_the_include() {
+        let out = add_workspace(DESK, "mail").unwrap();
+        assert!(out.contains("    open-on-output \"eDP-1\"\n}\nworkspace \"mail\"\n\nwindow-rule"));
+        let out = add_workspace("layout {\n}\n\ninclude \"poco.kdl\"\n", "a\"b").unwrap();
+        assert_eq!(
+            out,
+            "layout {\n}\n\nworkspace \"a\\\"b\"\n\ninclude \"poco.kdl\"\n"
+        );
+        assert_eq!(workspaces(&out), ["a\"b"]);
+        assert!(add_workspace(DESK, "").is_err());
+        assert!(add_workspace(DESK, "term").is_err());
+    }
+
+    #[test]
+    fn rename_updates_binds_and_rules() {
+        let out = rename_workspace(DESK, "term", "shell").unwrap();
+        assert_eq!(
+            out,
+            DESK.replace("workspace \"term\"", "workspace \"shell\"")
+                .replace("focus-workspace \"term\"", "focus-workspace \"shell\"")
+                .replace(
+                    "move-column-to-workspace \"term\"",
+                    "move-column-to-workspace \"shell\""
+                )
+        );
+        let out = rename_workspace(DESK, "browser", "web").unwrap();
+        assert!(out.contains("workspace \"web\" {\n    open-on-output"));
+        assert!(out.contains("open-on-workspace \"web\""));
+        assert!(out.contains("Mod+3 { focus-workspace \"web\"; }"));
+        assert!(rename_workspace(DESK, "term", "notes").is_err());
+        assert!(rename_workspace(DESK, "term", "").is_err());
+        assert!(rename_workspace(DESK, "gone", "x").is_err());
+    }
+
+    #[test]
+    fn remove_leaves_references() {
+        let out = remove_workspace(DESK, "browser").unwrap();
+        assert_eq!(workspaces(&out), ["term", "notes"]);
+        assert!(!out.contains("open-on-output"));
+        assert!(out.contains("open-on-workspace \"browser\""));
+        assert!(out.contains("focus-workspace \"browser\""));
+        assert!(scan(&out).1);
+    }
+
+    #[test]
+    fn move_swaps_whole_nodes() {
+        let out = move_workspace(DESK, "browser", true).unwrap();
+        assert_eq!(workspaces(&out), ["term", "browser", "notes"]);
+        assert!(out.contains(
+            "workspace \"term\"\nworkspace \"browser\" {\n    open-on-output \"eDP-1\"\n}\n// the browser\nworkspace \"notes\"\n"
+        ));
+        let down = move_workspace(DESK, "term", false).unwrap();
+        assert_eq!(workspaces(&down), ["notes", "term", "browser"]);
+        assert_eq!(move_workspace(DESK, "term", true).unwrap(), DESK);
+        assert_eq!(move_workspace(DESK, "browser", false).unwrap(), DESK);
     }
 }

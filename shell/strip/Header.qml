@@ -85,12 +85,15 @@ Item {
 
                     Rectangle {
                         required property var modelData
+                        required property int index
+                        // strip.names: a pill with the workspace's name, or its number.
+                        readonly property bool named: Pocod.config.strip?.names === true
 
                         anchors.verticalCenter: parent.verticalCenter
-                        width: modelData.active ? 22 : 8
-                        height: 8
-                        radius: 4
-                        color: modelData.urgent ? Theme.tok.urgent : modelData.active ? Theme.tok.fg : Theme.tok.fgFaint
+                        width: named ? tag.implicitWidth + 12 : modelData.active ? 22 : 8
+                        height: named ? 16 : 8
+                        radius: height / 2
+                        color: named ? (modelData.active ? Theme.tok.selectBg : "transparent") : modelData.urgent ? Theme.tok.urgent : modelData.active ? Theme.tok.fg : Theme.tok.fgFaint
 
                         Behavior on width {
                             NumberAnimation {
@@ -100,6 +103,16 @@ Item {
                             }
                         }
 
+                        Label {
+                            id: tag
+
+                            visible: parent.named
+                            anchors.centerIn: parent
+                            text: parent.modelData.name || String(parent.index + 1)
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: parent.modelData.urgent ? Theme.tok.urgent : parent.modelData.active ? Theme.tok.fg : Theme.tok.fgFaint
+                        }
                         Hit {
                             anchors.fill: parent
                             anchors.margins: -4

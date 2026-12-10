@@ -79,7 +79,7 @@ pub fn event() -> Value {
 }
 
 /// niri's own message: the last "Error:" line, without the frame it draws around it.
-fn complaint(stderr: &str) -> String {
+pub fn complaint(stderr: &str) -> String {
     stderr
         .lines()
         .rev()
@@ -131,6 +131,24 @@ async fn write(change: impl FnOnce(&str) -> Result<String, String>) -> Result<()
     }
 }
 
+/// The `output` nodes of config.kdl, as the file has them now.
+pub fn outputs() -> Vec<niri_config::OutputConf> {
+    niri_config::outputs(&std::fs::read_to_string(path()).unwrap_or_default())
+}
+
+/// Writes `fields` of the output `name` to config.kdl.
+pub async fn output(name: &str, fields: &[niri_config::OutputField], events: &Events) -> Value {
+    reply(
+        write(|text| {
+            fields.iter().try_fold(text.to_string(), |text, f| {
+                niri_config::set_output(&text, name, f)
+            })
+        })
+        .await,
+        events,
+    )
+}
+
 /// The binds of config.kdl, as the file has them now.
 pub fn binds() -> Vec<niri_config::Bind> {
     niri_config::binds(&std::fs::read_to_string(path()).unwrap_or_default())
@@ -156,7 +174,43 @@ pub async fn bind(old: &str, new: &str, events: &Events) -> Value {
     )
 }
 
+/// `niri.workspace {action: "add" | "remove" | "move" | "rename", name, new?, up?}`.
+async fn workspace(req: &Value, events: &Events) -> Value {
+    let (Some(action), Some(name)) = (req["action"].as_str(), req["name"].as_str()) else {
+        return json!({ "error": "niri.workspace needs an action and a name" });
+    };
+    let new = req["new"].as_str().unwrap_or_default();
+    reply(
+        write(|text| match action {
+            "add" => niri_config::add_workspace(text, name),
+            "remove" => niri_config::remove_workspace(text, name),
+            "move" => niri_config::move_workspace(text, name, req["up"] == true),
+            "rename" => niri_config::rename_workspace(text, name, new),
+            _ => Err(format!("{action}: unknown workspace action")),
+        })
+        .await,
+        events,
+    )
+}
+
+/// The request that puts back a `niri.workspace`; a removed workspace can't come back, since its
+/// children would need the whole node.
+pub fn workspace_undo(req: &Value) -> Option<Vec<Value>> {
+    let name = req["name"].as_str()?;
+    let mut back = match req["action"].as_str()? {
+        "add" => json!({ "action": "remove", "name": name }),
+        "rename" => json!({ "action": "rename", "name": req["new"], "new": name }),
+        "move" => json!({ "action": "move", "name": name, "up": req["up"] != true }),
+        _ => return None,
+    };
+    back["op"] = "niri.workspace".into();
+    Some(vec![back])
+}
+
 pub async fn handle(op: &str, req: &Value, events: &Events) -> Option<Value> {
+    if op == "niri.workspace" {
+        return Some(workspace(req, events).await);
+    }
     if op != "niri.set" {
         return None;
     }
@@ -200,6 +254,21 @@ pub async fn watch(events: Events) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_removed_workspace_has_no_undo_but_the_other_changes_do() {
+        let undo = |req: Value| workspace_undo(&req);
+        assert!(undo(json!({ "action": "remove", "name": "a" })).is_none());
+        let added = undo(json!({ "action": "add", "name": "a" })).unwrap();
+        assert_eq!(added[0]["action"], "remove");
+        let renamed = undo(json!({ "action": "rename", "name": "a", "new": "b" })).unwrap();
+        assert_eq!(
+            (&renamed[0]["name"], &renamed[0]["new"]),
+            (&json!("b"), &json!("a"))
+        );
+        let moved = undo(json!({ "action": "move", "name": "a", "up": true })).unwrap();
+        assert_eq!(moved[0]["up"], false);
+    }
 
     #[test]
     fn complaint_is_the_last_error_line_without_its_frame() {

@@ -102,6 +102,7 @@ rows = 8           # 4 to 12 results shown
 mode = "hidden"    # "hidden", "events" or "always"
 edge = true        # the top edge peeks the strip
 date = true        # the clock segment shows the date
+names = false      # workspaces show their names (or numbers) in pills, not dots
 
 [region]
 clock = "24"       # "24" or "12"
@@ -357,7 +358,7 @@ Make permanent covers both files when they live in the same repo as `~/.config/p
 
 ### niri's settings
 
-Some rows edit niri's own `config.kdl` in place, through pocod's `niri.set` op: Keyboard (repeat delay and rate, Compose key, Caps Lock, Num Lock, a layout per window, the layouts: `input keyboard xkb layout`, switched with mod+shift+space, which `poco.kdl` binds to `switch-layout "next"`; names come from xkeyboard-config's `base.lst`, in `$POCO_XKB`; refused when the file sets `variant`), Mouse & touchpad (speed, acceleration, tap, natural scrolling, left-handed, right click, off while typing) and Workspaces & windows (corner radius, gaps, focus ring, centering, focus follows mouse). pocod changes only the line of that setting and keeps every other byte, comment and blank line, checks the result with `niri validate`, and then renames it over the file, so niri reloads it at once and a refused change leaves the file alone: the row shows niri's own message. A setting the file doesn't mention shows niri's default, and an `off` or `false` removes its line. Sliders write when you let go. mod+z undoes these changes too.
+Some rows edit niri's own `config.kdl` in place, through pocod's `niri.set` op: Keyboard (repeat delay and rate, Compose key, Caps Lock, Num Lock, a layout per window, the layouts: `input keyboard xkb layout`, switched with mod+shift+space, which `poco.kdl` binds to `switch-layout "next"`; names come from xkeyboard-config's `base.lst`, in `$POCO_XKB`; refused when the file sets `variant`), Mouse & touchpad (speed, acceleration, tap, natural scrolling, left-handed, right click, off while typing) and Workspaces & windows (corner radius, gaps, focus ring, centering, focus follows mouse, and the workspaces below). pocod changes only the line of that setting and keeps every other byte, comment and blank line, checks the result with `niri validate`, and then renames it over the file, so niri reloads it at once and a refused change leaves the file alone: the row shows niri's own message. A setting the file doesn't mention shows niri's default, and an `off` or `false` removes its line. Sliders write when you let go. mod+z undoes these changes too.
 
 The file is the one at `$NIRI_CONFIG`, else `$XDG_CONFIG_HOME/niri/config.kdl`, followed through links. When it can't be written, the rows show the reason in a note and refuse a change: "In the Nix store: link config.kdl out of the store to change it here" (a Home Manager `xdg.configFile` copy), "niri has no config.kdl" (poco won't create one: it would replace niri's built-in config and its binds), or the folder is read-only. To edit it from Settings, link the file to your checkout, as `~/.config/poco` is:
 
@@ -367,6 +368,16 @@ xdg.configFile."niri/config.kdl".source =
 ```
 
 A node that shares its line with another (`gaps 8; center-focused-column "never"`) is refused with that message; split the line. `niri/poco.kdl` stays pocod's own file. It sets only the colours of the focus ring and border in `layout`, and no `input` section, so it never replaces your touchpad or xkb blocks.
+
+### Displays
+
+Settings › Displays draws niri's outputs where they sit (from niri's `Outputs` request, so it needs a running niri; without one the page says so). A click picks one, and dragging moves it to the closest edge of another; ←→ pick one with the keyboard and shift+arrows move it past the nearest other output. Identify (`poco ui surface=identify`) shows each screen's number for 2 s, numbered left to right as the cards are. The picked output has Resolution, Scale (1×, 1.25×, 1.5×, 2×), Refresh rate, Variable refresh (when the monitor supports it) and, with two or more outputs, Main display.
+
+A new resolution, refresh rate or scale is applied at once with `niri msg output`, a temporary change, and the page asks "Keep these settings?" for 15 s: ↵ or Keep writes it to the `output` block of `config.kdl`, and Go back, Esc or the 15 s without an answer put the old mode and scale back. Another change in that time restarts the 15 s and still goes back to what the first one found. pocod forgets the question when it restarts; `niri msg output <name> scale auto` puts a scale back by hand. A temporary change lasts until niri reloads that output's config.
+
+Variable refresh, a dragged position and Main display skip the question and are written to the output's block (`variable-refresh-rate`, `position x=… y=…`, `focus-at-startup`), which niri reloads at once. Main display is niri's `focus-at-startup`: it takes the flag from the other outputs. pocod writes only the outputs it changes, so an output without a `position` line stays where niri puts it. mod+z undoes a kept change and these.
+
+Workspaces & windows lists the named workspaces of `config.kdl` (the `workspace "name"` lines). A workspace's page renames it (the `focus-workspace`, `move-column-to-workspace`, `move-window-to-workspace` and `open-on-workspace` nodes that name it by their first argument follow), moves it up or down, or removes it (binds and rules that name it stay). Add a workspace adds a line. niri adds and removes unnamed workspaces itself, so those aren't settings. mod+z undoes an add, a rename and a move, not a removal. With `strip.names`, the strip shows a pill with each workspace's name, or its number, instead of a dot.
 
 ### Shortcuts
 

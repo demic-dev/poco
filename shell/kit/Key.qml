@@ -19,7 +19,7 @@ Row {
             id: cap
 
             required property string modelData
-            readonly property string label: root.names[modelData] ?? (modelData.length === 1 ? modelData.toUpperCase() : modelData)
+            readonly property string label: root.names[modelData] ?? (modelData.length === 1 ? modelData.toUpperCase() : modelData.charAt(0).toUpperCase() + modelData.slice(1))
 
             width: Math.max(18, text.implicitWidth + 10)
             height: 18

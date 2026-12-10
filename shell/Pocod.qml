@@ -29,6 +29,9 @@ Singleton {
     // niri's config.kdl, which Settings edits: {path, exists, writable, problem (why not), values (by
     // setting key)}.
     property var niriConfig: ({ path: "", exists: false, writable: false, problem: "", values: ({}) })
+    // A resolution or scale niri runs but config.kdl doesn't have yet, until it is kept or goes back after
+    // 15 s: {output, old, new ({mode: {w, h, mhz}, scale}), until (unix seconds)}; null when none.
+    property var displaysPending: null
     // Provider files (board HProviders): each file's fields, status and recent errors.
     property var providers: []
     // rules.toml (board HCustomize): {name, when, then, active} in words, and its problems.
@@ -78,6 +81,8 @@ Singleton {
             niri = msg;
         } else if (msg.event === "niriconfig") {
             niriConfig = msg;
+        } else if (msg.event === "displays") {
+            displaysPending = msg.pending;
         } else if (msg.event === "pressure") {
             busy = msg.busy;
         } else if (msg.event === "activity") {

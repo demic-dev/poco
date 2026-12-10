@@ -14,6 +14,7 @@ import qs.kit
 // no Save button; ctrl+z undoes the last one, as mod+z does anywhere. ctrl+f searches, ctrl+PgUp/PgDn change section,
 // Tab and shift+Tab move through everything you can click, ↑↓ move between rows, ←→ change a choice,
 // Space or ↵ toggles, a text field saves when you leave it and Esc puts it back, ctrl+c copies the row's config key.
+// While a resolution or scale waits for an answer, ↵ on Keep keeps it and Esc, anywhere here, goes back.
 Scope {
     id: root
 
@@ -54,9 +55,10 @@ Scope {
     property var pickerRef: null
 
     // A Bluetooth device, a saved Wi-Fi network ({wifi: name}), an online account ({goa}), a
-    // keyboard layout ({layout: code}) or a choice ({pick}) whose page is open, over its section.
+    // keyboard layout ({layout: code}), a workspace ({workspace: name}) or a choice ({pick}) whose
+    // page is open, over its section.
     property var device: null
-    readonly property var section: device ? (device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : device.layout ? sections.layout(device.layout) : sections.device(device)) : sections.all[current]
+    readonly property var section: device ? (device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : device.layout ? sections.layout(device.layout) : device.workspace ? sections.workspace(device.workspace) : sections.device(device)) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
     // Tokens only this window uses (HSettingsGlass renderVals).
@@ -316,6 +318,8 @@ Scope {
             sections.loadApps();
         else if (title === "Region & language")
             sections.loadZones();
+        else if (title === "Displays")
+            sections.loadDisplays();
         const feature = device ? "" : sections.all[at].feature;
         if (feature)
             Pocod.call(feature + ".status", {}, r => {
@@ -340,6 +344,24 @@ Scope {
 
         interval: 1500
         onTriggered: root.focusKey = ""
+    }
+
+    // niri takes a moment to apply what was tried or written before it reports it.
+    Timer {
+        id: displaysSoon
+
+        interval: 400
+        onTriggered: if (sections.displays !== null)
+            sections.loadDisplays()
+    }
+
+    // The seconds Keep these settings? has left.
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.open && Pocod.displaysPending !== null
+        triggeredOnStart: true
+        onTriggered: sections.nowSec = Math.floor(Date.now() / 1000)
     }
 
     // Reset asks for a second press for 5 s.
@@ -371,6 +393,8 @@ Scope {
             } else if (root.open && (msg.event === "config" || msg.event === "permanent" || msg.event === "niriconfig")) {
                 root.refresh();
             }
+            if (root.open && (msg.event === "displays" || msg.event === "niriconfig"))
+                displaysSoon.restart();
         }
     }
 
@@ -446,6 +470,11 @@ Scope {
                 Shortcut {
                     sequence: "Ctrl+F"
                     onActivated: searchField.forceActiveFocus()
+                }
+                Shortcut {
+                    sequence: "Escape"
+                    enabled: Pocod.displaysPending !== null
+                    onActivated: Pocod.call("displays.revert", {})
                 }
                 Shortcut {
                     sequence: "Ctrl+Z"
@@ -1157,7 +1186,7 @@ Scope {
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
                                 visible: root.device !== null && root.search === ""
-                                text: root.device?.goa ? "Back to accounts" : root.device?.wifi ? "Back to Network" : root.device?.pick || root.device?.layout ? "Back to " + sections.all[root.current].title : "Back to Bluetooth"
+                                text: root.device?.goa ? "Back to accounts" : root.device?.wifi ? "Back to Network" : root.device?.pick || root.device?.layout || root.device?.workspace ? "Back to " + sections.all[root.current].title : "Back to Bluetooth"
                                 flat: true
                                 onClicked: root.device = null
                             }
@@ -1389,7 +1418,7 @@ Scope {
 
         required property var modelData
 
-        sourceComponent: ({ group: group, note: note, skins: skins, preview: preview, strip: strip, battery: battery, about: about, compose: compose, phone: phoneCard, headset: headsetCard })[modelData.t]
+        sourceComponent: ({ group: group, note: note, displays: displaysBox, skins: skins, preview: preview, strip: strip, battery: battery, about: about, compose: compose, phone: phoneCard, headset: headsetCard })[modelData.t]
 
         Component {
             id: group
@@ -1516,6 +1545,158 @@ Scope {
 
             Note {
                 block: blockLoader.modelData
+            }
+        }
+        // Settings › Displays (board HSettingsSections): the outputs where they sit, scaled to fit.
+        // A click picks one; dragging moves it, to the closest edge of another. With the keyboard,
+        // ←→ pick and shift+arrows move it past the nearest other output.
+        Component {
+            id: displaysBox
+
+            Rectangle {
+                id: arrangement
+
+                readonly property var list: sections.drawnOutputs()
+                readonly property var picked: sections.shownDisplay()
+                readonly property string main: Pocod.niriConfig.values?.["displays.main"] ?? ""
+                readonly property real minX: Math.min(...list.map(o => o.x))
+                readonly property real minY: Math.min(...list.map(o => o.y))
+                readonly property real spanW: Math.max(...list.map(o => o.x + o.lw)) - minX
+                readonly property real spanH: Math.max(...list.map(o => o.y + o.lh)) - minY
+                readonly property real k: list.length ? Math.min((width - 40) / spanW, (height - 40) / spanH) : 1
+                readonly property bool loading: sections.displays === null
+
+                height: 176
+                radius: 14
+                color: Theme.tok.bgField
+                activeFocusOnTab: list.length > 0
+                Keys.onPressed: e => {
+                    const side = { [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Up]: "up", [Qt.Key_Down]: "down" }[e.key];
+                    if (!side || !picked)
+                        return;
+                    if (e.modifiers & Qt.ShiftModifier) {
+                        if (list.length > 1)
+                            sections.moveOutput(picked, sections.nudge(picked, side));
+                    } else {
+                        const at = list.findIndex(o => o.name === picked.name);
+                        sections.shownOutput = list[Math.max(0, Math.min(list.length - 1, at + (side === "left" || side === "up" ? -1 : 1)))].name;
+                    }
+                    e.accepted = true;
+                }
+
+                Label {
+                    anchors.centerIn: parent
+                    visible: arrangement.loading || arrangement.list.length === 0
+                    text: arrangement.loading ? "Loading…" : "No display is on"
+                    font.pixelSize: 13
+                    color: arrangement.loading ? Theme.tok.accent : Theme.tok.fgFaint
+
+                    Pulse on opacity {
+                        waiting: arrangement.loading
+                    }
+                }
+                Repeater {
+                    model: arrangement.list
+
+                    Rectangle {
+                        id: card
+
+                        required property var modelData
+                        required property int index
+                        readonly property bool selected: modelData.name === arrangement.picked?.name
+                        readonly property var mode: modelData.modes[modelData.current]
+                        readonly property real homeX: (arrangement.width - arrangement.spanW * arrangement.k) / 2 + (modelData.x - arrangement.minX) * arrangement.k
+                        readonly property real homeY: (arrangement.height - arrangement.spanH * arrangement.k) / 2 + (modelData.y - arrangement.minY) * arrangement.k
+
+                        x: homeX
+                        y: homeY
+                        width: modelData.lw * arrangement.k
+                        height: modelData.lh * arrangement.k
+                        radius: 8
+                        color: selected ? root.tint : root.card
+                        border.width: selected ? 2 : 1
+                        border.color: selected ? Theme.tok.accent : Theme.tok.lineStrong
+                        z: selected ? 1 : 0
+
+                        Hit {
+                            anchors.fill: parent
+                            drag.target: arrangement.list.length > 1 ? card : null
+                            drag.threshold: 6
+                            onPressed: {
+                                arrangement.forceActiveFocus();
+                                sections.shownOutput = card.modelData.name;
+                            }
+                            drag.onActiveChanged: {
+                                if (drag.active)
+                                    return;
+                                const lx = arrangement.minX + (card.x - (arrangement.width - arrangement.spanW * arrangement.k) / 2) / arrangement.k;
+                                const ly = arrangement.minY + (card.y - (arrangement.height - arrangement.spanH * arrangement.k) / 2) / arrangement.k;
+                                sections.moveOutput(card.modelData, sections.snap(card.modelData, lx, ly));
+                                card.x = Qt.binding(() => card.homeX);
+                                card.y = Qt.binding(() => card.homeY);
+                            }
+                        }
+                        Column {
+                            anchors.centerIn: parent
+                            width: parent.width - 16
+                            spacing: 2
+
+                            Label {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: `${card.index + 1} ${card.modelData.label}`
+                                font.pixelSize: 13
+                                font.weight: Font.Bold
+                            }
+                            Label {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: card.mode ? `${card.mode.w} × ${card.mode.h} at ${card.modelData.scale === 1 ? sections.hz(card.mode) : card.modelData.scale + "×"}` : ""
+                                font.pixelSize: 11
+                                color: Theme.tok.fgFaint
+                            }
+                            Rectangle {
+                                visible: card.modelData.name === arrangement.main
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: stripTag.implicitWidth + 14
+                                height: stripTag.implicitHeight + 2
+                                radius: 6
+                                color: Theme.tok.bgField
+
+                                Label {
+                                    id: stripTag
+
+                                    anchors.centerIn: parent
+                                    text: "strip"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Bold
+                                    color: Theme.tok.fgMuted
+                                }
+                            }
+                        }
+                    }
+                }
+                Label {
+                    visible: arrangement.activeFocus && arrangement.list.length > 1
+                    x: 12
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 8
+                    text: "←→ choose, shift+arrows move"
+                    font.pixelSize: 11
+                    color: Theme.tok.fgFaint
+                }
+                TextButton {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    visible: !arrangement.loading
+                    text: "Identify"
+                    small: true
+                    onClicked: Pocod.call("ui", { surface: "identify" })
+                }
+                FocusRing {}
             }
         }
         // Compose key cheat sheet: each character with the keys pocod reads from your tables.
@@ -3283,11 +3464,15 @@ Scope {
                         r.row.set?.(text);
                     }
                     onAccepted: r.row.done?.()
-                    onEditingFinished: if (key !== "")
-                        root.saveField(key, text, why => {
-                            r.failed = "Couldn't save it: " + why;
-                            text = Qt.binding(() => String(r.value ?? ""));
-                        })
+                    onEditingFinished: {
+                        if (key === "")
+                            r.row.save?.(text);
+                        else
+                            root.saveField(key, text, why => {
+                                r.failed = "Couldn't save it: " + why;
+                                text = Qt.binding(() => String(r.value ?? ""));
+                            });
+                    }
                     // Closing the window or changing section destroys the field without editingFinished.
                     Component.onDestruction: if (activeFocus && key !== "")
                         root.saveField(key, text, null)

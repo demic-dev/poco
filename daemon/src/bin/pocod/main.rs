@@ -12,6 +12,7 @@ mod capture;
 mod chars;
 mod controls;
 mod dictionaries;
+mod displays;
 mod edge;
 mod greeter;
 mod headset;
@@ -80,6 +81,7 @@ pub struct State {
     translate: Option<tokio::sync::oneshot::Sender<()>>,
     dictionaries: dictionaries::Dictionaries,
     niri: niri::Niri,
+    displays: displays::Displays,
     activity: activity::Activity,
     services: services::Services,
     edge: edge::Edge,
@@ -166,6 +168,7 @@ async fn run() -> Result<(), String> {
         dictionaries: Default::default(),
         translate: None,
         niri: niri::Niri::default(),
+        displays: displays::Displays::default(),
         activity: activity::Activity::default(),
         services: services::Services::default(),
         edge: edge::Edge::default(),
@@ -477,6 +480,7 @@ async fn handle(
                 let _ = out.send(controls::event(&st).to_string());
                 let _ = out.send(st.niri.event().to_string());
                 let _ = out.send(niri_config::event().to_string());
+                let _ = out.send(displays::event(&st).to_string());
                 let _ = out.send(activity::pressure_event(&st).to_string());
                 let _ = out.send(providers::event(&st).to_string());
                 let _ = out.send(dictionaries::event(&st).to_string());
@@ -762,6 +766,8 @@ async fn handle(
             } else if let Some(reply) = locale::handle(op, &req, state).await {
                 reply
             } else if let Some(reply) = niri_config::handle(op, &req, events).await {
+                reply
+            } else if let Some(reply) = displays::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = keys::handle(op, &req, state, events).await {
                 reply

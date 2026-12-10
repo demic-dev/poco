@@ -22,6 +22,7 @@ ShellRoot {
         held: player.anchored || Menus.from === "strip"
     }
     Card {}
+    Identify {}
     PrivacyDot {
         hidden: strip.shown
     }

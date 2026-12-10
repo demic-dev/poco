@@ -26,6 +26,7 @@ hidden = []
 mode = "hidden"
 edge = true
 date = true
+names = false
 
 [region]
 clock = "24"
@@ -462,6 +463,7 @@ fn validate(config: &Value) -> Vec<String> {
     for key in [
         "strip.edge",
         "strip.date",
+        "strip.names",
         "palette.preview",
         "notifications.schedule",
         "clipboard.keep",
