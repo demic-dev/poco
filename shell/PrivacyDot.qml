@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs
+import qs.kit
 
 // The privacy dot: top right, over everything, fullscreen windows too, while an app captures
 // the screen, a camera or the microphone and the strip, which says so itself, is hidden.
@@ -14,6 +15,8 @@ PanelWindow {
     // The kind on show, and the kinds in use when it was picked.
     property string kind
     property var known: []
+    // `privacy.names`: the dot sits in a pill that says which app uses it.
+    readonly property bool named: Pocod.config.privacy?.names === true
 
     function pick() {
         const kinds = Privacy.kinds;
@@ -31,7 +34,7 @@ PanelWindow {
         top: true
         right: true
     }
-    implicitWidth: 24
+    implicitWidth: named ? pill.width + 8 : 24
     implicitHeight: 20
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -62,15 +65,36 @@ PanelWindow {
     }
 
     Rectangle {
+        id: pill
+
+        visible: root.named
+        opacity: dot.opacity
+        width: 28 + appName.implicitWidth
+        height: 20
+        radius: 10
+        color: Theme.tok.bg
+
+        Label {
+            id: appName
+
+            x: 20
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, 180)
+            text: Privacy.uses.find(u => u.kind === root.kind)?.app ?? ""
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+    }
+    Rectangle {
         id: dot
 
-        x: 8
+        x: root.named ? 6 : 8
         y: 6
         width: 8
         height: 8
         radius: 4
         color: Privacy.tint(root.kind) ?? "transparent"
-        opacity: !root.hidden && Privacy.uses.length > 0 ? 1 : 0
+        opacity: !root.hidden && (Pocod.config.privacy?.dot ?? true) && Privacy.uses.length > 0 ? 1 : 0
 
         Behavior on opacity {
             NumberAnimation {

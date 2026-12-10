@@ -13,6 +13,8 @@ keys = "pc"
 
 [palette]
 off = []
+preview = true
+rows = 8
 
 [control]
 order = ["wifi", "bt", "dnd", "power", "espresso", "night", "volume", "mic", "brightness", "media"]
@@ -20,6 +22,12 @@ hidden = []
 
 [strip]
 mode = "hidden"
+edge = true
+date = true
+
+[region]
+clock = "24"
+week = "mon"
 
 [pointer]
 size = 24
@@ -46,6 +54,36 @@ lock = true
 
 [notifications]
 toast = 6
+schedule = false
+through = ["critical"]
+
+[clipboard]
+keep = true
+max = 100
+skip_secrets = true
+
+[power]
+saver_below = false
+warn = 10
+
+[lock]
+on_suspend = true
+notifications = "count"
+media = true
+blur = false
+
+[privacy]
+dot = true
+names = false
+
+[accessibility]
+thick_focus = false
+
+[nightlight]
+schedule = "sun"
+from = "19:30"
+to = "07:00"
+warmth = 4000
 
 [idle]
 lock = 300
@@ -86,6 +124,7 @@ contacts = true
 [sound]
 enabled = true
 volume = 0.4
+over = false
 off = ["audio-volume-change", "device-added"]
 "##;
 
@@ -98,6 +137,10 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("capture.video", &["mp4", "webm", "gif"]),
     ("strip.mode", &["hidden", "events", "always"]),
     ("windows.switcher", &["alt", "mod", "off"]),
+    ("region.clock", &["24", "12"]),
+    ("region.week", &["mon", "sun", "sat"]),
+    ("lock.notifications", &["hide", "count", "full"]),
+    ("nightlight.schedule", &["sun", "custom"]),
     ("pointer.style", &["skin", "inverted", "custom"]),
     (
         "characters.skin_tone",
@@ -401,6 +444,67 @@ fn validate(config: &Value) -> Vec<String> {
             problems.push(format!("{key}: expected true or false"));
         }
     }
+    for key in [
+        "strip.edge",
+        "strip.date",
+        "palette.preview",
+        "notifications.schedule",
+        "clipboard.keep",
+        "clipboard.skip_secrets",
+        "sound.over",
+        "power.saver_below",
+        "lock.on_suspend",
+        "lock.media",
+        "lock.blur",
+        "privacy.dot",
+        "privacy.names",
+        "accessibility.thick_focus",
+    ] {
+        if !get(config, key).is_boolean() {
+            problems.push(format!("{key}: expected true or false"));
+        }
+    }
+    if !get(config, "palette.rows")
+        .as_u64()
+        .is_some_and(|n| (4..=12).contains(&n))
+    {
+        problems.push("palette.rows: expected 4 to 12 results".into());
+    }
+    if !get(config, "clipboard.max")
+        .as_u64()
+        .is_some_and(|n| (10..=500).contains(&n))
+    {
+        problems.push("clipboard.max: expected 10 to 500 items".into());
+    }
+    if !get(config, "power.warn")
+        .as_u64()
+        .is_some_and(|n| [10, 15, 20].contains(&n))
+    {
+        problems.push("power.warn: expected 10, 15 or 20 percent".into());
+    }
+    if !get(config, "notifications.through")
+        .as_array()
+        .is_some_and(|items| {
+            items.iter().all(|i| {
+                i.as_str()
+                    .is_some_and(|s| ["critical", "alarms"].contains(&s))
+            })
+        })
+    {
+        problems
+            .push(r#"notifications.through: expected a list from "critical" and "alarms""#.into());
+    }
+    for key in ["nightlight.from", "nightlight.to"] {
+        if !get(config, key).as_str().is_some_and(clock_time) {
+            problems.push(format!(r#"{key}: expected a time like "19:30""#));
+        }
+    }
+    if !get(config, "nightlight.warmth")
+        .as_u64()
+        .is_some_and(|k| (1700..=6500).contains(&k) && k % 100 == 0)
+    {
+        problems.push("nightlight.warmth: expected 1700 to 6500 kelvin, in steps of 100".into());
+    }
     if !get(config, "sound.enabled").is_boolean() {
         problems.push("sound.enabled: expected true or false".into());
     }
@@ -498,6 +602,16 @@ pub(crate) fn one_of(choices: &[&str]) -> String {
     format!("{} or {last}", rest.join(", "))
 }
 
+/// "HH:MM", 24 hours.
+pub fn clock_time(s: &str) -> bool {
+    s.split_once(':').is_some_and(|(h, m)| {
+        h.len() == 2
+            && m.len() == 2
+            && h.parse::<u32>().is_ok_and(|h| h < 24)
+            && m.parse::<u32>().is_ok_and(|m| m < 60)
+    })
+}
+
 fn is_hex(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -532,6 +646,22 @@ mod tests {
         assert!(!ok(r#"["wikdict:fra-eng"]"#));
         assert!(!ok(r#"["ita-eng-x"]"#));
         assert!(!ok(r#"[3]"#));
+    }
+
+    #[test]
+    fn new_keys_reject_bad_values() {
+        for bad in [
+            "[region]\nclock = \"13\"\n",
+            "[palette]\nrows = 20\n",
+            "[nightlight]\nfrom = \"7pm\"\n",
+            "[power]\nwarn = 12\n",
+            "[clipboard]\nmax = 5\n",
+            "[notifications]\nthrough = [\"all\"]\n",
+            "[nightlight]\nwarmth = 4050\n",
+        ] {
+            assert!(load(bad).is_err(), "{bad}");
+        }
+        assert!(load("[region]\nclock = \"12\"\n[palette]\nrows = 12\n").is_ok());
     }
 
     #[test]

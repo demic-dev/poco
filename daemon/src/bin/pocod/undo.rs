@@ -106,6 +106,16 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
             vec![json!({ "op": "wifi.enable", "on": !on })],
             format!("Wi-Fi is {} again", on_off(!on)),
         ),
+        "wifi.autojoin" => {
+            let ssid = req["ssid"].as_str()?;
+            step(
+                "wifi",
+                format!("Turned joining {ssid} automatically {}", on_off(on)),
+                "Settings",
+                vec![json!({ "op": "wifi.autojoin", "ssid": ssid, "on": !on })],
+                format!("Joining {ssid} automatically is {} again", on_off(!on)),
+            )
+        }
         "bt.power" => step(
             "bluetooth",
             format!("Turned Bluetooth {}", on_off(on)),

@@ -1,7 +1,7 @@
 //! org.freedesktop.Notifications, spec 1.2.
 
 use crate::{Events, Shared, now, publish, sound};
-use pocod::notifications::{Notification, is_muted};
+use pocod::notifications::{Notification, breaks_dnd, in_window, is_muted};
 use serde_json::json;
 use std::collections::HashMap;
 use zbus::{interface, object_server::SignalEmitter, zvariant::OwnedValue};
@@ -11,6 +11,10 @@ const PATH: &str = "/org/freedesktop/Notifications";
 /// Closed reasons from the spec.
 const DISMISSED: u32 = 2;
 const CLOSED_BY_APP: u32 = 3;
+
+/// The hours of `notifications.schedule`: 22:00 to 07:00.
+const SCHEDULE_FROM: u32 = 22 * 60;
+const SCHEDULE_TO: u32 = 7 * 60;
 
 struct Server {
     state: Shared,
@@ -23,6 +27,31 @@ pub async fn serve(state: Shared, events: Events) -> zbus::Result<zbus::Connecti
         .serve_at(PATH, Server { state, events })?
         .build()
         .await
+}
+
+fn local_minute() -> u32 {
+    let time = now() as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&time, &mut tm) };
+    (tm.tm_hour * 60 + tm.tm_min) as u32
+}
+
+/// Every 30 s: do not disturb follows `notifications.schedule`, switching on and off as the
+/// window opens and closes. A switch made by hand inside the window holds until the next change.
+pub async fn watch_schedule(state: Shared, events: Events) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+    let mut was = false;
+    loop {
+        tick.tick().await;
+        let mut st = state.lock().await;
+        let on = st.config["notifications"]["schedule"] == true
+            && in_window(local_minute(), SCHEDULE_FROM, SCHEDULE_TO);
+        if on != was {
+            was = on;
+            st.dnd = on;
+            publish(&st, &events);
+        }
+    }
 }
 
 /// What the shell's `notif.action`, `notif.dismiss` and `notif.remove` do. An action
@@ -115,9 +144,17 @@ impl Server {
         };
         let mut st = self.state.lock().await;
         let id = st.notifications.add(n.clone(), replaces_id);
-        // Do not disturb holds everything but critical ones in the history; a mute, everything.
+        // Do not disturb holds everything but what `notifications.through` lists in the history; a mute, everything.
         let muted = is_muted(&st.mutes, &n.app, &n.summary, now());
-        let toast = !muted && (!st.dnd || n.urgency == 2);
+        let through: Vec<String> = st.config["notifications"]["through"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let toast = !muted && (!st.dnd || breaks_dnd(&n, &through));
         // A person writing, or a problem: the only notifications with a sound.
         let alert = if n.urgency == 2 {
             Some("dialog-warning")

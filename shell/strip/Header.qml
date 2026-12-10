@@ -513,7 +513,7 @@ Item {
 
         Label {
             anchors.verticalCenter: parent.verticalCenter
-            text: Qt.formatDateTime(Clock.now, "ddd d MMM  hh:mm")
+            text: (Pocod.config.strip?.date ?? true ? Qt.formatDate(Clock.now, "ddd d MMM") + "  " : "") + Clock.time(Clock.now)
             font.pixelSize: 13
             font.weight: Font.DemiBold
         }

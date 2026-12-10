@@ -93,8 +93,12 @@ pub async fn wifi_scan(bus: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// The saved connections for `ssid`.
-async fn saved(bus: &Connection, ssid: &str) -> Result<Vec<OwnedObjectPath>, String> {
+type ConnectionSettings = HashMap<String, HashMap<String, OwnedValue>>;
+
+/// Every saved Wi-Fi connection with its settings.
+async fn wifi_connections(
+    bus: &Connection,
+) -> Result<Vec<(OwnedObjectPath, ConnectionSettings)>, String> {
     let settings = proxy(
         bus,
         NM,
@@ -115,17 +119,91 @@ async fn saved(bus: &Connection, ssid: &str) -> Result<Vec<OwnedObjectPath>, Str
             "org.freedesktop.NetworkManager.Settings.Connection",
         )
         .await?;
-        let s: HashMap<String, HashMap<String, OwnedValue>> =
-            conn.call("GetSettings", &()).await.map_err(err)?;
-        let theirs = s
-            .get("802-11-wireless")
-            .and_then(|w| w.get("ssid"))
-            .and_then(|v| Vec::<u8>::try_from(v.try_clone().ok()?).ok());
-        if theirs.as_deref() == Some(ssid.as_bytes()) {
-            found.push(path);
+        let s: ConnectionSettings = conn.call("GetSettings", &()).await.map_err(err)?;
+        if ssid_of(&s).is_some() {
+            found.push((path, s));
         }
     }
     Ok(found)
+}
+
+fn ssid_of(s: &ConnectionSettings) -> Option<Vec<u8>> {
+    s.get("802-11-wireless")
+        .and_then(|w| w.get("ssid"))
+        .and_then(|v| Vec::<u8>::try_from(v.try_clone().ok()?).ok())
+}
+
+/// The saved connections for `ssid`.
+async fn saved(bus: &Connection, ssid: &str) -> Result<Vec<OwnedObjectPath>, String> {
+    Ok(wifi_connections(bus)
+        .await?
+        .into_iter()
+        .filter(|(_, s)| ssid_of(s).as_deref() == Some(ssid.as_bytes()))
+        .map(|(path, _)| path)
+        .collect())
+}
+
+/// The saved Wi-Fi networks as `{ssid, autojoin, uuid}`.
+pub async fn wifi_saved(bus: &Connection) -> Result<Vec<serde_json::Value>, String> {
+    let text = |s: &ConnectionSettings, key: &str| {
+        s.get("connection")
+            .and_then(|c| c.get(key))
+            .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
+            .unwrap_or_default()
+    };
+    Ok(wifi_connections(bus)
+        .await?
+        .iter()
+        .map(|(_, s)| {
+            let autojoin = s
+                .get("connection")
+                .and_then(|c| c.get("autoconnect"))
+                .and_then(|v| bool::try_from(v).ok())
+                .unwrap_or(true);
+            serde_json::json!({
+                "ssid": String::from_utf8_lossy(&ssid_of(s).unwrap_or_default()),
+                "autojoin": autojoin,
+                "uuid": text(s, "uuid"),
+            })
+        })
+        .collect())
+}
+
+/// nmcli's arguments to let NetworkManager join a saved connection by itself, or not. An
+/// `Update` over D-Bus would need the secrets sent back too.
+fn autojoin_args(uuid: &str, on: bool) -> Vec<String> {
+    [
+        "connection",
+        "modify",
+        uuid,
+        "connection.autoconnect",
+        if on { "yes" } else { "no" },
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+pub async fn wifi_autojoin(bus: &Connection, ssid: &str, on: bool) -> Result<(), String> {
+    let uuids: Vec<String> = wifi_saved(bus)
+        .await?
+        .iter()
+        .filter(|n| n["ssid"] == ssid)
+        .filter_map(|n| n["uuid"].as_str().map(String::from))
+        .collect();
+    if uuids.is_empty() {
+        return Err(format!("{ssid} isn't saved"));
+    }
+    for uuid in uuids {
+        let out = Command::new("nmcli")
+            .args(autojoin_args(&uuid, on))
+            .output()
+            .await
+            .map_err(|e| format!("nmcli: {e}"))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+    }
+    Ok(())
 }
 
 /// Joins `ssid`: its saved connection if there is one, else a new one with `psk`.
@@ -301,6 +379,28 @@ pub async fn headset_batteries(bus: &Connection) -> Result<Vec<(String, String, 
         }
     }
     Ok(found)
+}
+
+pub async fn bt_discoverable(bus: &Connection, adapter: &str, on: bool) -> Result<(), String> {
+    proxy(bus, "org.bluez", adapter, "org.bluez.Adapter1")
+        .await?
+        .set_property("Discoverable", on)
+        .await
+        .map_err(err)
+}
+
+/// The profile power-profiles-daemon runs now.
+pub async fn active_profile(bus: &Connection) -> Result<String, String> {
+    proxy(
+        bus,
+        "net.hadess.PowerProfiles",
+        "/net/hadess/PowerProfiles",
+        "net.hadess.PowerProfiles",
+    )
+    .await?
+    .get_property("ActiveProfile")
+    .await
+    .map_err(err)
 }
 
 pub async fn power_profile(bus: &Connection, profile: &str) -> Result<(), String> {
@@ -514,6 +614,21 @@ mod tests {
         assert_eq!(volume_level("Volume: 0.29 [MUTED]\n"), Some((29, true)));
         assert_eq!(volume_level("Volume: 1.00"), Some((100, false)));
         assert_eq!(volume_level("Could not connect to PipeWire"), None);
+    }
+
+    #[test]
+    fn autojoin_runs_nmcli_modify_on_the_connection_s_uuid() {
+        assert_eq!(
+            autojoin_args("1234", false),
+            [
+                "connection",
+                "modify",
+                "1234",
+                "connection.autoconnect",
+                "no"
+            ]
+        );
+        assert_eq!(autojoin_args("1234", true)[4], "yes");
     }
 
     #[test]

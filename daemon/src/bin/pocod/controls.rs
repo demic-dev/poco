@@ -29,6 +29,8 @@ pub struct Controls {
     inhibitor: Option<OwnedFd>,
     warned: bool,
     nightlight: Option<Child>,
+    /// The arguments wlsunset runs with, to restart it when the settings change them.
+    nightlight_args: Vec<String>,
     plugged: Option<bool>,
     screen: Option<u32>,
     keyboard: Option<u32>,
@@ -149,9 +151,15 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
         } else {
             "@DEFAULT_AUDIO_SINK@"
         };
+        // "Allow above 100%" lifts the sink's ceiling to 150%; the microphone keeps 100%.
+        let limit = if req["input"] != true && state.lock().await.config["sound"]["over"] == true {
+            1.5
+        } else {
+            1.0
+        };
         let done = match op {
             "volume.set" => {
-                let value = req["value"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+                let value = req["value"].as_f64().unwrap_or(0.0).clamp(0.0, limit);
                 system::wpctl(&["set-volume", node, &format!("{value:.2}")]).await
             }
             "volume.step" => {
@@ -160,7 +168,7 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 if req["input"] != true {
                     sound::play(&*state.lock().await, "audio-volume-change");
                 }
-                system::wpctl(&["set-volume", "-l", "1.0", node, &step]).await
+                system::wpctl(&["set-volume", "-l", &format!("{limit:.1}"), node, &step]).await
             }
             // wpctl's toggle flips the mute the node reports, and a second toggle sent before
             // the node reports the first sets the same state again. The shell sends `on`.
@@ -215,8 +223,9 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             }
             Ok(json!({ "ok": true }))
         }
-        "wifi.scan" | "wifi.connect" | "wifi.forget" | "bt.power" | "bt.connect" | "bt.forget"
-        | "bt.discover" | "bt.pair" | "power.set" => {
+        "wifi.scan" | "wifi.saved" | "wifi.autojoin" | "wifi.connect" | "wifi.forget"
+        | "bt.power" | "bt.connect" | "bt.forget" | "bt.discover" | "bt.discoverable"
+        | "bt.pair" | "power.set" => {
             let bus = match system_bus(&st) {
                 Ok(bus) => bus,
                 Err(e) => return Some(json!({ "error": e })),
@@ -224,7 +233,14 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             // These can take seconds; others may use the state meanwhile.
             drop(st);
             let done = match op {
+                "wifi.saved" => {
+                    return Some(match system::wifi_saved(&bus).await {
+                        Ok(items) => json!({ "items": items }),
+                        Err(e) => json!({ "error": e }),
+                    });
+                }
                 "wifi.scan" => system::wifi_scan(&bus).await,
+                "wifi.autojoin" => system::wifi_autojoin(&bus, &str_arg("ssid"), on).await,
                 "wifi.connect" => {
                     system::wifi_connect(&bus, &str_arg("ssid"), req["psk"].as_str()).await
                 }
@@ -233,6 +249,7 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 "bt.connect" => system::bt_connect(&bus, &str_arg("device"), on).await,
                 "bt.forget" => system::bt_forget(&bus, &str_arg("device")).await,
                 "bt.discover" => system::bt_discover(&bus, &str_arg("adapter")).await,
+                "bt.discoverable" => system::bt_discoverable(&bus, &str_arg("adapter"), on).await,
                 "bt.pair" => {
                     let done = system::bt_pair(&bus, &str_arg("device")).await;
                     agent::done(events);
@@ -278,14 +295,13 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             } else {
                 on
             };
-            // The schedule "auto" uses for the theme: warm from 19:30 to 07:00.
             st.controls.nightlight = if want {
-                match Command::new("wlsunset")
-                    .args(["-S", "07:00", "-s", "19:30"])
-                    .kill_on_drop(true)
-                    .spawn()
-                {
-                    Ok(child) => Some(child),
+                let args = nightlight_args(&st.config, time_zone_coordinates());
+                match spawn_nightlight(&args) {
+                    Ok(child) => {
+                        st.controls.nightlight_args = args;
+                        Some(child)
+                    }
                     Err(e) => return Some(json!({ "error": format!("wlsunset: {e}") })),
                 }
             } else {
@@ -329,6 +345,94 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
         _ => return None,
     };
     Some(result.unwrap_or_else(|e| json!({ "error": e })))
+}
+
+fn spawn_nightlight(args: &[String]) -> std::io::Result<Child> {
+    Command::new("wlsunset")
+        .args(args)
+        .kill_on_drop(true)
+        .spawn()
+}
+
+/// wlsunset's arguments for `[nightlight]`: "sun" follows the sun at the time zone's
+/// coordinates, and the hours from/to are used when the zone has none, or for "custom".
+fn nightlight_args(config: &Value, coordinates: Option<(f64, f64)>) -> Vec<String> {
+    let c = &config["nightlight"];
+    let text = |key: &str| c[key].as_str().unwrap_or_default().to_string();
+    let mut args = vec![
+        "-t".to_string(),
+        c["warmth"].as_u64().unwrap_or(4000).to_string(),
+        "-T".into(),
+        "6500".into(),
+    ];
+    match coordinates.filter(|_| c["schedule"] == "sun") {
+        Some((lat, lon)) => {
+            args.extend(["-l".into(), lat.to_string(), "-L".into(), lon.to_string()])
+        }
+        None => args.extend(["-S".into(), text("to"), "-s".into(), text("from")]),
+    }
+    args
+}
+
+/// Restarts a running night light when a changed config gives it other arguments.
+pub fn apply_config(st: &mut State) {
+    if st.controls.nightlight.is_none() {
+        return;
+    }
+    let args = nightlight_args(&st.config, time_zone_coordinates());
+    if args == st.controls.nightlight_args {
+        return;
+    }
+    match spawn_nightlight(&args) {
+        Ok(child) => {
+            st.controls.nightlight = Some(child);
+            st.controls.nightlight_args = args;
+        }
+        Err(e) => eprintln!("pocod: wlsunset: {e}"),
+    }
+}
+
+/// Latitude and longitude of the system's time zone, from tzdata's zone.tab (zone1970.tab
+/// leaves out zones such as Europe/Copenhagen that it links to another).
+fn time_zone_coordinates() -> Option<(f64, f64)> {
+    let link = std::fs::read_link("/etc/localtime").ok()?;
+    let zone = link.to_str()?.split_once("zoneinfo/")?.1;
+    zone_coordinates(
+        &std::fs::read_to_string("/etc/zoneinfo/zone.tab").ok()?,
+        zone,
+    )
+}
+
+/// `zone`'s coordinates in zone.tab, whose column 2 is ISO 6709: `+5540+01235` or
+/// `+554000+0123500`.
+fn zone_coordinates(tab: &str, zone: &str) -> Option<(f64, f64)> {
+    let line = tab
+        .lines()
+        .find(|l| !l.starts_with('#') && l.split('\t').nth(2) == Some(zone))?;
+    let place = line.split('\t').nth(1)?;
+    let at = place[1..].find(['+', '-'])? + 1;
+    Some((degrees(&place[..at], 2)?, degrees(&place[at..], 3)?))
+}
+
+/// A signed `DDMM[SS]` (`DDDMM[SS]` for a longitude) in decimal degrees.
+fn degrees(s: &str, degree_digits: usize) -> Option<f64> {
+    let sign = match s.as_bytes().first()? {
+        b'+' => 1.0,
+        b'-' => -1.0,
+        _ => return None,
+    };
+    let digits = s.get(1..)?;
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let number = |from: usize, to: usize| digits.get(from..to)?.parse::<f64>().ok();
+    let minutes = number(degree_digits, degree_digits + 2)?;
+    let seconds = match digits.len() - degree_digits - 2 {
+        0 => 0.0,
+        2 => number(degree_digits + 2, degree_digits + 4)?,
+        _ => return None,
+    };
+    Some(sign * (number(0, degree_digits)? + minutes / 60.0 + seconds / 3600.0))
 }
 
 /// What an action on poco's own notification does.
@@ -490,6 +594,44 @@ mod tests {
             None
         );
         assert_eq!(saved_espresso("", 0), None);
+    }
+
+    const TAB: &str = "# comment\nDK\t+5540+01235\tEurope/Copenhagen\nAQ\t-720041+0023206\tAntarctica/Troll\tTroll\n";
+
+    #[test]
+    fn copenhagen_has_coordinates() {
+        let (lat, lon) = zone_coordinates(TAB, "Europe/Copenhagen").unwrap();
+        assert!((lat - 55.6667).abs() < 1e-3 && (lon - 12.5833).abs() < 1e-3);
+    }
+
+    #[test]
+    fn seconds_form_parses() {
+        let (lat, lon) = zone_coordinates(TAB, "Antarctica/Troll").unwrap();
+        assert!((lat + 72.0114).abs() < 1e-3 && (lon - 2.5350).abs() < 1e-3);
+    }
+
+    #[test]
+    fn unknown_zone_is_none() {
+        assert_eq!(zone_coordinates(TAB, "Europe/Atlantis"), None);
+    }
+
+    #[test]
+    fn night_light_follows_the_sun_only_where_the_zone_has_coordinates() {
+        let config = pocod::config::load("").unwrap();
+        assert_eq!(
+            nightlight_args(&config, Some((55.5, 12.5))),
+            ["-t", "4000", "-T", "6500", "-l", "55.5", "-L", "12.5"]
+        );
+        assert_eq!(
+            nightlight_args(&config, None),
+            ["-t", "4000", "-T", "6500", "-S", "07:00", "-s", "19:30"]
+        );
+        let custom =
+            pocod::config::load("[nightlight]\nschedule = \"custom\"\nfrom = \"21:00\"\n").unwrap();
+        assert_eq!(
+            nightlight_args(&custom, Some((55.5, 12.5)))[4..],
+            ["-S", "07:00", "-s", "21:00"]
+        );
     }
 
     #[test]

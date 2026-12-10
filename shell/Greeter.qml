@@ -235,7 +235,7 @@ PanelWindow {
             Label {
                 id: clockLabel
 
-                text: Qt.formatTime(Clock.now, "hh:mm")
+                text: Clock.time(Clock.now)
                 font.pixelSize: 200
                 font.weight: Font.Normal
                 font.letterSpacing: -8

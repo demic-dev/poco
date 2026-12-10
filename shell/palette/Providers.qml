@@ -253,7 +253,7 @@ Item {
                 kind: "notif",
                 id: n.id,
                 title: n.summary,
-                note: n.app + "  " + Qt.formatDateTime(new Date(n.time * 1000), "ddd hh:mm"),
+                note: n.app + "  " + Qt.formatDate(new Date(n.time * 1000), "ddd") + " " + Clock.time(new Date(n.time * 1000)),
                 app: n.icon || n.app,
                 body: n.body,
                 unread: n.unread,

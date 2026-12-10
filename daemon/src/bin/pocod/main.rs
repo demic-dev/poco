@@ -250,6 +250,7 @@ async fn session_services(state: &Shared, events: &Events) {
         Err(e) => eprintln!("pocod: system dialogs are off: {e}"),
     }
     tokio::spawn(run::watch_clipboard(state.clone()));
+    tokio::spawn(bus::watch_schedule(state.clone(), events.clone()));
     tokio::spawn(apply::watch(state.clone()));
     match zbus::Connection::system().await {
         Ok(bus) => {
@@ -336,6 +337,12 @@ async fn reload(state: &Shared, events: &Events) {
     }
     edge::config(&mut st, events, good.as_deref());
     phone::apply_config(&mut st);
+    controls::apply_config(&mut st);
+    if st.config["clipboard"]["keep"] == false {
+        st.clipboard.clear();
+    }
+    let max = st.config["clipboard"]["max"].as_u64().unwrap_or(100) as usize;
+    st.clipboard.truncate(max);
     st.themes.notify_one();
     let _ = events.send(config_event(&st).to_string());
 }

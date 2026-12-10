@@ -14,6 +14,8 @@ Singleton {
     readonly property string motion: Pocod.busy ? "off" : (Pocod.config.appearance?.motion ?? "full")
     // Keycaps: "pc" names the keys (Super, Alt, Ctrl), "mac" draws their symbols (⌘ ⌥ ⌃).
     readonly property bool macKeys: Pocod.config.appearance?.keys === "mac"
+    // Accessibility › Thicker focus ring.
+    readonly property bool focusThick: Pocod.config.accessibility?.thick_focus === true
 
     // "auto" is light from 07:00 to 19:30, as Settings › Appearance says.
     readonly property int minuteOfDay: Clock.hours * 60 + Clock.minutes

@@ -223,7 +223,7 @@ PanelWindow {
             }
             function when(d) {
                 const days = Math.floor((Date.now() - d.getTime()) / 86400000);
-                return days < 1 ? Qt.formatTime(d, "hh:mm") : days < 2 ? "Yesterday" : days < 300 ? Qt.formatDate(d, "d MMM") : Qt.formatDate(d, "yyyy");
+                return days < 1 ? Clock.time(d) : days < 2 ? "Yesterday" : days < 300 ? Qt.formatDate(d, "d MMM") : Qt.formatDate(d, "yyyy");
             }
             function toggle(r) {
                 if (!r || saving || (r.dir && !root.req.directory))
@@ -774,7 +774,7 @@ PanelWindow {
                     }
                     Label {
                         visible: !!op.current
-                        text: !op.current ? "" : "Modified " + (op.when(op.current.modified).includes(":") ? "today" : op.when(op.current.modified).toLowerCase()) + ", " + Qt.formatTime(op.current.modified, "hh:mm")
+                        text: !op.current ? "" : "Modified " + (op.when(op.current.modified).includes(":") ? "today" : op.when(op.current.modified).toLowerCase()) + ", " + Clock.time(op.current.modified)
                         font.pixelSize: 12
                         color: Theme.tok.fgFaint
                     }

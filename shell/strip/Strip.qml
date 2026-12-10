@@ -197,7 +197,7 @@ PanelWindow {
         id: zone
 
         width: parent.width
-        height: root.shown ? bar.y + bar.height : 1
+        height: root.shown ? bar.y + bar.height : (Pocod.config.strip?.edge ?? true ? 1 : 0)
 
         HoverHandler {
             id: zoneHover

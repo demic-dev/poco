@@ -27,6 +27,12 @@ QtObject {
     property var calendars: ({ running: false, items: [] })
     readonly property var link: ({ at: "", name: "" })
     property string linkError: ""
+    property string forgetError: ""
+    // Saved Wi-Fi networks from pocod, [{ssid, autojoin, uuid}]; null until the first answer.
+    property var saved: null
+    property string netError: ""
+    // Set while Bluetooth is visible to others, which only lasts while the Network page is open.
+    property bool madeVisible: false
     // The button whose request runs ("signin", "calendar", "remove"), so it says so and a second
     // click waits. Read only inside a row's `pending`: reading it while building a page would
     // rebuild the page.
@@ -131,10 +137,24 @@ QtObject {
     readonly property var source: Pipewire.defaultAudioSource
     readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
     readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property real volumeMax: Pocod.config.sound?.over === true ? 1.5 : 1
     readonly property var profiles: ["power-saver", "balanced", "performance"]
 
     function minutes(s) {
         return s === 0 ? "Never" : `${s / 60} min`;
+    }
+
+    // Discoverable stays on only while the Network & Bluetooth page is open.
+    function hideAgain() {
+        if (!madeVisible)
+            return;
+        madeVisible = false;
+        Pocod.call("bt.discoverable", { adapter: adapter?.dbusPath, on: false });
+    }
+
+    // The slider's right end is the warmest light, 1700 K; its left end is 6500 K, none.
+    function kelvin(f) {
+        return 6500 - Math.round(f * 48) * 100;
     }
 
     function sw(l, key, sub) {
@@ -142,6 +162,24 @@ QtObject {
     }
     function seg(l, key, opts, sub) {
         return { t: "seg", l: l, key: key, sub: sub, opts: opts.map(o => Array.isArray(o) ? o : [o, o]) };
+    }
+    // A slider over min..max that writes `key` on release, snapped to `step`.
+    function cslider(l, key, min, max, step, text) {
+        const snap = f => min + Math.round(f * (max - min) / step) * step;
+        return { t: "slider", l: l, key: key, release: true, get: () => ((win.value(key) ?? min) - min) / (max - min), text: f => text(snap(f)), set: (f, done) => Pocod.call("config.set", { key: key, value: snap(f) }, done) };
+    }
+    // Chips over a list in config.toml: `items` are [id, label] pairs and the ids listed are on.
+    // With `keepOne` the last one on can't be turned off.
+    function chips(l, key, items, sub, keepOne) {
+        const listed = () => win.value(key) ?? [];
+        return { t: "chips", l: l, key: key, sub: sub, get: () => items.map(i => (listed().includes(i[0]) ? "*" : "") + i[1]), flip: name => {
+                const id = items.find(i => i[1] === name)[0];
+                const on = listed();
+                if (!on.includes(id))
+                    win.set(key, on.concat(id));
+                else if (!keepOne || on.length > 1)
+                    win.set(key, on.filter(x => x !== id));
+            } };
     }
     // Rows of niri's config.kdl: the value comes from pocod's niriconfig event and a change goes
     // to niri.set, whose reply (niri's own words when it refuses) shows in the row.
@@ -215,10 +253,64 @@ QtObject {
                             root.win.currentChanged();
                         }) }
                     ] : [])),
+                    root.forgetError !== "" ? note("alert", root.forgetError, "urgent") : null,
                     grp("", [
-                        { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the pairing. Re-pair from the device as new.", danger: true, act: () => {
-                                Pocod.call("bt.forget", { device: d.dbusPath });
-                                root.win.device = null;
+                        { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the pairing. Re-pair from the device as new.", danger: true, pending: () => root.waiting === "forget" ? "Forgetting…" : "", act: () => {
+                                if (root.waiting !== "")
+                                    return;
+                                root.waiting = "forget";
+                                Pocod.call("bt.forget", { device: d.dbusPath }, r => {
+                                    root.waiting = "";
+                                    root.forgetError = r.error ?? "";
+                                    if (!r.error)
+                                        root.win.device = null;
+                                });
+                            } }
+                    ])
+                ].filter(x => x)]
+        };
+    }
+
+    // Settings › Network & Bluetooth › a saved Wi-Fi network. What changes (joined or not, auto-join)
+    // is read inside rows, so a scan doesn't rebuild the page.
+    function network(name) {
+        const live = () => root.wifi?.networks.values.find(n => n.name === name);
+        const mine = () => root.saved?.find(n => n.ssid === name);
+        const connected = () => live()?.connected === true;
+        return {
+            icon: "wifi",
+            title: name,
+            sub: () => connected() ? "Connected" : "Saved",
+            cols: [[
+                    root.netError !== "" ? note("alert", root.netError, "urgent") : null,
+                    grp("", [
+                        { t: "btn", l: "Join this network", btn: "Join", live: () => connected() ? { sub: "Connected now", btn: "" } : {}, pending: () => root.waiting === "join" ? "Joining…" : "", act: () => {
+                                if (root.waiting !== "")
+                                    return;
+                                root.waiting = "join";
+                                Pocod.call("wifi.connect", { ssid: name }, r => {
+                                    root.waiting = "";
+                                    root.netError = r.error ?? "";
+                                });
+                            } },
+                        { t: "toggle", l: "Join automatically", get: () => mine()?.autojoin ?? true, set: (on, done) => Pocod.call("wifi.autojoin", { ssid: name, on: on }, r => {
+                                done(r);
+                                root.win.refreshSaved();
+                            }) }
+                    ]),
+                    grp("", [
+                        { t: "btn", l: "Forget", btn: "Forget", sub: "Removes the saved password. Join again from the control center.", danger: true, pending: () => root.waiting === "forgetnet" ? "Forgetting…" : "", act: () => {
+                                if (root.waiting !== "")
+                                    return;
+                                root.waiting = "forgetnet";
+                                Pocod.call("wifi.forget", { ssid: name }, r => {
+                                    root.waiting = "";
+                                    root.netError = r.error ?? "";
+                                    if (!r.error) {
+                                        root.win.device = null;
+                                        root.win.refreshSaved();
+                                    }
+                                });
                             } }
                     ])
                 ].filter(x => x)]
@@ -361,14 +453,14 @@ QtObject {
                 grp("Showing it", [
                     off(sw("Hold mod to peek"), true),
                     off({ t: "slider", l: "Hold delay" }, [.3, "300 ms"]),
-                    off(sw("Pointer at the top edge", "", "2 px trigger zone"), true),
+                    sw("Pointer at the top edge", "strip.edge", "1 px trigger zone"),
                     seg("Stay visible", "strip.mode", [["Never", "hidden"], ["On events", "events"], ["Always", "always"]])
                 ])
             ], [
                 grp("What it shows", [
                     off({ t: "chips", l: "Segments" }, ["*Workspaces", "*Clock", "*Status", "*Unread count", "*Media", "Agent jobs"]),
-                    off(seg("Clock", "", ["12 h", "24 h"]), "24 h"),
-                    off(sw("Show the date"), true),
+                    seg("Clock", "region.clock", [["12 h", "12"], ["24 h", "24"]]),
+                    sw("Show the date", "strip.date"),
                     off(seg("On display", "", ["Focused", "Primary", "All"]), "Primary")
                 ])
             ]] },
@@ -377,11 +469,11 @@ QtObject {
                     { t: "key", l: "Open", k: "mod+space" },
                     off(seg("Position", "", ["Top edge", "Centre"]), "Centre"),
                     off(seg("Width", "", ["Narrow", "Wide", "Full"]), "Narrow"),
-                    off(sw("Preview pane", "", "Hidden on screens under 1100 px wide"), true)
+                    sw("Preview pane", "palette.preview", "Hidden on screens under 1100 px wide")
                 ])
             ], [
                 grp("Results", [
-                    off({ t: "slider", l: "Results shown" }, [.5, "8"]),
+                    cslider("Results shown", "palette.rows", 4, 12, 1, v => String(v)),
                     off(seg("Matching", "", ["Exact", "Fuzzy", "Loose"]), "Fuzzy"),
                     off(sw("Learn from what I pick"), true),
                     off({ t: "chips", l: "When nothing matches" }, ["*Search notes", "*Ask Claude Code", "Web search"]),
@@ -394,26 +486,29 @@ QtObject {
             }, cols: [[]] },
         { group: "SHELL", icon: "bell", title: "Notifications", cap: "Apps appear in the list the first time they notify.", cols: [[
                 grp("", [
-                    off(sw("Do not disturb on a schedule", "", "22:00 to 07:00 every day"), false),
-                    off({ t: "chips", l: "Still show during DND" }, ["*Critical", "Alarms"]),
+                    sw("Do not disturb on a schedule", "notifications.schedule", "22:00 to 07:00 every day"),
+                    chips("Still show during DND", "notifications.through", [["critical", "Critical"], ["alarms", "Alarms"]]),
                     seg("Toast stays for", "notifications.toast", [["4 s", 4], ["6 s", 6], ["10 s", 10]]),
-                    off(seg("On the lock screen", "", ["Hide", "Count", "Full"]), "Count")
+                    seg("On the lock screen", "lock.notifications", [["Hide", "hide"], ["Count", "count"], ["Full", "full"]])
                 ])
             ], [
-                grp("Per app", [{ t: "devices", off: true, list: () => [...new Set(Pocod.notifications.map(n => n.app).filter(a => a))].map(a => ({ icon: "bell", l: a, state: "banners" })) }])
+                grp("Per app", [{ t: "devices", list: () => {
+                            const muted = Pocod.mutes.filter(m => m.until === 0 && m.who === "").map(m => m.app);
+                            return [...new Set(Pocod.notifications.map(n => n.app).filter(a => a).concat(muted))].sort().map(a => ({ icon: "bell", l: a, state: muted.includes(a) ? "Muted" : "Banners", act: () => Pocod.call(muted.includes(a) ? "notif.unmute" : "notif.mute", { app: a }) }));
+                        } }])
             ]] },
         { group: "SHELL", icon: "mic", title: "Voice", feature: "voice", cols: [[]] },
         { group: "SHELL", icon: "sparkle", title: "Agents", feature: "agent", cols: [[]] },
         { group: "SHELL", icon: "clipboard", title: "Clipboard", cap: "History lives in pocod's memory, so a restart clears it.", cols: [[
                 grp("History", [
-                    off(sw("Keep clipboard history"), true),
-                    off({ t: "slider", l: "Items kept" }, [.2, "100"]),
+                    sw("Keep clipboard history", "clipboard.keep"),
+                    cslider("Items kept", "clipboard.max", 10, 500, 10, v => String(v)),
                     off(seg("Clear unpinned after", "", ["1 h", "24 h", "Never"]), "Never"),
                     off(sw("Keep images", "", "Up to 20 MB each"), false)
                 ])
             ], [
                 grp("Privacy", [
-                    off(sw("Skip secrets", "", "Password managers mark copies as secret; they are never stored"), true),
+                    sw("Skip secrets", "clipboard.skip_secrets", "Password managers mark copies as secret; they are never stored"),
                     off(seg("Primary selection", "", ["Separate", "Merged", "Off"], "The middle-click buffer"), "Off"),
                     { t: "btn", l: "Everything", btn: "Clear now", danger: true, act: () => Pocod.call("clip.clear", {}) }
                 ])
@@ -451,7 +546,7 @@ QtObject {
                 grp("Emoji and characters", [
                     sw("Compose tips", "characters.tips", "After the third insert of a character in a day, one tip says its Compose keys."),
                     seg("Skin tone", "characters.skin_tone", [["✋", "none"], ["✋🏻", "light"], ["✋🏼", "medium-light"], ["✋🏽", "medium"], ["✋🏾", "medium-dark"], ["✋🏿", "dark"]]),
-                    { t: "value", l: "Search languages", sub: "characters.languages in config.toml", v: (Pocod.config.characters?.languages ?? ["en"]).join(", ") }
+                    chips("Search languages", "characters.languages", Theme.languages.map(l => [l[0], l[2]]), "Names to search characters by, besides the Unicode name", true)
                 ])
             ], [
                 // The sequences people ask for most (board HEmoji), with your keyboard's keys.
@@ -507,9 +602,9 @@ QtObject {
                     seg("Window switcher", "windows.switcher", [["Alt+Tab", "alt"], ["Mod+Tab", "mod"], ["Off", "off"]], "Mod+Tab leaves Alt+Tab to apps")
                 ]),
                 ...root.niriNote,
-                grp("niri", [
-                    nslider("Corner radius", "layout.radius", 0, 24, 1, v => `${v}`),
-                    nslider("Gaps", "layout.gaps", 0, 32, 2, v => `${v}`),
+                grp("Windows", [
+                    nslider("Corner radius", "layout.radius", 0, 24, 1, v => `${v} px`),
+                    nslider("Gaps", "layout.gaps", 0, 32, 2, v => `${v} px`),
                     nseg("Focus ring", "layout.focus_ring", [["Off", "off"], ["Thin", "thin"], ["Bold", "bold"]]),
                     nseg("Center focused column", "layout.center", [["Never", "never"], ["Overflow", "on-overflow"], ["Always", "always"]]),
                     nsw("Focus follows mouse", "input.focus_follows_mouse"),
@@ -518,10 +613,14 @@ QtObject {
             ]] },
         { group: "HARDWARE", icon: "monitor", title: "Displays", cols: [[
                 grp("Night light", [
-                    { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, set: on => Pocod.call("nightlight.set", { on: on }) },
-                    off({ t: "value", l: "Schedule", sub: "The same hours as the auto theme" }, "19:30 to 07:00"),
-                    off({ t: "slider", l: "Warmth" }, [.65, "4000 K"])
-                ])
+                    { t: "toggle", l: "Night light", get: () => Pocod.controls.nightlight, set: (on, done) => Pocod.call("nightlight.set", { on: on }, done) },
+                    seg("Schedule", "nightlight.schedule", [["Sunset to sunrise", "sun"], ["Custom", "custom"]], "From your time zone, not your location")
+                ].concat(Pocod.config.nightlight?.schedule === "custom" ? [
+                    { t: "field", l: "From", key: "nightlight.from", mono: true },
+                    { t: "field", l: "To", key: "nightlight.to", mono: true }
+                ] : [], [
+                    { t: "slider", l: "Warmth", key: "nightlight.warmth", release: true, get: () => (6500 - (win.value("nightlight.warmth") ?? 4000)) / 4800, text: f => `${kelvin(f)} K`, set: (f, done) => Pocod.call("config.set", { key: "nightlight.warmth", value: kelvin(f) }, done) }
+                ]))
             ], [
                 ...root.niriNote,
                 note("monitor", "Arrangement, resolution and scale aren't built yet. They're in your niri config until then.", "", niriExists ? "Open niri config" : "", openNiri)
@@ -529,8 +628,12 @@ QtObject {
         { group: "HARDWARE", icon: "volume", title: "Sound", cols: [[
                 grp("Output", [
                     { t: "devices", list: () => Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio).map(n => ({ icon: Devices.sinkIcon(n), l: n.description || n.name, radio: n === root.sink, act: () => Pocod.call("audio.default", { node: n.id }) })) },
-                    { t: "slider", l: "Volume", get: () => root.sink?.audio?.volume ?? 0, text: f => `${Math.round(f * 100)}`, set: f => Pocod.call("volume.set", { value: f }) },
-                    off(sw("Allow above 100%"), false)
+                    { t: "slider", l: "Volume", get: () => (root.sink?.audio?.volume ?? 0) / root.volumeMax, text: f => `${Math.round(f * root.volumeMax * 100)}`, set: f => Pocod.call("volume.set", { value: f * root.volumeMax }) },
+                    { t: "toggle", l: "Allow above 100%", key: "sound.over", get: () => root.volumeMax > 1, set: (on, done) => Pocod.call("config.set", { key: "sound.over", value: on }, r => {
+                            if (!r.error && !on && (root.sink?.audio?.volume ?? 0) > 1)
+                                Pocod.call("volume.set", { value: 1 });
+                            done(r);
+                        }) }
                 ]),
                 grp("Alerts", [
                     seg("Alert sound", "sound.enabled", [["None", false], ["Soft", true]]),
@@ -547,13 +650,28 @@ QtObject {
         { group: "HARDWARE", icon: "wifi", title: "Network & Bluetooth", cols: [[
                 grp("Wi-Fi", [
                     { t: "toggle", l: "Wi-Fi", get: () => Networking.wifiEnabled, set: (on, done) => Pocod.call("wifi.enable", { on: on }, done) },
-                    { t: "devices", list: () => (root.wifi?.networks.values ?? []).filter(n => n.known).map(n => ({ icon: "wifi", l: n.name, sub: n.connected ? "Connected" : "Saved", dot: n.connected ? "ok" : "" })) }
+                    { t: "devices", list: () => {
+                            const live = root.wifi?.networks.values ?? [];
+                            const connected = ssid => live.some(n => n.name === ssid && n.connected);
+                            const names = root.saved ?? live.filter(n => n.known).map(n => ({ ssid: n.name, autojoin: true }));
+                            return [...new Map(names.map(n => [n.ssid, n])).values()].map(n => ({ icon: "wifi", l: n.ssid, sub: connected(n.ssid) ? "Connected" : n.autojoin ? "Saved" : "Saved, auto-join off", dot: connected(n.ssid) ? "ok" : "", chev: true, act: () => {
+                                        root.netError = "";
+                                        root.win.device = { wifi: n.ssid };
+                                    } }));
+                        } }
                 ])
             ], [
                 grp("Bluetooth", [
                     { t: "toggle", l: "Bluetooth", get: () => root.adapter?.enabled ?? false, set: (on, done) => Pocod.call("bt.power", { adapter: root.adapter.dbusPath, on: on }, done) },
-                    off(sw("Visible to others", "", "Only while this page is open"), false),
-                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: Devices.icon(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => root.win.device = d })) }
+                    { t: "toggle", l: "Visible to others", sub: "Only while this page is open", get: () => root.adapter?.discoverable ?? false, set: (on, done) => Pocod.call("bt.discoverable", { adapter: root.adapter.dbusPath, on: on }, r => {
+                            if (!r.error)
+                                root.madeVisible = on;
+                            done(r);
+                        }) },
+                    { t: "devices", list: () => (root.adapter?.devices.values ?? []).filter(d => d.paired).map(d => ({ icon: Devices.icon(d), l: d.name, state: d.connected ? "connected" : "paired", dot: d.connected ? "ok" : "off", chev: true, act: () => {
+                            root.forgetError = "";
+                            root.win.device = d;
+                        } })) }
                 ])
             ]] },
         // Board HAccounts: a face for GNOME Online Accounts. The accounts are read in their own
@@ -602,8 +720,8 @@ QtObject {
         { group: "HARDWARE", icon: "bolt", title: "Power", cols: [[
                 { t: "battery" },
                 grp("Profile", [
-                    { t: "seg", l: "Power profile", opts: [["Saver", "power-saver"], ["Balanced", "balanced"]].concat(PowerProfiles.hasPerformanceProfile ? [["Performance", "performance"]] : []), get: () => root.profiles[PowerProfiles.profile], set: p => Pocod.call("power.set", { profile: p }) },
-                    off(sw("Saver below 20%"), false)
+                    { t: "seg", l: "Power profile", opts: [["Saver", "power-saver"], ["Balanced", "balanced"]].concat(PowerProfiles.hasPerformanceProfile ? [["Performance", "performance"]] : []), get: () => root.profiles[PowerProfiles.profile], set: (p, done) => Pocod.call("power.set", { profile: p }, done) },
+                    sw("Saver below 20%", "power.saver_below")
                 ])
             ], [
                 grp("When idle", [
@@ -614,7 +732,7 @@ QtObject {
                 ]),
                 grp("Battery", [
                     off(sw("Stop charging at 80%", "", "Better for long-term battery health"), false),
-                    off(seg("Warn at", "", ["10%", "15%", "20%"]), "10%")
+                    seg("Warn at", "power.warn", [["10%", 10], ["15%", 15], ["20%", 20]])
                 ])
             ]] },
         { group: "SYSTEM", icon: "terminal", title: "Scripts & services", cap: "What runs without a window: on a schedule, in the background, or when you log in.", cols: [[
@@ -636,15 +754,15 @@ QtObject {
         { group: "SYSTEM", icon: "lock", title: "Lock & session", cols: [[
                 grp("Locking", [
                     Object.assign(seg("Lock when idle", "idle.lock", [["1 min", 60], ["5 min", 300], ["15 min", 900], ["Never", 0]]), { fmt: root.minutes }),
-                    off(sw("Lock on suspend"), true),
+                    sw("Lock on suspend", "lock.on_suspend"),
                     off(sw("Lock when I walk away", "", "When your phone leaves Bluetooth range"), false),
                     off({ t: "chips", l: "Unlock with" }, ["*Password", "Fingerprint", "Security key"])
                 ])
             ], [
                 grp("Lock screen", [
-                    off(seg("Notifications", "", ["Hide", "Count", "Full"]), "Count"),
-                    off(sw("Media controls"), true),
-                    off(sw("Blur the wallpaper"), false)
+                    seg("Notifications", "lock.notifications", [["Hide", "hide"], ["Count", "count"], ["Full", "full"]]),
+                    sw("Media controls", "lock.media"),
+                    sw("Blur the wallpaper", "lock.blur")
                 ]),
                 grp("Session", [
                     off(seg("At login", "", ["Empty desktop", "Restore last"]), "Empty desktop"),
@@ -660,8 +778,8 @@ QtObject {
             ], [
                 grp("Always allowed", [{ t: "devices", list: () => root.allowed.map(a => ({ icon: "eye", l: DesktopEntries.heuristicLookup(a.app)?.name ?? a.app, sub: a.what, state: "Revoke", act: () => Pocod.call("portal.revoke", a, () => root.win.refresh()) })) }]),
                 grp("Indicators", [
-                    off(sw("Mic, camera and screen dot", "", "Shown in the strip while in use"), false),
-                    off(sw("Name the app", "", "The dot expands to show who is using it"), false)
+                    sw("Mic, camera and screen dot", "privacy.dot", "Shown in the strip while in use"),
+                    sw("Name the app", "privacy.names", "The dot expands to show who is using it")
                 ])
             ]] },
         { group: "SYSTEM", icon: "timer", title: "Usage", page: "usage", feature: "usage", cols: [[
@@ -677,7 +795,7 @@ QtObject {
                 grp("Seeing", [
                     off(sw("Reduce transparency"), false),
                     off(sw("High contrast"), false),
-                    off(sw("Thicker focus ring"), false),
+                    sw("Thicker focus ring", "accessibility.thick_focus"),
                     { t: "value", l: "Reduce motion", v: "from Appearance", chev: true, act: () => root.win.go("Appearance") }
                 ])
             ], [
@@ -691,8 +809,8 @@ QtObject {
                 grp("", [
                     off({ t: "select", l: "Language" }, "English"),
                     off({ t: "select", l: "Formats", sub: "Fri 20/11/2026 14:32 1.234,56" }, "Italy"),
-                    off(seg("Time", "", ["12 h", "24 h"]), "24 h"),
-                    off(seg("Week starts", "", ["Mon", "Sun", "Sat"]), "Mon"),
+                    seg("Time", "region.clock", [["12 h", "12"], ["24 h", "24"]]),
+                    seg("Week starts", "region.week", [["Mon", "mon"], ["Sun", "sun"], ["Sat", "sat"]]),
                     off(seg("Units", "", ["Metric", "Imperial"]), "Metric"),
                     off({ t: "select", l: "Time zone", sub: "Set from the network" }, "Europe/Rome")
                 ])
@@ -719,7 +837,7 @@ QtObject {
                 ]),
                 grp("Help", [
                     { t: "value", l: "Logs", v: "journalctl --user -u pocod", mono: true, act: () => Pocod.call("clip.copy", { text: "journalctl --user -u pocod" }) },
-                    off({ t: "value", l: "Report a problem", chev: true }, "Opens a pre-filled issue")
+                    { t: "value", l: "Report a problem", v: "", sub: "Opens a pre-filled issue", chev: true, act: () => Pocod.call("version", {}, r => root.open("https://github.com/demic-dev/poco/issues/new?body=" + encodeURIComponent("poco " + r.version + "\n\nWhat happened:\n"))) }
                 ])
             ]] }
     ]

@@ -49,6 +49,22 @@ pub fn is_muted(mutes: &[Mute], app: &str, summary: &str, now: u64) -> bool {
     })
 }
 
+/// Whether `minute` (of the day) falls in `from..to`, which may wrap past midnight.
+pub fn in_window(minute: u32, from: u32, to: u32) -> bool {
+    if from <= to {
+        (from..to).contains(&minute)
+    } else {
+        minute >= from || minute < to
+    }
+}
+
+/// Whether `n` still toasts during do not disturb, given `notifications.through`. No common
+/// app sets the "alarm" category, so "alarms" catches only those that do.
+pub fn breaks_dnd(n: &Notification, through: &[String]) -> bool {
+    let listed = |name: &str| through.iter().any(|t| t == name);
+    (n.urgency == 2 && listed("critical")) || (n.category.contains("alarm") && listed("alarms"))
+}
+
 #[derive(Default)]
 pub struct Store {
     pub items: Vec<Notification>,
@@ -136,6 +152,33 @@ mod tests {
             ..Default::default()
         }];
         assert!(is_muted(&mutes, "Mail", "anything", u64::MAX));
+    }
+
+    #[test]
+    fn window_wraps_past_midnight() {
+        let (from, to) = (22 * 60, 7 * 60);
+        assert!(in_window(23 * 60, from, to));
+        assert!(in_window(6 * 60 + 59, from, to));
+        assert!(!in_window(7 * 60, from, to));
+        assert!(!in_window(12 * 60, from, to));
+        assert!(!in_window(10, 8 * 60, 9 * 60));
+    }
+
+    #[test]
+    fn critical_breaks_through_only_when_listed() {
+        let critical = Notification {
+            urgency: 2,
+            ..Default::default()
+        };
+        let alarm = Notification {
+            category: "x-alarm.fired".into(),
+            ..Default::default()
+        };
+        let through = vec!["critical".to_string()];
+        assert!(breaks_dnd(&critical, &through));
+        assert!(!breaks_dnd(&critical, &[]));
+        assert!(!breaks_dnd(&alarm, &through));
+        assert!(breaks_dnd(&alarm, &["alarms".to_string()]));
     }
 
     fn n(summary: &str) -> Notification {

@@ -23,7 +23,9 @@ PanelWindow {
     readonly property bool ownView: mode === "chars" || mode === "activity" || mode === "services" || mode === "define" || mode === "translate"
     readonly property var rows: providers.rows
     readonly property var current: rows[selected] ?? null
-    readonly property int shownRows: Math.min(8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
+    // The preview pane, on screens 1100 px wide or more (`palette.preview`).
+    readonly property int sideWidth: (Pocod.config.palette?.preview ?? true) && screen.width >= 1100 ? 300 : 0
+    readonly property int shownRows: Math.min(Pocod.config.palette?.rows ?? 8, Math.max(rows.length, message && rows.length === 0 ? 0 : 4))
     readonly property real rowStep: 48
     // An amount to convert, with no operator: a number and a currency code ("10usd"), a
     // currency sign ("$10") or a unit from outside the metric system ("5 ft"). A list, not
@@ -740,7 +742,7 @@ PanelWindow {
 
                     x: 10
                     y: 6
-                    width: parent.width - 300 - 20
+                    width: parent.width - root.sideWidth - 20
                     height: parent.height - 16
                     clip: true
                     spacing: 2
@@ -861,7 +863,8 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    x: parent.width - 300
+                    visible: root.sideWidth > 0
+                    x: parent.width - root.sideWidth
                     width: 1
                     height: parent.height
                     color: Theme.tok.line
@@ -869,11 +872,11 @@ PanelWindow {
 
                 // Details and every action of the focused row.
                 Column {
-                    x: parent.width - 300 + 16
+                    x: parent.width - root.sideWidth + 16
                     y: 14
-                    width: 300 - 32
+                    width: root.sideWidth - 32
                     spacing: 10
-                    visible: root.current !== null
+                    visible: root.sideWidth > 0 && root.current !== null
 
                     Row {
                         width: parent.width

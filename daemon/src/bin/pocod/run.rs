@@ -11,7 +11,6 @@ use tokio::{
     time::{Duration, timeout},
 };
 
-const CLIPBOARD_MAX: usize = 100;
 /// How long a copied secret stays on the clipboard (board HContinuity).
 const SECRET_KEPT: Duration = Duration::from_secs(60);
 
@@ -258,10 +257,18 @@ pub async fn languages(url: &str) -> Result<Value, String> {
     ))
 }
 
+/// Whether clipboard history keeps a copy tagged `tag` (`S` when a password manager marked it
+/// secret, `T` otherwise) under `[clipboard]`.
+fn keeps_copy(config: &Value, tag: u8) -> bool {
+    let c = &config["clipboard"];
+    c["keep"] == true && (tag != b'S' || c["skip_secrets"] == false)
+}
+
 /// Keeps the text copied anywhere, newest first, in memory only: copied passwords never
-/// reach the disk, and what a password manager marks as secret is never kept at all.
+/// reach the disk, and what a password manager marks as secret is kept only when
+/// `clipboard.skip_secrets` is off.
 pub async fn watch_clipboard(state: Shared) {
-    let keep = r#"if wl-paste --list-types | grep -qx x-kde-passwordManagerHint; then cat >/dev/null; else cat; printf '\0'; fi"#;
+    let keep = r#"if wl-paste --list-types | grep -qx x-kde-passwordManagerHint; then printf S; else printf T; fi; cat; printf '\0'"#;
     let child = Command::new("wl-paste")
         .args(["--type", "text", "--watch", "sh", "-c", keep])
         .stdin(Stdio::null())
@@ -280,10 +287,17 @@ pub async fn watch_clipboard(state: Shared) {
             Ok(_) => {}
         }
         entry.pop();
-        let text = String::from_utf8_lossy(&entry).into_owned();
+        let Some((&tag, text)) = entry.split_first() else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(text).into_owned();
         let mut st = state.lock().await;
-        if !text.trim().is_empty() && st.secret.as_deref() != Some(text.as_str()) {
-            remember(&mut st.clipboard, text, CLIPBOARD_MAX, |a, b| a == b);
+        if !text.trim().is_empty()
+            && st.secret.as_deref() != Some(text.as_str())
+            && keeps_copy(&st.config, tag)
+        {
+            let max = st.config["clipboard"]["max"].as_u64().unwrap_or(100) as usize;
+            remember(&mut st.clipboard, text, max, |a, b| a == b);
         }
     }
     eprintln!("pocod: clipboard history stopped: wl-paste exited");
@@ -351,6 +365,18 @@ mod tests {
             ),
             "curl: (60) SSL certificate problem"
         );
+    }
+
+    #[test]
+    fn secrets_are_kept_only_when_asked_and_nothing_when_history_is_off() {
+        let config = |text| pocod::config::load(text).unwrap();
+        assert!(keeps_copy(&config(""), b'T'));
+        assert!(!keeps_copy(&config(""), b'S'));
+        assert!(keeps_copy(
+            &config("[clipboard]\nskip_secrets = false\n"),
+            b'S'
+        ));
+        assert!(!keeps_copy(&config("[clipboard]\nkeep = false\n"), b'T'));
     }
 
     #[test]

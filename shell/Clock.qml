@@ -10,6 +10,12 @@ Singleton {
     readonly property date now: clock.date
     readonly property int hours: clock.hours
     readonly property int minutes: clock.minutes
+    readonly property bool h24: (Pocod.config.region?.clock ?? "24") === "24"
+
+    // A time of day as the Region setting writes it: "21:05" or "9:05 PM".
+    function time(d) {
+        return Qt.formatTime(d, h24 ? "HH:mm" : "h:mm AP");
+    }
 
     SystemClock {
         id: clock

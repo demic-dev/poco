@@ -3,15 +3,17 @@ import qs
 import qs.kit
 
 // The month, under the clock (board HBarExpand), and today's events from every calendar
-// account (board HAccounts), which pocod reads from Evolution Data Server. Weeks start on Monday.
+// account (board HAccounts), which pocod reads from Evolution Data Server. The week starts on `region.week`.
 Column {
     id: root
 
     readonly property date today: Clock.now
+    // Sunday is 0, as in Date.getDay().
+    readonly property int weekStart: ({ mon: 1, sun: 0, sat: 6 })[Pocod.config.region?.week ?? "mon"]
     readonly property var days: {
         const first = new Date(today.getFullYear(), today.getMonth(), 1);
         const count = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-        const blanks = (first.getDay() + 6) % 7;
+        const blanks = (first.getDay() - weekStart + 7) % 7;
         const days = [];
         for (let i = 0; i < blanks; i++)
             days.push(0);
@@ -64,7 +66,7 @@ Column {
         rowSpacing: 2
 
         Repeater {
-            model: ["M", "T", "W", "T", "F", "S", "S"]
+            model: ["S", "M", "T", "W", "T", "F", "S"].map((_, i, all) => all[(i + root.weekStart) % 7])
 
             Label {
                 required property string modelData

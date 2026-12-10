@@ -93,9 +93,17 @@ keys = "pc"        # keycaps: "pc" (Super, Alt, Ctrl) or "mac" (⌘ ⌥ ⌃)
 
 [palette]
 off = []           # built-in providers to leave out, by prefix: ["cb", "!"]
+preview = true     # the preview pane, on screens 1100 px wide or more
+rows = 8           # 4 to 12 results shown
 
 [strip]
 mode = "hidden"    # "hidden", "events" or "always"
+edge = true        # the top edge peeks the strip
+date = true        # the clock segment shows the date
+
+[region]
+clock = "24"       # "24" or "12"
+week = "mon"       # "mon", "sun" or "sat": the first day in the calendar
 
 [strip.tray]
 # shown = []       # tray item ids in the strip, [] for none; unset, the first four
@@ -159,7 +167,41 @@ contacts = true    # the same for contacts
 [sound]
 enabled = true
 volume = 0.4       # of the system volume
+over = false       # the volume goes up to 150 %
 off = ["audio-volume-change", "device-added"]
+
+[notifications]
+toast = 6          # seconds a toast stays: 4, 6 or 10
+schedule = false   # do not disturb from 22:00 to 07:00
+through = ["critical"] # what still toasts during do not disturb: "critical", "alarms"
+
+[clipboard]
+keep = true        # false keeps no history and clears it
+max = 100          # items kept: 10 to 500
+skip_secrets = true # what a password manager marks secret is never kept
+
+[power]
+saver_below = false # Power saver at 20 % on battery, back when plugged in
+warn = 10          # the first battery warning: 10, 15 or 20 percent
+
+[lock]
+on_suspend = true  # lock before the laptop sleeps
+notifications = "count" # on the lock screen: "hide", "count" or "full"
+media = true       # play and pause on the lock screen
+blur = false       # the wallpaper stays blurred, not only under the password sheet
+
+[privacy]
+dot = true         # the dot in the corner while the strip is hidden
+names = false      # the dot shows the app's name
+
+[accessibility]
+thick_focus = false # a 5 px focus ring instead of 3 px
+
+[nightlight]
+schedule = "sun"   # "sun" (sunset to sunrise in your time zone) or "custom"
+from = "19:30"     # custom: warm from…
+to = "07:00"       # …until
+warmth = 4000      # 1700 to 6500 kelvin, in steps of 100
 ```
 
 `motion` follows HMotion's steps (100, 160, 240 and 400 ms, with its enter, exit and standard curves): `reduced` keeps the fades and drops every slide and scale, and turns niri's window animations off; `off` drops the fades too. A list keeps moving for a moment after a touchpad scroll, except with `off`. The steps live in `shell/Theme.qml`: the board's `motion.toml` and its `reduced_motion = "system"` aren't read. Two things still move on their own besides the board's two: the spinner on a button that waits, and a Wi-Fi or Bluetooth row's "Connecting…".
@@ -182,11 +224,11 @@ poco ui surface=toast do=dismiss                  # forwarded to the shell
 
 ## The strip
 
-Hidden by default. Touch the top edge, or run `poco ui surface=peek` (mod+b), to peek; it goes when the pointer leaves, or 4 s after the key. With `mode = "always"` it stays and windows make room for it.
+Hidden by default. Touch the top edge (a 1 px zone; `strip.edge = false` turns it off), or run `poco ui surface=peek` (mod+b), to peek; it goes when the pointer leaves, or 4 s after the key. With `mode = "always"` it stays and windows make room for it.
 
-From left to right: workspaces (wide is the current one, urgent ones in the urgent colour), the focused window, the clock, the tray, Wi-Fi, volume and battery, and the unread count. The battery, here and on the lock screen, shows its charge in green with a bolt while plugged in, and both in yellow on Power saver; while charging, it fills up from its charge to full in steps. Clicking the clock or the count expands the strip into a panel on the calendar or the notifications, and a right click anywhere on the strip opens the column under the pointer (another right click closes it); so does `poco ui surface=panel column=notifications` (mod+n). The panel takes the keyboard, and the column your keys act on has a faint fill and a short line on top; moving the pointer into another column moves the keys there: ←→ and Tab switch column, ↑↓ move, → opens an app's group, ↵ runs the default action, ⌫ dismisses, shift+⌫ clears all, Esc or a click outside the panel closes it. With the mouse, a card's × (on hover) dismisses it, clicking a group opens it, and the "dismiss" and "clear all" hints are buttons. Toasts stay hidden while the panel is open. Opening the notifications marks them read.
+From left to right: workspaces (wide is the current one, urgent ones in the urgent colour), the focused window, the clock (`region.clock` picks 12 or 24 hours, `strip.date` the date; the calendar's week starts on `region.week`), the tray, Wi-Fi, volume and battery, and the unread count. The battery, here and on the lock screen, shows its charge in green with a bolt while plugged in, and both in yellow on Power saver; while charging, it fills up from its charge to full in steps. Clicking the clock or the count expands the strip into a panel on the calendar or the notifications, and a right click anywhere on the strip opens the column under the pointer (another right click closes it); so does `poco ui surface=panel column=notifications` (mod+n). The panel takes the keyboard, and the column your keys act on has a faint fill and a short line on top; moving the pointer into another column moves the keys there: ←→ and Tab switch column, ↑↓ move, → opens an app's group, ↵ runs the default action, ⌫ dismisses, shift+⌫ clears all, Esc or a click outside the panel closes it. With the mouse, a card's × (on hover) dismisses it, clicking a group opens it, and the "dismiss" and "clear all" hints are buttons. Toasts stay hidden while the panel is open. Opening the notifications marks them read.
 
-While an app captures the screen, a camera or the microphone, the strip shows their icons in a chip: the screen in the urgent colour, a camera in green, the microphone in orange. Clicking it lists which app uses what. While the strip is hidden, a dot sits in the top right corner, over fullscreen windows too, in the colour of what is in use. With more than one, it shows each colour in turn, 3.5 s each, starting with the most telling (the screen, then a camera, then the microphone); one that starts shows at once. The shell reads screen sharing, the microphone and cameras used through PipeWire from PipeWire's active links. pocod adds the programs that hold a camera open themselves (most browsers open it over V4L2), checking `/proc` every 2 s; a camera is a `/dev/video*` that udev marks `:capture:`, which leaves out decoders such as Apple's `avd`.
+While an app captures the screen, a camera or the microphone, the strip shows their icons in a chip: the screen in the urgent colour, a camera in green, the microphone in orange. Clicking it lists which app uses what. While the strip is hidden, a dot sits in the top right corner (`privacy.dot` turns it off; `privacy.names` puts the app's name beside it), over fullscreen windows too, in the colour of what is in use. With more than one, it shows each colour in turn, 3.5 s each, starting with the most telling (the screen, then a camera, then the microphone); one that starts shows at once. The shell reads screen sharing, the microphone and cameras used through PipeWire from PipeWire's active links. pocod adds the programs that hold a camera open themselves (most browsers open it over V4L2), checking `/proc` every 2 s; a camera is a `/dev/video*` that udev marks `:capture:`, which leaves out decoders such as Apple's `avd`.
 
 Tray items show as one-colour icons. Click one to activate it, right-click for its menu, which poco draws. Right-click a status icon, the media chip or the unread count for its quick choices: Espresso's modes and how long, the headset's disconnect, Wi-Fi on or off, mute and the output, the power profile, Do not disturb and clear all, play and skip. The chip at the end of the tray (three dots while nothing is hidden, "+N" and a chevron while N items wait behind it) lists every item, and so does `poco ui surface=tray`. There ↑↓ move, ↵ activates, → opens the item's menu, and `h`, or the eye on a hovered row, moves it in or out of the strip and writes `strip.tray.shown`; the selection goes to the next row. Until you move one, the first four show.
 
@@ -224,7 +266,7 @@ pocod checks every 30 s, not through an `OnFailure` hook: one notification when 
 
 Each problem gets one notification, which updates in place and goes away by itself when the problem does (board HEdge):
 
-- **Battery.** On battery, the strip's percentage turns the urgent colour at 10 % and says how many minutes are left. One notification at 10 % (with Battery saver) dims the screen a step; it updates at 5 %; at 3 % pocod hibernates through logind, or suspends where hibernation isn't set up. Espresso already turns itself off at 15 %. Only pocod in a niri session does this, never the headless checks, which share the laptop's battery.
+- **Battery.** On battery, the strip's percentage turns the urgent colour at 10 % and says how many minutes are left. One notification at 10 % (`power.warn`: 10, 15 or 20; with Battery saver) dims the screen a step; it updates at 5 %; at 3 % pocod hibernates through logind, or suspends where hibernation isn't set up. Espresso already turns itself off at 15 %. With `power.saver_below`, pocod puts the laptop on Power saver at 20 % on battery and back on the profile it replaced once the charger is in. Only pocod in a niri session does this, never the headless checks, which share the laptop's battery.
 - **A sign-in page.** When NetworkManager's connectivity check finds a captive portal, one notification offers to open it: `http://neverssl.com/` in your browser, which the portal redirects. The board's separate cookie-less window isn't built.
 - **An app crashes.** pocod follows the journal for systemd-coredump's message about your programs: Reopen runs its command line again, Details opens `coredumpctl info` in a terminal. Reading it needs access to the journal's coredump entries.
 - **Disk almost full.** One notification below 10 GB free on `/`, updated below 4 GB, cleared above 12 GB. See what's big opens your home folder, Empty trash empties `~/.local/share/Trash` and says how much it holds.
@@ -254,7 +296,7 @@ Each status icon in the strip opens its own list in a popup under it, as the med
 - Bluetooth: a switch, AirPods (see [Headphones](#headphones)), My devices, then Nearby once a search has started ("No devices yet" beside the heading while it looks, "None found" after). Search or ctrl+r searches for 30 s (`bt.discover`), and so do 5 s with the list open. ↵ connects or disconnects a paired device, and pairs, trusts and connects one nearby (`bt.pair`). A row says "Connecting…", "Disconnecting…" or "Pairing…" while it waits, and why it failed: "Not in range", "Pairing refused", "No answer" or "Couldn't connect". pocod is BlueZ's default pairing agent: a device that shows a code asks "Pair with …?" with the code, Pair or ↵ accepts, Cancel or Esc refuses, and no answer in 30 s refuses; a keyboard shows the code to type on it. Devices that need a PIN typed on the laptop can't pair here. On the AirPods' listening mode ←→ steps it; ↵ or Space switches ear detection.
 - Power: the battery's charge and time left or to full, and the power modes (Power saver, Balanced, Performance where the laptop has it); ↵ picks one.
 - Espresso: Off, Espresso (no idle sleep) or Double espresso (no lid sleep either), until you turn it off, for 1 or 3 hours, or while plugged in. pocod holds a logind inhibitor, visible in `systemd-inhibit --list` as "poco: Espresso", and releases it at the end, at 15 % battery or above 85 °C. A restart of pocod keeps it on: pocod saves it in `~/.local/state/poco/espresso.json` and takes the inhibitor again as it starts, with the same end time. Unplugging on Double espresso asks once; with "While plugged in" it drops to Espresso by itself. A cup among the strip's status icons shows it's on; clicking it opens this list.
-- Night light runs `wlsunset`, warm from 19:30 to 07:00.
+- Night light runs `wlsunset` at `nightlight.warmth` kelvin. With `nightlight.schedule = "sun"` it follows sunset and sunrise at the coordinates of your time zone (`/etc/localtime`, looked up in tzdata's `zone.tab`, so a city's zone, not where you are); without coordinates, or with `"custom"`, it is warm from `nightlight.from` to `nightlight.to`. Changing these while it runs restarts it.
 - Output and Input: the audio sinks or sources; ↵ makes one the default. Output puts connected AirPods first, in their own section, then Other outputs. Space on the microphone slider mutes it.
 
 All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espresso) and power-profiles-daemon over the system bus, `wpctl` for audio. The OSD shows brightness, keyboard backlight and the microphone changed by `poco brightness.step by=5`, `poco kbd.step by=5`, `poco volume.step input=true by=5` and `poco volume.mute input=true`.
@@ -265,7 +307,9 @@ All of it goes through pocod: NetworkManager, BlueZ, logind (brightness, Espress
 
 The lock screen appears and goes at once: under ext-session-lock niri draws nothing of the desktop, so HMotion's blur and fade over it can't be drawn. Inside, the clock moves to the corner in the `slow` step (240 ms).
 
-Before the laptop sleeps, pocod holds a logind delay inhibitor, shows the lock screen and lets the suspend go on once the lock is up, or after 2 s.
+Before the laptop sleeps, pocod holds a logind delay inhibitor, shows the lock screen and lets the suspend go on once the lock is up, or after 2 s. With `lock.on_suspend = false` it doesn't lock.
+
+On the lock screen, `lock.notifications` shows nothing, the unread count (the default, never message content) or the count with the app and summary of the three newest unread; `lock.media` shows the play and pause chip; `lock.blur` keeps the wallpaper blurred at rest, not only under the password sheet.
 
 While a player plays (MPRIS), idle doesn't suspend: after `idle.suspend` the displays turn off instead, and the laptop suspends `idle.suspend` after the playing stops. The lock still comes after `idle.lock`. An app that plays without MPRIS doesn't count.
 
@@ -279,11 +323,13 @@ One player for every app that plays, over MPRIS; the active one is the one that 
 
 ## Sounds
 
-pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the system volume: a chat message (a notification whose category starts with `im`), a critical notification, the charger going in or out, and each `volume.step` on the output (off by default). Do not disturb silences all but critical ones and the volume tick. Sounds listed in `sound.off` never play.
+pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the system volume: a chat message (a notification whose category starts with `im`), a critical notification, the charger going in or out, and each `volume.step` on the output (off by default). Do not disturb silences all but critical ones and the volume tick. With `sound.over`, `volume.set` and `volume.step` on the output go up to 150 % (the microphone and the Controls sliders stay at 100 %). Sounds listed in `sound.off` never play.
 
 ## Settings
 
 `poco ui surface=settings` (or `section=Sound`), "Settings" in the palette, or the sliders button beside the Controls title in the expanded strip opens the Settings window. Changes go straight to `config.toml` through pocod, with no Save button. Keys: ctrl+f searches, ctrl+PgUp/PgDn change section, Tab and shift+Tab move through everything you can click but full screen and close, in reading order, ↑↓ move between rows, ←→ change a choice, Space or ↵ toggles, ctrl+c copies the focused row's config key, ctrl+z undoes the last change. A text field saves when you leave it (Tab, ↵ or a click elsewhere) and Esc puts back what it held; a value `config.toml` can't take goes back, and the row says why. In the sign-in and calendar forms, ↵ in any field sends the form. Dimmed rows aren't built yet. Voice, Agents and Usage show why they are off, and Phone says when Tether isn't running.
+
+Settings › Network & Bluetooth lists the saved Wi-Fi networks (`wifi.saved`); a row opens the network's page: Join, "Join automatically" (`wifi.autojoin`, which runs `nmcli connection modify <uuid> connection.autoconnect`, since changing it over D-Bus needs the secrets too) and Forget. "Visible to others" makes the laptop discoverable (`bt.discoverable`) and turns it off again when you leave the page or close Settings; BlueZ's own 180 s timeout ends it if pocod can't.
 
 ### niri's settings
 
@@ -396,7 +442,9 @@ Commands are found by name in mixed results too, without `>`: the surfaces (Sett
 
 Apps start as niri's children through its socket. Apps that run in a terminal start with `xdg-terminal-exec`. The empty palette shows what you ran recently, kept in `~/.local/state/poco/recent.json`.
 
-The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept.
+The clipboard history lives in pocod's memory only, not in `~/.local/state` as the board says: copied passwords never reach the disk. Text that a password manager marks with `x-kde-passwordManagerHint` is never kept, unless `clipboard.skip_secrets` is off. `clipboard.keep = false` keeps no history and clears it; `clipboard.max` is how many items it holds.
+
+`palette.rows` sets how many results show before the list scrolls, and `palette.preview` the preview pane on the right, which also hides on screens under 1100 px wide.
 
 Voice, plain words, chats, agents and Bitwarden have their frontend and their ops, which answer that the backend isn't built yet.
 
@@ -429,7 +477,7 @@ The data is Unicode 17's emoji list and character names, CLDR's annotations, lib
 
 pocod owns `org.freedesktop.Notifications`. If another server (noctalia, mako) holds the name, pocod says so on stderr and runs without notifications. The history is kept in `~/.local/state/poco/notifications.json`, newest last, 200 at most.
 
-Toasts appear top right and never take focus. A single toast shows in full with its actions; more stack compact, newest on top, three at most. They leave after 6 s; critical ones stay. With do not disturb on, only critical ones show as toasts.
+Toasts appear top right and never take focus. A single toast shows in full with its actions; more stack compact, newest on top, three at most. They leave after 6 s; critical ones stay. With do not disturb on, only the kinds in `notifications.through` show as toasts: critical ones, and "alarms" (a notification whose category contains `alarm`; few apps set one). `notifications.schedule` turns do not disturb on at 22:00 and off at 07:00; switching it by hand inside those hours holds until the next change. Settings › Notifications › Per app lists the apps that have notified and mutes or unmutes each.
 
 A notification with an `inline-reply` action (KDE's extension, which Tether and chat apps use) has a reply field: clicking it gives the toast the keyboard, ↵ sends (`poco notif.reply n=12 text=…`, the app gets `NotificationReplied`), and the toast stays while you type. One with Tether's `copy-code` action shows the code big with Copy: pocod copies it, clipboard history skips it, and it's cleared from the clipboard a minute later if it's still there.
 

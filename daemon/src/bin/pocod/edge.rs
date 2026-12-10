@@ -10,10 +10,11 @@ use std::{collections::HashMap, path::PathBuf, time::Duration};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 const TICK: Duration = Duration::from_secs(10);
-/// Battery levels that notify, the last of which hibernates.
-const BATTERY_WARN: u32 = 10;
+/// Battery levels that notify, the last of which hibernates; the first is `power.warn`.
 const BATTERY_LOW: u32 = 5;
 const BATTERY_HIBERNATE: u32 = 3;
+/// "Saver below 20%" acts at this charge.
+const BATTERY_SAVER: u32 = 20;
 /// Free space on / that notifies, in bytes, and the level that clears it again.
 const DISK_WARN: u64 = 10_000_000_000;
 const DISK_LOW: u64 = 4_000_000_000;
@@ -28,6 +29,8 @@ pub struct Edge {
     /// Problem → the notification that tells it.
     ids: HashMap<String, u32>,
     battery_tier: u32,
+    /// The profile "Saver below 20%" replaced, to put back once the charger is in.
+    saver: Option<String>,
     hibernated: bool,
     disk_tier: u64,
     portal: bool,
@@ -83,9 +86,9 @@ fn clear(st: &mut State, events: &Events, problem: &str) {
     }
 }
 
-/// The tier a battery level is in, or 0 above the first.
-pub fn battery_tier(charge: u32) -> u32 {
-    [BATTERY_HIBERNATE, BATTERY_LOW, BATTERY_WARN]
+/// The tier a battery level is in, or 0 above the first, which is `warn`.
+pub fn battery_tier(charge: u32, warn: u32) -> u32 {
+    [BATTERY_HIBERNATE, BATTERY_LOW, warn]
         .into_iter()
         .find(|t| charge <= *t)
         .unwrap_or(0)
@@ -224,6 +227,43 @@ pub async fn watch(state: Shared, events: Events) {
     }
 }
 
+/// `power.saver_below`: Power saver while on battery at 20% or less, and the profile it
+/// replaced once the charger is in.
+async fn saver(st: &mut State, events: &Events, charge: Option<u32>, plugged: bool) {
+    let Some(bus) = st.system.clone() else { return };
+    if plugged {
+        if let Some(profile) = st.edge.saver.take() {
+            let _ = crate::system::power_profile(&bus, &profile).await;
+            clear(st, events, "saver");
+        }
+        return;
+    }
+    if st.config["power"]["saver_below"] != true
+        || st.edge.saver.is_some()
+        || !charge.is_some_and(|c| c <= BATTERY_SAVER)
+    {
+        return;
+    }
+    let Ok(active) = crate::system::active_profile(&bus).await else {
+        return;
+    };
+    if active == "power-saver" {
+        return;
+    }
+    if let Err(e) = crate::system::power_profile(&bus, "power-saver").await {
+        return eprintln!("pocod: power saver: {e}");
+    }
+    st.edge.saver = Some(active);
+    let n = note(
+        "battery",
+        format!("Battery at {BATTERY_SAVER}%"),
+        "Power saver is on until you plug in".into(),
+        &[],
+        1,
+    );
+    tell(st, events, "saver", n);
+}
+
 async fn battery(state: &Shared, events: &Events) {
     // Only for the session pocod serves: the headless checks share this laptop's battery,
     // backlight and logind, and must never dim or hibernate it.
@@ -232,8 +272,10 @@ async fn battery(state: &Shared, events: &Events) {
     }
     let (charge, plugged) = crate::system::power();
     let mut st = state.lock().await;
+    saver(&mut st, events, charge, plugged).await;
+    let warn = st.config["power"]["warn"].as_u64().unwrap_or(10) as u32;
     let tier = match charge {
-        Some(c) if !plugged => battery_tier(c),
+        Some(c) if !plugged => battery_tier(c, warn),
         _ => 0,
     };
     if tier == 0 {
@@ -590,10 +632,18 @@ mod tests {
 
     #[test]
     fn battery_tiers_step_down_to_hibernate() {
-        assert_eq!(battery_tier(40), 0);
-        assert_eq!(battery_tier(10), BATTERY_WARN);
-        assert_eq!(battery_tier(5), BATTERY_LOW);
-        assert_eq!(battery_tier(2), BATTERY_HIBERNATE);
+        assert_eq!(battery_tier(40, 10), 0);
+        assert_eq!(battery_tier(10, 10), 10);
+        assert_eq!(battery_tier(5, 10), BATTERY_LOW);
+        assert_eq!(battery_tier(2, 10), BATTERY_HIBERNATE);
+    }
+
+    #[test]
+    fn first_warning_follows_the_setting() {
+        assert_eq!(battery_tier(15, 10), 0);
+        assert_eq!(battery_tier(15, 15), 15);
+        assert_eq!(battery_tier(20, 20), 20);
+        assert_eq!(battery_tier(8, 15), 15);
     }
 
     #[test]

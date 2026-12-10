@@ -33,6 +33,7 @@ Scope {
     readonly property color fieldStrong: Theme.dark ? Qt.rgba(1, 1, 1, glass ? .10 : .08) : Qt.rgba(1, 1, 1, glass ? .75 : .8)
     readonly property color veil: Theme.dark ? Theme.rgba(10, 12, 18, glass ? .28 : .30) : Theme.rgba(244, 245, 248, glass ? .10 : .15)
     readonly property color clockColor: Theme.dark ? "#FFFFFF" : Theme.tok.fg
+    readonly property string notifications: Pocod.config.lock?.notifications ?? "count"
     readonly property color clockSub: Theme.dark ? Qt.rgba(1, 1, 1, .85) : Theme.tok.fgMuted
     readonly property color chipBg: Theme.dark ? Qt.rgba(1, 1, 1, glass ? .12 : .08) : Qt.rgba(1, 1, 1, .5)
 
@@ -211,7 +212,7 @@ Scope {
                     layer.enabled: true
                     layer.effect: MultiEffect {
                         blurEnabled: true
-                        blur: root.sheet ? 0.25 : 0
+                        blur: root.sheet || (Pocod.config.lock?.blur ?? false) ? 0.25 : 0
                         blurMax: 24
                     }
                 }
@@ -271,7 +272,7 @@ Scope {
                     Label {
                         id: clockLabel
 
-                        text: Qt.formatTime(Clock.now, "hh:mm")
+                        text: Clock.time(Clock.now)
                         font.pixelSize: 200
                         font.weight: Font.Light
                         font.letterSpacing: -8
@@ -287,9 +288,10 @@ Scope {
                         font.weight: Font.Medium
                         color: root.clockSub
                     }
-                    // Counts only, never message content.
+                    // `lock.notifications`: nothing, the count, or the count with the app and summary
+                    // of the three newest unread.
                     Row {
-                        visible: root.sheet && Pocod.unread > 0
+                        visible: root.sheet && Pocod.unread > 0 && root.notifications !== "hide"
                         leftPadding: 6
                         topPadding: 24
 
@@ -322,6 +324,37 @@ Scope {
                             }
                         }
                     }
+                    Column {
+                        visible: root.sheet && Pocod.unread > 0 && root.notifications === "full"
+                        leftPadding: 6
+                        topPadding: 6
+                        spacing: 10
+
+                        Repeater {
+                            model: Pocod.notifications.filter(n => n.unread).sort((a, b) => b.time - a.time).slice(0, 3)
+
+                            Column {
+                                required property var modelData
+
+                                width: 420
+                                spacing: 2
+
+                                Label {
+                                    width: parent.width
+                                    text: parent.modelData.app
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    color: root.clockSub
+                                }
+                                Label {
+                                    width: parent.width
+                                    text: parent.modelData.summary
+                                    font.pixelSize: 15
+                                    color: root.clockSub
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // At rest, a hint that a key opens the sheet.
@@ -345,7 +378,7 @@ Scope {
 
                 // Play and pause work while locked; nothing else does.
                 Rectangle {
-                    visible: Media.showing
+                    visible: Media.showing && (Pocod.config.lock?.media ?? true)
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.margins: 24

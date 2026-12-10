@@ -83,7 +83,7 @@ Scope {
             return "now";
         if (s < 3600)
             return Math.floor(s / 60) + " min";
-        return Qt.formatTime(new Date(n.time * 1000), "hh:mm");
+        return Clock.time(new Date(n.time * 1000));
     }
 
     Connections {

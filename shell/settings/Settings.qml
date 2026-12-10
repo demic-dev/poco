@@ -40,9 +40,10 @@ Scope {
     property Item searchRef: null
     property var pickerRef: null
 
-    // A Bluetooth device whose page is open, over its section.
+    // A Bluetooth device, a saved Wi-Fi network ({wifi: name}) or an online account ({goa}) whose
+    // page is open, over its section.
     property var device: null
-    readonly property var section: device ? (device.goa ? sections.account(device.goa) : sections.device(device)) : sections.all[current]
+    readonly property var section: device ? (device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : sections.device(device)) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
     // Tokens only this window uses (HSettingsGlass renderVals).
@@ -80,17 +81,31 @@ Scope {
             Pocod.call("config.unset", { key: k });
     }
 
+    // Only a different answer reaches the rows that show it.
+    function refreshSaved() {
+        Pocod.call("wifi.saved", {}, r => {
+            const items = r.items ?? null;
+            if (JSON.stringify(items) !== JSON.stringify(sections.saved))
+                sections.saved = items;
+        });
+    }
+
     function refresh() {
+        if (sections.all[current].title === "Network & Bluetooth")
+            refreshSaved();
         // Only a different answer reaches the rows that show it.
         Pocod.call("portal.allowed", {}, r => {
             if (JSON.stringify(r.items ?? []) !== JSON.stringify(sections.allowed))
                 sections.allowed = r.items ?? [];
         });
+        // A reply carries its request's id, which differs every time.
         Pocod.call("calendar.list", {}, r => {
+            delete r.id;
             if (JSON.stringify(r) !== JSON.stringify(sections.calendars))
                 sections.calendars = r;
         });
         Pocod.call("accounts.list", {}, r => {
+            delete r.id;
             if (JSON.stringify(r) !== JSON.stringify(sections.goa))
                 sections.goa = r;
         });
@@ -194,9 +209,12 @@ Scope {
     // a reply that comes back after the next switch is dropped.
     onCurrentChanged: {
         why = "";
+        sections.hideAgain();
         if (device?.address)
             Pocod.call("headphones.profiles", { address: device.address }, r => sections.headset = { current: r.current, profiles: r.profiles ?? [], mic: r.mic ?? "headset" });
         const at = current;
+        if (!device && sections.all[at].title === "Network & Bluetooth" || device?.wifi)
+            refreshSaved();
         const feature = device ? "" : sections.all[at].feature;
         if (feature)
             Pocod.call(feature + ".status", {}, r => {
@@ -252,8 +270,10 @@ Scope {
             minimumSize: Qt.size(880, 560)
             color: "transparent"
             onVisibleChanged: {
-                if (!visible)
+                if (!visible) {
+                    sections.hideAgain();
                     root.open = false;
+                }
             }
             Component.onCompleted: {
                 root.searchRef = searchField;
@@ -1008,7 +1028,7 @@ Scope {
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
                                 visible: root.device !== null && root.search === ""
-                                text: root.device?.goa ? "Back to accounts" : "Back to Bluetooth"
+                                text: root.device?.goa ? "Back to accounts" : root.device?.wifi ? "Back to Network" : "Back to Bluetooth"
                                 flat: true
                                 onClicked: root.device = null
                             }
@@ -2157,7 +2177,7 @@ Scope {
         }
         Label {
             anchors.centerIn: parent
-            text: Qt.formatDateTime(Clock.now, "ddd d MMM  HH:mm")
+            text: (Pocod.config.strip?.date ?? true ? Qt.formatDate(Clock.now, "ddd d MMM") + "  " : "") + Clock.time(Clock.now)
             font.pixelSize: 12
             font.weight: Font.DemiBold
         }
@@ -2539,7 +2559,7 @@ Scope {
         implicitHeight: Math.max(row.t === "wallpaper" ? 64 : 48, labels.implicitHeight + 16, (control.item?.implicitHeight ?? 0) + 16)
         radius: activeFocus ? 10 : 0
         color: activeFocus ? Theme.tok.selectBg : "transparent"
-        border.width: activeFocus ? 1 : 0
+        border.width: activeFocus ? (Theme.focusThick ? 2 : 1) : 0
         border.color: Theme.tok.selRing
         activeFocusOnTab: acts
         Component.onCompleted: {
