@@ -88,6 +88,11 @@ impl Niri {
                     w["is_urgent"] = body["urgent"].clone();
                 }
             }
+            "WindowFocusTimestampChanged" => {
+                if let Some(w) = self.windows.get_mut(&id(body)) {
+                    w["focus_timestamp"] = body["focus_timestamp"].clone();
+                }
+            }
             "KeyboardLayoutsChanged" => {
                 let layouts = &body["keyboard_layouts"];
                 self.layout_names = layouts["names"].as_array().cloned().unwrap_or_default();
@@ -261,6 +266,15 @@ mod tests {
         n.apply(&json!({ "WindowFocusChanged": { "id": 2 } }));
         assert_eq!(n.windows[&1]["is_focused"], false);
         assert_eq!(n.windows[&2]["is_focused"], true);
+    }
+
+    #[test]
+    fn the_focus_timestamp_follows_its_event() {
+        let mut n = Niri::default();
+        n.apply(&json!({ "WindowsChanged": { "windows": [{ "id": 1 }] } }));
+        assert!(n.apply(&json!({ "WindowFocusTimestampChanged": {
+            "id": 1, "focus_timestamp": { "secs": 5, "nanos": 7 } } })));
+        assert_eq!(n.windows[&1]["focus_timestamp"]["secs"], 5);
     }
 
     #[test]

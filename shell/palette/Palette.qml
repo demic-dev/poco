@@ -44,6 +44,23 @@ PanelWindow {
     readonly property color selRing: Qt.alpha(Theme.tok.accent, glass ? .55 : .5)
     readonly property color tint: glass ? Qt.alpha(Theme.tok.accent, Theme.dark ? .2 : .12) : (Theme.dark ? Qt.rgba(1, 1, 1, .07) : Theme.rgba(20, 22, 28, .05))
 
+    // Opened by Alt+Tab (the "Palette" window switcher): releasing Alt focuses the selected window.
+    property bool switching: false
+
+    onOpenChanged: if (!open)
+        switching = false
+
+    // Alt+Tab opens on the previous window, Alt+Shift+Tab on the oldest; each press after that moves on.
+    function switchStep(by) {
+        if (!open || !switching) {
+            show("find");
+            switching = true;
+            selected = by > 0 ? Math.min(1, rows.length - 1) : rows.length - 1;
+            return;
+        }
+        selected = (selected + by + rows.length) % rows.length;
+    }
+
     function show(mode) {
         if (open && root.mode === (mode || "all")) {
             open = false;
@@ -180,7 +197,10 @@ PanelWindow {
 
         function onEvent(msg) {
             if (msg.event === "ui" && msg.surface === "palette") {
-                root.show(msg.mode);
+                if (msg.switch)
+                    root.switchStep(msg.switch);
+                else
+                    root.show(msg.mode);
                 if (msg.mode === "activity" && (msg.key || msg.pid))
                     activity.reset(msg.key, msg.pid);
                 if (msg.mode === "services" && msg.unit)
@@ -381,6 +401,8 @@ PanelWindow {
                                 }
                                 onTextChanged: {
                                     root.selected = 0;
+                                    if (text !== "")
+                                        root.switching = false;
                                     if (root.mode === "all" && !providers.step) {
                                         const m = providers.off.includes(text[0]) ? null : root.prefixes[text[0]];
                                         const word = /^(\S+) $/.exec(text);
@@ -418,6 +440,8 @@ PanelWindow {
                                 }
 
                                 Keys.onReleased: event => {
+                                    if (root.switching && event.key === Qt.Key_Alt)
+                                        root.run(root.current, false);
                                     if (root.mode === "chars")
                                         chars.release(event);
                                 }

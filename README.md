@@ -134,7 +134,7 @@ hide_still = 1     # and after this many seconds still; 0 for never
 
 [windows]
 hot_corner = true  # the top-left corner opens niri's overview
-switcher = "alt"   # niri's Alt+Tab switcher: "alt" (Alt+Tab and Mod+Tab), "mod" (Mod+Tab only) or "off"
+switcher = "alt"   # niri's Alt+Tab switcher: "alt" (Alt+Tab and Mod+Tab), "mod" (Mod+Tab only), "palette" (Alt+Tab opens the palette's window list) or "off"
 
 [keys]             # poco's shortcuts, by id (Settings › Shortcuts lists them); only the ones you changed
 palette = "Mod+Space"  # niri's names for the keys; "" removes the shortcut

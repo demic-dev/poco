@@ -965,7 +965,7 @@ QtObject {
         { group: "INPUT", icon: "region", title: "Workspaces & windows", cap: "niri draws the windows; these rows edit your config.kdl, and niri reloads it at once. Make permanent commits it with poco's settings.", cols: [[
                 grp("Overview and switching", [
                     sw("Hot corner", "windows.hot_corner", "The top-left corner opens the overview"),
-                    seg("Window switcher", "windows.switcher", [["Alt+Tab", "alt"], ["Mod+Tab", "mod"], ["Off", "off"]], "Mod+Tab leaves Alt+Tab to apps")
+                    seg("Window switcher", "windows.switcher", [["Alt+Tab", "alt"], ["Mod+Tab", "mod"], ["Palette", "palette"], ["Off", "off"]], "Mod+Tab leaves Alt+Tab to apps; Palette lists windows by title")
                 ]),
                 ...root.niriNote,
                 grp("Windows", [

@@ -325,7 +325,7 @@ pub struct NiriOptions<'a> {
     /// The top-left corner opens the overview.
     pub hot_corner: bool,
     /// Which modifier opens the Alt+Tab switcher: "alt" (niri's own binds, Alt and Mod),
-    /// "mod" (Mod only, so apps get Alt+Tab) or "off".
+    /// "mod" (Mod only, so apps get Alt+Tab), "palette" (Alt+Tab opens the palette's windows) or "off".
     pub switcher: &'a str,
     /// The pointer's size in pixels; niri hides it while typing, and after this many seconds
     /// still (0 for never).
@@ -371,7 +371,7 @@ pub fn niri(p: &Palette, o: &NiriOptions) -> String {
     };
     // A binds block replaces all of niri's own switcher binds, so "mod" lists Mod's again.
     let switcher = match o.switcher {
-        "off" => "recent-windows {\n    off\n}\n".to_string(),
+        "off" | "palette" => "recent-windows {\n    off\n}\n".to_string(),
         _ => format!(
             "// niri's own binds open the switcher unless a binds block below replaces them. With\n\
 // max-scale 1 the height limit wins for almost every window, so the previews share one height.\n\
@@ -387,6 +387,21 @@ recent-windows {{\n    open-delay-ms 150\n    highlight {{\n        active-color
                 ""
             },
         ),
+    };
+    // niri rejects a config that binds a combo twice, so a combo the user's [keys] took is left out.
+    let palette_switcher = if o.switcher == "palette" {
+        let taken: Vec<String> = crate::keys::KEYS
+            .iter()
+            .filter_map(|k| crate::keys::combo(o.keys, k))
+            .map(|c| crate::keys::normalize(&c))
+            .collect();
+        [("Alt+Tab", 1), ("Alt+Shift+Tab", -1)]
+            .iter()
+            .filter(|(c, _)| !taken.contains(&crate::keys::normalize(c)))
+            .map(|(c, by)| format!("    {c} {{ spawn \"poco\" \"ui\" \"surface=palette\" \"mode=find\" \"switch={by}\"; }}\n"))
+            .collect::<String>()
+    } else {
+        String::new()
     };
     let animations = if motion == "full" {
         "animations {\n    window-open { duration-ms 160; curve \"ease-out-expo\"; }\n    window-close { duration-ms 100; curve \"ease-out-quad\"; }\n    workspace-switch { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    horizontal-view-movement { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    window-movement { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n    overview-open-close { spring damping-ratio=1.0 stiffness=800 epsilon=0.0001; }\n}\n"
@@ -435,7 +450,7 @@ binds {{\n{binds}}}\n\nswitch-events {{\n    lid-close {{ spawn \"poco\" \"lid.c
         hot_corners = hot_corners,
         switcher = switcher,
         saturation = if skin == "glass" { "1.5" } else { "1.1" },
-        binds = crate::keys::binds(o.keys),
+        binds = crate::keys::binds(o.keys) + &palette_switcher,
     )
 }
 
@@ -506,6 +521,33 @@ mod tests {
             },
         );
         assert!(off.contains("recent-windows {\n    off\n}"));
+    }
+
+    #[test]
+    fn the_palette_switcher_turns_niri_s_off_and_binds_alt_tab() {
+        let p = palette("calm", true, "");
+        let kdl = niri(
+            &p,
+            &NiriOptions {
+                switcher: "palette",
+                ..opts("calm", "full")
+            },
+        );
+        assert!(kdl.contains("recent-windows {\n    off\n}"));
+        assert!(kdl.contains(
+            "Alt+Tab { spawn \"poco\" \"ui\" \"surface=palette\" \"mode=find\" \"switch=1\"; }"
+        ));
+        assert!(kdl.contains("Alt+Shift+Tab { spawn \"poco\" \"ui\" \"surface=palette\" \"mode=find\" \"switch=-1\"; }"));
+        let taken = niri(
+            &p,
+            &NiriOptions {
+                switcher: "palette",
+                keys: &serde_json::json!({ "dnd": "alt+tab" }),
+                ..opts("calm", "full")
+            },
+        );
+        assert!(!taken.contains("\"switch=1\""));
+        assert!(taken.contains("\"switch=-1\""));
     }
 
     #[test]

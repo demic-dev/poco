@@ -10,6 +10,7 @@ import qs.kit
 // brightness, keyboard backlight, the track) and goes soon after. Muted keeps the level, in grey.
 // Media keys come as `poco ui surface=media do=toggle|next|prev`. A headset connecting shows
 // here too (board HHeadphones' peek, drawn as the OSD): its name, where the sound is, its battery.
+// A keyboard layout switch shows the new layout's name, in the headset's shape.
 PanelWindow {
     id: root
 
@@ -21,6 +22,10 @@ PanelWindow {
     property string media: ""
     // The headset that just connected, shown for 3 s.
     property var headset: null
+    // The keyboard layout that was just switched to, shown for 1.5 s.
+    property string layout: ""
+    // The layouts of the last niri event, to tell a switch from a change of the list.
+    property var lastLayouts: null
     // The level pill's width (icon 22, track 200, value 30, gaps 14, padding 16), which every
     // OSD shares.
     readonly property int pillWidth: 312
@@ -35,6 +40,7 @@ PanelWindow {
         root.muted = muted;
         media = "";
         headset = null;
+        layout = "";
         showing = true;
         hold.interval = Theme.tok.osdHold;
         hold.restart();
@@ -43,6 +49,16 @@ PanelWindow {
     function showMedia(what) {
         media = what;
         headset = null;
+        layout = "";
+        showing = true;
+        hold.interval = 1500;
+        hold.restart();
+    }
+
+    function showLayout(name) {
+        media = "";
+        headset = null;
+        layout = name;
         showing = true;
         hold.interval = 1500;
         hold.restart();
@@ -80,6 +96,7 @@ PanelWindow {
                 if (!modelData.connected || !(modelData.icon ?? "").startsWith("audio"))
                     return;
                 root.media = "";
+                root.layout = "";
                 root.headset = modelData;
                 root.showing = true;
                 hold.interval = 3000;
@@ -108,7 +125,13 @@ PanelWindow {
         function onEvent(msg) {
             if (msg.event === "osd")
                 root.show(msg.icon, msg.level, msg.muted ?? false);
-            else if (msg.event === "ui" && msg.surface === "media" && Media.active) {
+            else if (msg.event === "niri" && msg.layouts) {
+                const last = root.lastLayouts;
+                root.lastLayouts = msg.layouts;
+                const name = msg.layouts.names[msg.layouts.current] ?? "";
+                if (last !== null && name !== "" && JSON.stringify(last.names) === JSON.stringify(msg.layouts.names) && last.current !== msg.layouts.current)
+                    root.showLayout(name);
+            } else if (msg.event === "ui" && msg.surface === "media" && Media.active) {
                 Media.act(msg.do ?? "toggle");
                 root.showMedia(msg.do ?? "toggle");
             }
@@ -245,7 +268,7 @@ PanelWindow {
             readonly property var pods: root.headset && Pocod.phone.airpods.address && Pocod.phone.airpods.address.toLowerCase() === root.headset.address.toLowerCase() ? Pocod.phone.airpods : null
             readonly property int low: pods ? Math.min(...[pods.left, pods.right].filter(l => l >= 0), 100) : battery
 
-            visible: root.media === "" && root.headset !== null
+            visible: root.media === "" && root.headset !== null && root.layout === ""
             x: 16
             width: root.pillWidth - 32
             anchors.verticalCenter: parent.verticalCenter
@@ -289,10 +312,45 @@ PanelWindow {
             }
         }
 
+        // The keyboard layout: its icon, its name over what it is.
+        Row {
+            id: layoutRow
+
+            visible: root.media === "" && root.layout !== ""
+            x: 16
+            width: root.pillWidth - 32
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 14
+
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "keyboard"
+                size: 22
+                color: Theme.tok.fg
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 22 - 14
+
+                Label {
+                    width: parent.width
+                    text: root.layout
+                    font.pixelSize: Theme.fs(14)
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    width: parent.width
+                    text: "Keyboard layout"
+                    font.pixelSize: Theme.fs(12)
+                    color: Theme.tok.fgFaint
+                }
+            }
+        }
+
         Row {
             id: row
 
-            visible: root.media === "" && root.headset === null
+            visible: root.media === "" && root.headset === null && root.layout === ""
             x: 16
             anchors.verticalCenter: parent.verticalCenter
             spacing: 14

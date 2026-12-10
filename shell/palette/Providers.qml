@@ -198,7 +198,7 @@ Item {
         };
     }
 
-    // niri's windows, with the workspace each is on; without niri (headless), the toplevels.
+    // niri's windows, most recently focused first, with the workspace each is on; without niri (headless), the toplevels.
     function windowRows() {
         const niri = Pocod.niri;
         if (niri.windows.length === 0)
@@ -213,7 +213,8 @@ Item {
                         actions: [{ label: "Go there", key: "↵" }, { label: "Close", key: "ctrl+↵" }]
                     }));
         const act = action => () => Pocod.call("niri.action", { action: action });
-        return niri.windows.map(w => {
+        const recent = (a, b) => (b.focus_timestamp?.secs ?? -1) - (a.focus_timestamp?.secs ?? -1) || (b.focus_timestamp?.nanos ?? 0) - (a.focus_timestamp?.nanos ?? 0);
+        return niri.windows.slice().sort(recent).map(w => {
             const ws = niri.workspaces.find(s => s.id === w.workspace_id);
             const place = !ws ? "" : w.is_floating ? `floating on workspace ${ws.idx}` : ws.name ? `${ws.name} (workspace ${ws.idx})` : `workspace ${ws.idx}`;
             const app = DesktopEntries.heuristicLookup(w.app_id ?? "")?.name ?? w.app_id ?? "";
@@ -395,7 +396,7 @@ Item {
         if (mode === "cmd")
             return ranked(commands().concat(settingRows(q, config)), q, recent);
         if (mode === "find")
-            return ranked(windowRows(), q, recent);
+            return ranked(windowRows(), q, q === "" ? [] : recent);
         if (mode === "apps")
             return q === "" ? byName(appRows()) : ranked(appRows(), q, recent);
         if (mode === "notif")

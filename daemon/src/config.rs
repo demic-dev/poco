@@ -166,7 +166,7 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("capture.format", &["png", "jpg"]),
     ("capture.video", &["mp4", "webm", "gif"]),
     ("strip.mode", &["hidden", "events", "always"]),
-    ("windows.switcher", &["alt", "mod", "off"]),
+    ("windows.switcher", &["alt", "mod", "palette", "off"]),
     ("region.clock", &["24", "12"]),
     ("region.week", &["mon", "sun", "sat"]),
     ("lock.notifications", &["hide", "count", "full"]),

@@ -30,7 +30,10 @@ PanelWindow {
     readonly property bool volumeShown: open === "controls" && controls.showsVolume || open === "section" && section.showsVolume
     // Kept shown while a window that opened from it is open (the player, from its chip).
     property bool held: false
-    readonly property bool shown: mode === "always" || peeking || held || open !== "" || Inspect.on
+    // A focused fullscreen window on this screen hides the strip as "Never" does: niri draws the
+    // overlay layer over it.
+    readonly property bool fullscreen: (ToplevelManager.activeToplevel?.fullscreen ?? false) && (ToplevelManager.activeToplevel?.screens ?? []).includes(screen)
+    readonly property bool shown: mode === "always" && !fullscreen || peeking || held || open !== "" || Inspect.on
     // The panel's columns share its width in these parts, notifications widest.
     readonly property var weights: [1.6, 0.95, 0.9]
     readonly property real weightSum: weights[0] + weights[1] + weights[2]
