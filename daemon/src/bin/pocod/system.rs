@@ -537,6 +537,27 @@ pub fn power() -> (Option<u32>, bool) {
     (charge, plugged || charge.is_none())
 }
 
+/// Whether pocod serves a niri session. The headless checks share this laptop's battery,
+/// backlight and logind, and must never change them, so writers to the system wait for this.
+pub fn in_session() -> bool {
+    std::env::var_os("NIRI_SOCKET").is_some()
+}
+
+/// The first battery under `root` (`/sys/class/power_supply`) that has a charge limit.
+pub fn charge_limit_file(root: &Path) -> Option<PathBuf> {
+    let mut batteries: Vec<PathBuf> = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| std::fs::read_to_string(p.join("type")).is_ok_and(|t| t.trim() == "Battery"))
+        .collect();
+    batteries.sort();
+    batteries
+        .into_iter()
+        .map(|p| p.join("charge_control_end_threshold"))
+        .find(|f| f.exists())
+}
+
 /// The programs holding a camera open, by name. Browsers mostly open it over V4L2, never
 /// through PipeWire; for the apps that do use PipeWire it is pipewire holding it, and the
 /// shell names those from PipeWire's links. A camera is a /dev/video* device that udev marks
@@ -607,6 +628,29 @@ pub fn hottest() -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_charge_limit_file_is_the_batterys_not_the_chargers() {
+        let root = std::env::temp_dir().join(format!("poco-supply-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (name, kind, limit) in [
+            ("ADP1", "Mains", true),
+            ("BAT0", "Battery", true),
+            ("BAT1", "Battery", false),
+        ] {
+            let dir = root.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("type"), format!("{kind}\n")).unwrap();
+            if limit {
+                std::fs::write(dir.join("charge_control_end_threshold"), "100\n").unwrap();
+            }
+        }
+        let found = charge_limit_file(&root);
+        assert_eq!(found, Some(root.join("BAT0/charge_control_end_threshold")));
+        std::fs::remove_file(root.join("BAT0/charge_control_end_threshold")).unwrap();
+        assert_eq!(charge_limit_file(&root), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_wpctl_volume_line_reads_as_a_level_and_a_mute() {

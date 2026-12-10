@@ -10,7 +10,8 @@ import qs.kit
 // key slides a sheet up from the bottom edge and is typed into the field. ↵ unlocks, Esc
 // clears then hides, a second Esc blanks the display. Also the idle timers: lock after
 // idle.lock seconds unless Espresso is on with espresso.lock off; after idle.suspend, suspend
-// unless Espresso is on, or turn the displays off while something plays.
+// unless Espresso is on, or turn the displays off while something plays. The screen dims
+// after idle.dim seconds, locked or not, and comes back on the first input.
 Scope {
     id: root
 
@@ -127,6 +128,13 @@ Scope {
         respectInhibitors: true
         onIsIdleChanged: if (isIdle)
             root.lock()
+    }
+
+    IdleMonitor {
+        enabled: (Pocod.config.idle?.dim ?? 120) > 0 && Pocod.controls.espresso.mode === 0
+        timeout: Pocod.config.idle?.dim ?? 120
+        respectInhibitors: true
+        onIsIdleChanged: Pocod.call("brightness.dim", { on: isIdle })
     }
 
     // Espresso keeps the laptop awake: it never suspends. Neither does it while something

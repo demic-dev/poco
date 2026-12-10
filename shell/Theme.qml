@@ -10,6 +10,9 @@ Singleton {
     readonly property string skin: Pocod.config.appearance?.skin ?? "calm"
     readonly property string themeSetting: Pocod.config.appearance?.theme ?? "auto"
     readonly property string accentSetting: Pocod.config.appearance?.accent ?? ""
+    // Appearance › Interface font and Monospace font; "" is the skin's own.
+    readonly property string fontSetting: Pocod.config.appearance?.font ?? ""
+    readonly property string monoSetting: Pocod.config.appearance?.mono ?? ""
     // The Motion setting, or "off" while the machine is busy.
     readonly property string motion: Pocod.busy ? "off" : (Pocod.config.appearance?.motion ?? "full")
     // Keycaps: "pc" names the keys (Super, Alt, Ctrl), "mac" draws their symbols (⌘ ⌥ ⌃).
@@ -21,7 +24,7 @@ Singleton {
     readonly property int minuteOfDay: Clock.hours * 60 + Clock.minutes
     readonly property bool dark: themeSetting === "dark" || (themeSetting === "auto" && (minuteOfDay < 7 * 60 || minuteOfDay >= 19 * 60 + 30))
 
-    readonly property var tok: resolve(skin, dark ? "dark" : "light", accentSetting)
+    readonly property var tok: resolve(skin, dark ? "dark" : "light", accentSetting, fontSetting, monoSetting)
 
     // The languages the palette and Settings name: ISO 639-1, ISO 639-3 (FreeDict's) and the name.
     readonly property var languages: [["it", "ita", "Italian"], ["en", "eng", "English"], ["de", "deu", "German"], ["fr", "fra", "French"], ["es", "spa", "Spanish"], ["da", "dan", "Danish"]]
@@ -45,7 +48,7 @@ Singleton {
         return Qt.rgba(r / 255, g / 255, b / 255, a);
     }
 
-    function resolve(skin, theme, accent) {
+    function resolve(skin, theme, accent, font, mono) {
         const shared = {
             fontUi: "Manrope",
             fontMono: "JetBrains Mono",
@@ -129,6 +132,10 @@ Singleton {
         const t = Object.assign({}, shared, skins[skin], themes[skin + "." + theme]);
         if (accent !== "")
             t.accent = accent;
+        if (font)
+            t.fontUi = font;
+        if (mono)
+            t.fontMono = mono;
         // Glass selects with the accent; Calm never puts colour behind text.
         if (t.selectAlpha !== undefined)
             t.selectBg = Qt.alpha(t.accent, t.selectAlpha);

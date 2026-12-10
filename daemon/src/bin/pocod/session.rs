@@ -11,6 +11,50 @@ use zbus::{Connection, Proxy, zvariant::OwnedFd};
 /// How long sleep waits for the lock screen before going ahead anyway.
 const LOCK_BEFORE_SLEEP: Duration = Duration::from_secs(2);
 
+/// Blocks for logind while poco is the one that answers the power key and the lid. Held only
+/// in a niri session, like every writer here, so the headless checks never take them.
+#[derive(Default)]
+pub struct Inhibitors {
+    key: Option<OwnedFd>,
+    lid: Option<OwnedFd>,
+}
+
+/// The lid is left to logind only when it should suspend, which logind does by itself.
+fn lid_inhibit(setting: &str) -> bool {
+    setting != "suspend"
+}
+
+/// Takes and drops the inhibitors the config asks for.
+pub async fn apply_config(st: &mut crate::State) {
+    if !crate::system::in_session() {
+        return;
+    }
+    let Some(bus) = st.system.clone() else {
+        return;
+    };
+    let Ok(manager) = logind(&bus).await else {
+        return;
+    };
+    let hold = |what: &'static str| {
+        let manager = manager.clone();
+        async move {
+            manager
+                .call::<_, _, OwnedFd>("Inhibit", &(what, "poco", "poco answers it", "block"))
+                .await
+                .ok()
+        }
+    };
+    if st.inhibitors.key.is_none() {
+        st.inhibitors.key = hold("handle-power-key").await;
+    }
+    let lid = lid_inhibit(st.config["power"]["lid"].as_str().unwrap_or("suspend"));
+    match (lid, st.inhibitors.lid.is_some()) {
+        (true, false) => st.inhibitors.lid = hold("handle-lid-switch").await,
+        (false, true) => st.inhibitors.lid = None,
+        _ => {}
+    }
+}
+
 async fn logind(bus: &Connection) -> zbus::Result<Proxy<'static>> {
     Proxy::new(
         bus,
@@ -46,6 +90,28 @@ async fn keyboard() -> Value {
     json!({ "layout": layout.map(|l| l.chars().take(2).collect::<String>().to_uppercase()), "caps": caps })
 }
 
+async fn power(bus: Option<Connection>, method: &str, interactive: bool) -> Result<Value, String> {
+    let manager = logind(&bus.ok_or("no system bus")?)
+        .await
+        .map_err(|e| e.to_string())?;
+    manager
+        .call::<_, _, ()>(method, &(interactive,))
+        .await
+        .map(|()| json!({ "ok": true }))
+        .map_err(|e| e.to_string())
+}
+
+/// On a dock or an external screen the lid closes without meaning "leave".
+async fn docked(bus: Option<Connection>) -> bool {
+    let Some(bus) = bus else {
+        return false;
+    };
+    match logind(&bus).await {
+        Ok(manager) => manager.get_property("Docked").await.unwrap_or(false),
+        Err(_) => false,
+    }
+}
+
 /// Handles a session op, or returns None when `op` isn't one.
 pub async fn handle(
     op: &str,
@@ -69,24 +135,39 @@ pub async fn handle(
             }
             Ok(json!({ "ok": true }))
         }
-        "session.suspend" | "session.reboot" | "session.poweroff" => match bus {
-            Some(bus) => {
-                let method = match op {
-                    "session.suspend" => "Suspend",
-                    "session.reboot" => "Reboot",
-                    _ => "PowerOff",
-                };
-                match logind(&bus).await {
-                    Ok(manager) => manager
-                        .call::<_, _, ()>(method, &(false,))
-                        .await
-                        .map(|()| json!({ "ok": true }))
-                        .map_err(|e| e.to_string()),
-                    Err(e) => Err(e.to_string()),
+        "session.suspend" | "session.reboot" | "session.poweroff" => {
+            let method = match op {
+                "session.suspend" => "Suspend",
+                "session.reboot" => "Reboot",
+                _ => "PowerOff",
+            };
+            power(bus, method, false).await
+        }
+        // niri's XF86PowerOff bind. What it does is the Power button setting.
+        "power.button" if crate::system::in_session() => {
+            let button = state.lock().await.config["power"]["button"]
+                .as_str()
+                .unwrap_or("session")
+                .to_string();
+            match button.as_str() {
+                "session" => {
+                    let _ = events.send(json!({ "event": "ui", "surface": "session" }).to_string());
+                    Ok(json!({ "ok": true }))
                 }
+                "suspend" => power(bus, "Suspend", false).await,
+                "off" => power(bus, "PowerOff", true).await,
+                _ => Ok(json!({ "ok": true })),
             }
-            None => Err("no system bus".into()),
-        },
+        }
+        // niri's lid-close switch event. logind suspends by itself unless poco holds the lid.
+        "lid.close" if crate::system::in_session() => {
+            let lock = state.lock().await.config["power"]["lid"] == "lock";
+            if lock && !docked(bus).await {
+                let _ = events.send(json!({ "event": "ui", "surface": "lock" }).to_string());
+            }
+            Ok(json!({ "ok": true }))
+        }
+        "power.button" | "lid.close" => Ok(json!({ "ok": true })),
         "session.logout" => crate::niri::action(json!({ "Quit": { "skip_confirmation": true } }))
             .await
             .map(|()| json!({ "ok": true })),
@@ -166,4 +247,16 @@ pub async fn watch(state: Shared, events: Events, locked: std::sync::Arc<Notify>
         Some(())
     };
     tokio::join!(lock, sleep);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_suspend_leaves_the_lid_to_logind() {
+        assert!(!lid_inhibit("suspend"));
+        assert!(lid_inhibit("lock"));
+        assert!(lid_inhibit("nothing"));
+    }
 }

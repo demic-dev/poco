@@ -24,7 +24,7 @@ async fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// The repo holding the config folder, and what Make permanent covers inside it: the folder,
-/// and niri's config.kdl when it lives in the same repo.
+/// and niri's config.kdl, mimeapps.list and xdg-terminals.list when they live in the same repo.
 async fn place(config_dir: &Path) -> Option<(PathBuf, Vec<String>)> {
     let dir = std::fs::canonicalize(config_dir).ok()?;
     let top = PathBuf::from(git(&dir, &["rev-parse", "--show-toplevel"]).await.ok()?);
@@ -34,13 +34,17 @@ async fn place(config_dir: &Path) -> Option<(PathBuf, Vec<String>)> {
     } else {
         inside
     }];
-    if let Some(kdl) = crate::niri_config::file()
-        && let Some(kdl_dir) = kdl.parent()
-        && let Ok(kdl_top) = git(kdl_dir, &["rev-parse", "--show-toplevel"]).await
-        && Path::new(&kdl_top) == top
-        && let Ok(inside) = kdl.strip_prefix(&top)
-    {
-        paths.push(inside.to_string_lossy().into_owned());
+    let outside = crate::niri_config::file()
+        .into_iter()
+        .chain(crate::apps::files());
+    for file in outside {
+        if let Some(dir) = file.parent()
+            && let Ok(file_top) = git(dir, &["rev-parse", "--show-toplevel"]).await
+            && Path::new(&file_top) == top
+            && let Ok(inside) = file.strip_prefix(&top)
+        {
+            paths.push(inside.to_string_lossy().into_owned());
+        }
     }
     Some((top, paths))
 }
@@ -69,7 +73,11 @@ async fn status(repo: &Path, paths: &[String]) -> Value {
     let mut names = Vec::new();
     for file in &files {
         let name = file.rsplit('/').next().unwrap_or(file);
-        let parsed = if name == "config.toml" || name == "config.kdl" {
+        let parsed = if name == "mimeapps.list" {
+            Some(vec!["default apps".to_string()])
+        } else if name == "xdg-terminals.list" {
+            Some(vec!["terminal".to_string()])
+        } else if name == "config.toml" || name == "config.kdl" {
             let old = git(repo, &["show", &format!("HEAD:{file}")])
                 .await
                 .unwrap_or_default();

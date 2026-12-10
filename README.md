@@ -26,7 +26,7 @@ shot toast.png 'notify-send hello' 'poco config.set key=appearance.theme value=d
 
 A shell run from a checkout instead of the Nix store marks itself: a red dot and `dev <folder>` (the worktree's name) in the strip, the Controls column, the palette's footer and the Settings title bar.
 
-The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`), `.#cursors` (the pointer theme, named `poco`, in calm's colours), `.#poco-cursors` (the script that renders it from `cursors/` in any colours) and `.#manrope`, the interface font, which nixpkgs no longer ships.
+The packages are `.#pocod` (both binaries), `.#poco-shell` (Quickshell with this config), `.#chars` (the character data pocod reads from `$POCO_CHARS`), `.#cursors` (the pointer theme, named `poco`, in calm's colours), `.#poco-cursors` (the script that renders it from `cursors/` in any colours) and `.#manrope`, the interface font, which nixpkgs no longer ships. pocod's wrapper sets `POCO_XKB` (xkeyboard-config's `base.lst`, the layout names), as it sets `POCO_CHARS`; the dev shell sets it too.
 
 ## System dialogs
 
@@ -90,6 +90,8 @@ accent = ""        # "#RRGGBB", or "" for the skin's own
 motion = "full"    # "full", "reduced" or "off"
 wallpaper = ""     # a path, or "" for blooms
 keys = "pc"        # keycaps: "pc" (Super, Alt, Ctrl) or "mac" (⌘ ⌥ ⌃)
+font = ""          # the interface font's family, or "" for the skin's Manrope
+mono = ""          # the monospace font's family, or "" for JetBrains Mono
 
 [palette]
 off = []           # built-in providers to leave out, by prefix: ["cb", "!"]
@@ -134,6 +136,7 @@ lock = true        # the screen still locks when idle while Espresso is on
 [idle]
 lock = 300         # seconds idle before the lock screen; 0 for never
 suspend = 600      # before suspending, unless Espresso is on or something plays; 0 for never
+dim = 120          # the screen dims to 30 % of its level after this many idle seconds; 0 for never
 
 [characters]
 skin_tone = "none" # emoji skin tone: "none", "light", "medium-light", "medium", "medium-dark" or "dark"
@@ -183,6 +186,9 @@ skip_secrets = true # what a password manager marks secret is never kept
 [power]
 saver_below = false # Power saver at 20 % on battery, back when plugged in
 warn = 10          # the first battery warning: 10, 15 or 20 percent
+lid = "suspend"    # closing the lid: "suspend", "lock" or "nothing"
+button = "session" # the power button: "session" (the menu), "suspend", "off" or "nothing"
+limit = false      # stop charging at 80 %, on a battery that has a limit
 
 [lock]
 on_suspend = true  # lock before the laptop sleeps
@@ -331,9 +337,24 @@ pocod plays freedesktop event sounds with `pw-play`, at `sound.volume` of the sy
 
 Settings › Network & Bluetooth lists the saved Wi-Fi networks (`wifi.saved`); a row opens the network's page: Join, "Join automatically" (`wifi.autojoin`, which runs `nmcli connection modify <uuid> connection.autoconnect`, since changing it over D-Bus needs the secrets too) and Forget. "Visible to others" makes the laptop discoverable (`bt.discoverable`) and turns it off again when you leave the page or close Settings; BlueZ's own 180 s timeout ends it if pocod can't.
 
+A choice from a list (a font, a layout, a time zone, a default app) opens its own page: ↑↓ move, ↵ chooses and goes back, Esc goes back, and a long list has a search field that takes the keys first (↓ moves into the list). Region & language › Time zone asks timedated, which asks for your password through poco's agent; it refuses when NixOS sets `time.timeZone`. Language and Formats show `LANG` and `LC_TIME`, which NixOS sets. Updates & about › Your config has Export (a `.tar.gz` of `~/.config/poco`, `override/` included, through poco's own save dialog, in Downloads), Import (an archive whose `config.toml` loads; it unpacks over the folder, deletes nothing, and the folder is backed up first) and Reset (the first press asks, the second empties `config.toml` down to its comments; providers, scripts and rules stay). Backups go to `~/.local/state/poco/backup-<unix time>.tar.gz`.
+
+Power › Lid closed and Power button work through niri: `poco.kdl` binds `XF86PowerOff` (`poco power.button`) and a `lid-close` switch event (`poco lid.close`), and while a niri session runs, pocod holds logind's `handle-power-key` inhibitor, and `handle-lid-switch` unless the lid is set to suspend, which logind does itself. A docked laptop (logind's `Docked`) isn't locked by the lid. "Stop charging at 80%" writes `charge_control_end_threshold` of the first battery that has one; the file is root-only, so NixOS gives the `users` group write access with a udev rule (`services.udev.extraRules` in the host's hardware module), and the row says when the write is refused or the battery has no limit.
+
+### Default apps
+
+Settings › Default apps sets what opens files and links: Terminal (`xdg-terminals.list`, first line), Browser, Files, Text editor, Mail, Images, Video and PDF (`mimeapps.list`, `[Default Applications]`). Each row lists the apps whose `.desktop` file names the row's type, from `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`. pocod writes the files in `$XDG_CONFIG_HOME` through their links, with a temp file renamed over the target, since `xdg-mime` replaces a link with a plain file. A link into the Nix store can't be written: the page says so. Link both files out of the store, as for `config.kdl`:
+
+```nix
+xdg.configFile."mimeapps.list".source =
+  config.lib.file.mkOutOfStoreSymlink "/home/me/nixos/modules/desktop/mimeapps.list";
+```
+
+Make permanent covers both files when they live in the same repo as `~/.config/poco`, and names them `default apps` and `terminal`. The "Always" choice of the app chooser dialog writes the same file.
+
 ### niri's settings
 
-Some rows edit niri's own `config.kdl` in place, through pocod's `niri.set` op: Keyboard (repeat delay and rate, Compose key, Caps Lock, Num Lock, a layout per window), Mouse & touchpad (speed, acceleration, tap, natural scrolling, left-handed, right click, off while typing) and Workspaces & windows (corner radius, gaps, focus ring, centering, focus follows mouse). pocod changes only the line of that setting and keeps every other byte, comment and blank line, checks the result with `niri validate`, and then renames it over the file, so niri reloads it at once and a refused change leaves the file alone: the row shows niri's own message. A setting the file doesn't mention shows niri's default, and an `off` or `false` removes its line. Sliders write when you let go. mod+z undoes these changes too.
+Some rows edit niri's own `config.kdl` in place, through pocod's `niri.set` op: Keyboard (repeat delay and rate, Compose key, Caps Lock, Num Lock, a layout per window, the layouts: `input keyboard xkb layout`, switched with mod+shift+space, which `poco.kdl` binds to `switch-layout "next"`; names come from xkeyboard-config's `base.lst`, in `$POCO_XKB`; refused when the file sets `variant`), Mouse & touchpad (speed, acceleration, tap, natural scrolling, left-handed, right click, off while typing) and Workspaces & windows (corner radius, gaps, focus ring, centering, focus follows mouse). pocod changes only the line of that setting and keeps every other byte, comment and blank line, checks the result with `niri validate`, and then renames it over the file, so niri reloads it at once and a refused change leaves the file alone: the row shows niri's own message. A setting the file doesn't mention shows niri's default, and an `off` or `false` removes its line. Sliders write when you let go. mod+z undoes these changes too.
 
 The file is the one at `$NIRI_CONFIG`, else `$XDG_CONFIG_HOME/niri/config.kdl`, followed through links. When it can't be written, the rows show the reason in a note and refuse a change: "In the Nix store: link config.kdl out of the store to change it here" (a Home Manager `xdg.configFile` copy), "niri has no config.kdl" (poco won't create one: it would replace niri's built-in config and its binds), or the folder is read-only. To edit it from Settings, link the file to your checkout, as `~/.config/poco` is:
 

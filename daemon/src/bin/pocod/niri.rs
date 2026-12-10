@@ -19,6 +19,8 @@ pub struct Niri {
     windows: BTreeMap<u64, Value>,
     workspaces: BTreeMap<u64, Value>,
     overview: bool,
+    layout_names: Vec<Value>,
+    layout_current: u64,
     /// Output name → "make model", for the card when one goes.
     pub outputs: BTreeMap<String, String>,
 }
@@ -30,6 +32,7 @@ impl Niri {
             "windows": self.windows.values().collect::<Vec<_>>(),
             "workspaces": self.workspaces.values().collect::<Vec<_>>(),
             "overview": self.overview,
+            "layouts": { "names": self.layout_names, "current": self.layout_current },
         })
     }
 
@@ -84,6 +87,14 @@ impl Niri {
                 if let Some(w) = self.windows.get_mut(&id(body)) {
                     w["is_urgent"] = body["urgent"].clone();
                 }
+            }
+            "KeyboardLayoutsChanged" => {
+                let layouts = &body["keyboard_layouts"];
+                self.layout_names = layouts["names"].as_array().cloned().unwrap_or_default();
+                self.layout_current = layouts["current_idx"].as_u64().unwrap_or_default();
+            }
+            "KeyboardLayoutSwitched" => {
+                self.layout_current = body["idx"].as_u64().unwrap_or_default()
             }
             "OverviewOpenedOrClosed" => self.overview = body["is_open"].as_bool().unwrap_or(false),
             _ => return false,
@@ -263,6 +274,17 @@ mod tests {
         assert_eq!(n.workspaces[&1]["is_active"], false);
         assert_eq!(n.workspaces[&2]["is_active"], true);
         assert_eq!(n.workspaces[&3]["is_active"], true);
+    }
+
+    #[test]
+    fn switching_the_layout_moves_the_current_one() {
+        let mut n = Niri::default();
+        n.apply(&json!({ "KeyboardLayoutsChanged": { "keyboard_layouts": {
+            "names": ["English (US)", "Italian"], "current_idx": 0 } } }));
+        n.apply(&json!({ "KeyboardLayoutSwitched": { "idx": 1 } }));
+        let layouts = &n.event()["layouts"];
+        assert_eq!(layouts["names"][1], "Italian");
+        assert_eq!(layouts["current"], 1);
     }
 
     #[test]

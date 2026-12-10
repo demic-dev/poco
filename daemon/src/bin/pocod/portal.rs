@@ -141,19 +141,12 @@ async fn ask(
     server: &ObjectServer,
     handle: &ObjectPath<'_>,
     kind: &str,
-    mut fields: Value,
+    fields: Value,
 ) -> Value {
     if events.receiver_count() == 0 {
         return json!({ "response": ENDED });
     }
-    let (tx, rx) = oneshot::channel();
-    let id = {
-        let mut st = state.lock().await;
-        st.portal.next += 1;
-        let id = st.portal.next;
-        st.portal.pending.insert(id, tx);
-        id
-    };
+    let (id, rx) = register(state).await;
     let _ = server
         .at(
             handle,
@@ -164,13 +157,36 @@ async fn ask(
             },
         )
         .await;
+    announce(events, id, kind, fields);
+    let answer = rx.await.unwrap_or(json!({ "response": ENDED }));
+    let _ = server.remove::<Request, _>(handle).await;
+    answer
+}
+
+/// A dialog of pocod's own, with no app behind it: the shell shows it and the answer comes back.
+pub async fn dialog(state: &Shared, events: &Events, kind: &str, fields: Value) -> Value {
+    if events.receiver_count() == 0 {
+        return json!({ "response": ENDED });
+    }
+    let (id, rx) = register(state).await;
+    announce(events, id, kind, fields);
+    rx.await.unwrap_or(json!({ "response": ENDED }))
+}
+
+async fn register(state: &Shared) -> (u64, oneshot::Receiver<Value>) {
+    let (tx, rx) = oneshot::channel();
+    let mut st = state.lock().await;
+    st.portal.next += 1;
+    let id = st.portal.next;
+    st.portal.pending.insert(id, tx);
+    (id, rx)
+}
+
+fn announce(events: &Events, id: u64, kind: &str, mut fields: Value) {
     fields["event"] = "portal".into();
     fields["kind"] = kind.into();
     fields["id"] = id.into();
     let _ = events.send(fields.to_string());
-    let answer = rx.await.unwrap_or(json!({ "response": ENDED }));
-    let _ = server.remove::<Request, _>(handle).await;
-    answer
 }
 
 /// The shell answered a dialog.
@@ -380,10 +396,7 @@ impl AppChooser {
             if a["always"] == true
                 && let Some(mime) = opt_str(&options, "content_type")
             {
-                let _ = tokio::process::Command::new("xdg-mime")
-                    .args(["default", &format!("{choice}.desktop"), &mime])
-                    .status()
-                    .await;
+                let _ = crate::apps::set_mimes(&[&mime], &format!("{choice}.desktop"));
             }
         }
         (code, r)

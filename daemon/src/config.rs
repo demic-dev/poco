@@ -10,6 +10,8 @@ accent = ""
 motion = "full"
 wallpaper = ""
 keys = "pc"
+font = ""
+mono = ""
 
 [palette]
 off = []
@@ -65,6 +67,9 @@ skip_secrets = true
 [power]
 saver_below = false
 warn = 10
+lid = "suspend"
+button = "session"
+limit = false
 
 [lock]
 on_suspend = true
@@ -88,6 +93,7 @@ warmth = 4000
 [idle]
 lock = 300
 suspend = 600
+dim = 120
 
 [characters]
 skin_tone = "none"
@@ -140,6 +146,8 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("region.clock", &["24", "12"]),
     ("region.week", &["mon", "sun", "sat"]),
     ("lock.notifications", &["hide", "count", "full"]),
+    ("power.lid", &["suspend", "lock", "nothing"]),
+    ("power.button", &["session", "suspend", "off", "nothing"]),
     ("nightlight.schedule", &["sun", "custom"]),
     ("pointer.style", &["skin", "inverted", "custom"]),
     (
@@ -395,6 +403,13 @@ fn validate(config: &Value) -> Vec<String> {
     if !get(config, "pointer.hide_still").is_u64() {
         problems.push("pointer.hide_still: expected seconds, or 0 for never".into());
     }
+    for key in ["appearance.font", "appearance.mono"] {
+        if !get(config, key).is_string() {
+            problems.push(format!(
+                r#"{key}: expected a font family, or "" for the skin's own"#
+            ));
+        }
+    }
     if !get(config, "appearance.wallpaper").is_string() {
         problems.push(r#"appearance.wallpaper: expected a path, or "" for blooms"#.into());
     }
@@ -409,7 +424,7 @@ fn validate(config: &Value) -> Vec<String> {
     {
         problems.push("notifications.toast: expected 4, 6 or 10 seconds".into());
     }
-    for key in ["idle.lock", "idle.suspend"] {
+    for key in ["idle.lock", "idle.suspend", "idle.dim"] {
         if !get(config, key).is_u64() {
             problems.push(format!("{key}: expected seconds, or 0 for never"));
         }
@@ -453,6 +468,7 @@ fn validate(config: &Value) -> Vec<String> {
         "clipboard.skip_secrets",
         "sound.over",
         "power.saver_below",
+        "power.limit",
         "lock.on_suspend",
         "lock.media",
         "lock.blur",
@@ -603,7 +619,7 @@ pub(crate) fn one_of(choices: &[&str]) -> String {
 }
 
 /// "HH:MM", 24 hours.
-pub fn clock_time(s: &str) -> bool {
+fn clock_time(s: &str) -> bool {
     s.split_once(':').is_some_and(|(h, m)| {
         h.len() == 2
             && m.len() == 2

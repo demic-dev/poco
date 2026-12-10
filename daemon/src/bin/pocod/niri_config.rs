@@ -28,7 +28,7 @@ fn path() -> PathBuf {
     base.join("niri/config.kdl")
 }
 
-fn can_write(dir: &Path) -> bool {
+pub fn can_write(dir: &Path) -> bool {
     CString::new(dir.as_os_str().as_bytes())
         .is_ok_and(|dir| unsafe { libc::access(dir.as_ptr(), libc::W_OK) } == 0)
 }

@@ -18,6 +18,8 @@ enum Kind {
     Xkb(&'static [(&'static str, &'static str)]),
     /// `off`, or `width 2` (thin) or `width 4` (bold) of the focus ring.
     FocusRing,
+    /// The xkb `layout` string, a comma-separated list of layout codes; absent is `us`.
+    Layouts,
 }
 
 struct Setting {
@@ -27,6 +29,7 @@ struct Setting {
 }
 
 const XKB: &[&str] = &["input", "keyboard", "xkb", "options"];
+const XKB_VARIANT: &[&str] = &["input", "keyboard", "xkb", "variant"];
 
 /// Every setting Settings writes into config.kdl. The `window-rule` step stands for the first
 /// top-level rule with no `match`: the one that holds for every window.
@@ -60,6 +63,11 @@ const SETTINGS: &[Setting] = &[
             ("ctrl", "ctrl:nocaps"),
             ("", ""),
         ]),
+    },
+    Setting {
+        key: "keyboard.layouts",
+        path: &["input", "keyboard", "xkb", "layout"],
+        kind: Kind::Layouts,
     },
     Setting {
         key: "keyboard.numlock",
@@ -638,6 +646,26 @@ pub fn set(text: &str, key: &str, value: &Value) -> Result<String, String> {
                 .ok_or_else(|| bad(&one_of(&names)))?;
             set_option(text, group, item)
         }
+        Kind::Layouts => {
+            let codes: Vec<&str> = value
+                .as_array()
+                .map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>())
+                .filter(|codes| {
+                    !codes.is_empty()
+                        && Some(codes.len()) == value.as_array().map(Vec::len)
+                        && codes.iter().all(|c| {
+                            !c.is_empty()
+                                && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                        })
+                })
+                .ok_or_else(|| bad("a list of layout codes like [\"us\", \"it\"]"))?;
+            let (top, _) = scan(text);
+            let (variant, covered) = locate(&top, XKB_VARIANT);
+            if variant.is_some() && covered == XKB_VARIANT.len() {
+                return Err("config.kdl sets xkb variants; change layouts there".into());
+            }
+            set_args(text, path, &quote(&codes.join(",")))
+        }
         Kind::FocusRing => {
             let off = [path, &["off"]].concat();
             let width = [path, &["width"]].concat();
@@ -687,6 +715,21 @@ fn read_one(text: &str, top: &[Node], setting: &Setting) -> Value {
                 .find(|(_, g)| Some(*g) == item)
                 .unwrap_or(&("", ""));
             json!(value)
+        }
+        Kind::Layouts => {
+            let layouts: Vec<String> = arg(path)
+                .map(unquote)
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+                .map(String::from)
+                .collect();
+            json!(if layouts.is_empty() {
+                vec!["us".to_string()]
+            } else {
+                layouts
+            })
         }
         Kind::FocusRing => {
             if at(&[path, &["off"]].concat()).is_some() {
@@ -968,6 +1011,27 @@ include optional=true "poco.kdl"
         assert_eq!(read(&out)["keyboard.caps"], "ctrl");
         let out = set_ok(&out, "keyboard.compose", json!(""));
         assert!(out.contains("options \"grp:alt_shift_toggle,ctrl:nocaps\""));
+    }
+
+    #[test]
+    fn layouts_list_round_trips() {
+        assert_eq!(read("")["keyboard.layouts"], json!(["us"]));
+        assert_eq!(read(MICHELE)["keyboard.layouts"], json!(["us"]));
+        let out = set_ok(MICHELE, "keyboard.layouts", json!(["us", "it"]));
+        assert!(out.contains("layout \"us,it\""));
+        assert_eq!(read(&out)["keyboard.layouts"], json!(["us", "it"]));
+        assert_eq!(
+            read(&set_ok("", "keyboard.layouts", json!(["de"])))["keyboard.layouts"],
+            json!(["de"])
+        );
+    }
+
+    #[test]
+    fn layouts_refused_with_variants() {
+        let text = "input {\n    keyboard {\n        xkb {\n            layout \"us\"\n            variant \"intl\"\n        }\n    }\n}\n";
+        let err = set(text, "keyboard.layouts", &json!(["us", "it"])).unwrap_err();
+        assert_eq!(err, "config.kdl sets xkb variants; change layouts there");
+        assert!(set(MICHELE, "keyboard.layouts", &json!([])).is_err());
     }
 
     #[test]

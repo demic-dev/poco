@@ -78,6 +78,17 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
                 format!("Put the {name} back"),
             )
         }
+        "apps.set" => {
+            let row = req["row"].as_str()?;
+            let old = crate::apps::current(row)?;
+            step(
+                "cube",
+                format!("Changed the default {}", row.to_lowercase()),
+                "Settings",
+                vec![json!({ "op": "apps.set", "row": row, "app": old })],
+                format!("The default {} is back", row.to_lowercase()),
+            )
+        }
         "dnd.set" | "dnd.toggle" => {
             let now = if op == "dnd.toggle" { !st.dnd } else { on };
             step(

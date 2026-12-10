@@ -37,6 +37,20 @@ QtObject {
     // click waits. Read only inside a row's `pending`: reading it while building a page would
     // rebuild the page.
     property string waiting: ""
+    // A choice's own page (win.device.pick): what you typed to filter it, the choice being
+    // applied (its row's title), and why the last one failed. The failure shows above the rows
+    // that open pages like it.
+    property string pickQuery: ""
+    property string pickWaiting: ""
+    property string pickError: ""
+    // From pocod, null until the first answer: xkb's layouts [{code, name}], {current, zones}
+    // of timedated, and the default apps' {writable, why, rows}.
+    property var xkb: null
+    property var zones: null
+    property var apps: null
+    // The last Export, Import or Reset that failed ({kind, text}), and Reset waiting for a second press.
+    property var configFailed: ({ kind: "", text: "" })
+    property bool resetArmed: false
     // Providers goa-daemon syncs for, with what each can do; the browser sign-ins it drives
     // itself through its own dialog, which poco can't open.
     readonly property var goaProviders: [
@@ -200,6 +214,132 @@ QtObject {
         const snap = f => Math.round((min + f * (max - min)) / step) * step;
         return { t: "slider", l: l, why: true, release: true, get: () => ((nval(key) ?? min) - min) / (max - min), text: f => text(Math.round(snap(f) * 100) / 100), set: (f, done) => nset(key)(Math.round(snap(f) * 100) / 100, done) };
     }
+    // A row that opens a page listing `choices()`, [[label, value, sub?]]. `get()` is the value
+    // now and `set(value, done)` changes it, calling `done(reply)` with pocod's answer. `extra`
+    // may add `loading()` or `problem()`, which the row shows as its second line.
+    function pick(l, choices, get, set, extra) {
+        const label = () => {
+            const v = get();
+            return choices().find(c => c[1] === v)?.[0] ?? (v ? String(v) : "Not set");
+        };
+        const state = () => root.pickWaiting === l ? { sub: "Changing…", tone: "waiting" } : extra?.loading?.() ? { sub: "Loading…", tone: "waiting" } : extra?.problem?.() ? { sub: extra.problem(), tone: "urgent" } : ({});
+        return Object.assign({ t: "select", l: l, get: label, live: state, act: () => {
+                if (root.pickWaiting !== "")
+                    return;
+                root.pickQuery = "";
+                root.pickError = "";
+                root.win.device = { pick: { title: l, choices: choices, get: get, set: set, search: choices().length > 12 } };
+            } }, extra);
+    }
+
+    // The page of a choice: a search field above a long list, and the list with the current
+    // value marked. Choosing applies it and goes back.
+    function picker(p) {
+        return {
+            icon: "check",
+            title: p.title,
+            cols: [[
+                    p.search ? grp("", [{ t: "field", l: "Search", v: "", hint: "Type to filter", autofocus: true, set: v => root.pickQuery = v }]) : null,
+                    grp("", [{ t: "devices", list: () => {
+                                const q = root.pickQuery.trim().toLowerCase();
+                                return p.choices().filter(c => q === "" || c[0].toLowerCase().includes(q) || (c[2] ?? "").toLowerCase().includes(q)).map(c => ({ icon: "", radio: c[1] === p.get(), autofocus: !p.search && c[1] === p.get(), l: c[0], sub: c[2] ?? "", act: () => {
+                                            root.pickWaiting = p.title;
+                                            root.pickQuery = "";
+                                            root.win.device = null;
+                                            p.set(c[1], r => {
+                                                root.pickWaiting = "";
+                                                root.pickError = r?.error ?? "";
+                                            });
+                                        } }));
+                            } }])
+                ].filter(x => x)]
+        };
+    }
+    // Spread into a column that holds pick rows: why the last choice failed.
+    readonly property var pickNote: pickError !== "" ? [note("alert", pickError, "urgent")] : []
+
+    function loadXkb() {
+        if (!xkb)
+            Pocod.call("xkb.layouts", {}, r => xkb = r.items ?? []);
+    }
+    function loadZones() {
+        Pocod.call("time.zones", {}, r => zones = r.error ? { current: "", zones: [], error: r.error } : { current: r.current, zones: r.zones });
+    }
+    function loadApps() {
+        Pocod.call("apps.defaults", {}, r => {
+            delete r.id;
+            if (JSON.stringify(r) !== JSON.stringify(apps))
+                apps = r;
+        });
+    }
+
+    // Settings › Keyboard › one of the layouts. The list's order is the order the switch cycles.
+    readonly property var layoutCodes: Pocod.niriConfig.values?.["keyboard.layouts"] ?? ["us"]
+    function layoutName(code) {
+        return xkb?.find(x => x.code === code)?.name ?? code;
+    }
+    function setLayouts(codes) {
+        pickError = "";
+        pickWaiting = "layouts";
+        Pocod.call("niri.set", { key: "keyboard.layouts", value: codes }, r => {
+            pickWaiting = "";
+            pickError = r.error ?? "";
+            if (!r.error)
+                win.device = null;
+        });
+    }
+    function layout(code) {
+        const codes = layoutCodes, at = codes.indexOf(code);
+        const up = codes.slice();
+        if (at > 0) {
+            up[at - 1] = code;
+            up[at] = codes[at - 1];
+        }
+        const act = (l, btn, danger, run) => ({ t: "btn", l: l, btn: btn, danger: danger, pending: () => root.pickWaiting === "layouts" ? "Changing…" : "", act: run });
+        return {
+            icon: "globe",
+            title: layoutName(code),
+            sub: code,
+            cap: "The layout order is the order the switch shortcut cycles through.",
+            cols: [[
+                    root.pickError !== "" ? note("alert", root.pickError, "urgent") : null,
+                    grp("", [act("Switch to this layout", "Use now", false, () => Pocod.call("niri.action", { action: { SwitchLayout: { layout: { Index: at } } } }, r => root.pickError = r.error ?? ""))].concat(at > 0 ? [act("Earlier in the order", "Move up", false, () => root.setLayouts(up))] : [], codes.length > 1 ? [act("Take it off the list", "Remove", true, () => root.setLayouts(codes.filter(c => c !== code)))] : []))
+                ].filter(x => x)]
+        };
+    }
+
+    // A choice among fixed words that is a config key.
+    function configPick(l, key, choices) {
+        return pick(l, () => choices, () => win.value(key), (v, done) => Pocod.call("config.set", { key: key, value: v }, done));
+    }
+
+    // Interface font and Monospace font: the families Qt finds, and "" for the skin's own.
+    function fontPick(l, key, own) {
+        return pick(l, () => [[own, ""]].concat(Qt.fontFamilies().filter(f => f !== own).map(f => [f, f])), () => win.value(key) ?? "", (v, done) => Pocod.call("config.set", { key: key, value: v }, done));
+    }
+
+    // Export, import and reset of the config folder: one request at a time, an error in the row.
+    function configButton(kind, l, btn, pending, sub) {
+        return { t: "btn", l: l, btn: btn, sub: sub, live: () => configLive(kind), pending: () => root.waiting === kind ? pending : "", act: () => {
+                if (root.waiting !== "")
+                    return;
+                if (kind === "reset" && !root.resetArmed) {
+                    root.resetArmed = true;
+                    return;
+                }
+                root.resetArmed = false;
+                root.waiting = kind;
+                root.configFailed = { kind: "", text: "" };
+                Pocod.call("config." + kind, {}, r => {
+                    root.waiting = "";
+                    root.configFailed = r.error ? { kind: kind, text: r.error } : { kind: "", text: "" };
+                });
+            } };
+    }
+    function configLive(kind) {
+        return configFailed.kind === kind ? { sub: configFailed.text, tone: "urgent" } : ({});
+    }
+
     function off(row, v) {
         return Object.assign(row, { off: true, v: v });
     }
@@ -420,6 +560,9 @@ QtObject {
     readonly property bool niriExists: Pocod.niriConfig.exists === true
     readonly property bool composeOnCaps: Pocod.niriConfig.values?.["keyboard.compose"] === "caps"
     readonly property bool mac: Pocod.config.appearance?.keys === "mac"
+    function openMimeapps() {
+        open((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mimeapps.list");
+    }
     function openNiri() {
         open((Pocod.niriConfig.path ?? "").replace(/^~/, Quickshell.env("HOME")));
     }
@@ -436,9 +579,10 @@ QtObject {
                     off(seg("Corners", "", ["Square", "Soft", "Round"], "Calm is always round"), "Soft")
                 ])
             ], [
+                ...root.pickNote,
                 grp("Type", [
-                    off({ t: "select", l: "Interface font" }, "Manrope"),
-                    off({ t: "select", l: "Monospace font", mono: true }, "JetBrains Mono"),
+                    root.fontPick("Interface font", "appearance.font", "Manrope"),
+                    Object.assign(root.fontPick("Monospace font", "appearance.mono", "JetBrains Mono"), { mono: true }),
                     off({ t: "slider", l: "Text size" }, [.4, "100%"]),
                     off(seg("Density", "", ["Comfortable", "Compact"], "Row height in lists"), "Comfortable")
                 ]),
@@ -535,6 +679,15 @@ QtObject {
             ]] },
         { group: "INPUT", icon: "keyboard", title: "Keyboard", cols: [[
                 ...root.niriNote,
+                ...root.pickNote,
+                grp("Layouts", [
+                    { t: "devices", list: () => root.layoutCodes.map((c, i) => ({ icon: "globe", l: root.layoutName(c), sub: c, state: ["1st", "2nd", "3rd"][i] ?? `${i + 1}th`, radio: i === (Pocod.niri.layouts?.current ?? 0), chev: true, act: () => {
+                                    root.pickError = "";
+                                    root.win.device = { layout: c };
+                                } })) },
+                    root.pick("Add a layout", () => (root.xkb ?? []).filter(x => !root.layoutCodes.includes(x.code)).map(x => [x.name, x.code, x.code]), () => "", (v, done) => Pocod.call("niri.set", { key: "keyboard.layouts", value: root.layoutCodes.concat(v) }, done), { get: () => "Add…", loading: () => root.xkb === null }),
+                    { t: "key", l: "Switch layout", k: "mod+shift+space" }
+                ]),
                 grp("Typing", [
                     nslider("Repeat delay", "keyboard.repeat_delay", 150, 1000, 50, v => `${v} ms`),
                     nslider("Repeat rate", "keyboard.repeat_rate", 10, 60, 1, v => `${v} / s`),
@@ -724,14 +877,18 @@ QtObject {
                     sw("Saver below 20%", "power.saver_below")
                 ])
             ], [
+                ...root.pickNote,
                 grp("When idle", [
-                    off(seg("Dim after", "", ["1 min", "2 min", "5 min", "Never"]), "Never"),
+                    Object.assign(seg("Dim after", "idle.dim", [["1 min", 60], ["2 min", 120], ["5 min", 300], ["Never", 0]]), { fmt: root.minutes }),
                     Object.assign(seg("Suspend after", "idle.suspend", [["5 min", 300], ["15 min", 900], ["30 min", 1800], ["Never", 0]]), { fmt: root.minutes }),
-                    off({ t: "select", l: "Lid closed" }, "Suspend"),
-                    off({ t: "select", l: "Power button" }, "Suspend")
+                    root.configPick("Lid closed", "power.lid", [["Suspend", "suspend"], ["Lock", "lock"], ["Do nothing", "nothing"]]),
+                    root.configPick("Power button", "power.button", [["Session menu", "session"], ["Suspend", "suspend"], ["Power off", "off"], ["Do nothing", "nothing"]])
                 ]),
                 grp("Battery", [
-                    off(sw("Stop charging at 80%", "", "Better for long-term battery health"), false),
+                    { t: "toggle", l: "Stop charging at 80%", key: "power.limit", sub: "Better for long-term battery health", live: () => {
+                            const problem = Pocod.controls.limit ?? "";
+                            return problem === "none" ? { sub: "This battery has no charge limit" } : problem !== "" ? { sub: problem, tone: "urgent" } : ({});
+                        } },
                     seg("Warn at", "power.warn", [["10%", 10], ["15%", 15], ["20%", 20]])
                 ])
             ]] },
@@ -807,13 +964,17 @@ QtObject {
             ]] },
         { group: "SYSTEM", icon: "globe", title: "Region & language", cols: [[
                 grp("", [
-                    off({ t: "select", l: "Language" }, "English"),
-                    off({ t: "select", l: "Formats", sub: "Fri 20/11/2026 14:32 1.234,56" }, "Italy"),
+                    { t: "ro", l: "Language", sub: "Set in NixOS (i18n)", v: Quickshell.env("LANG") || "C" },
+                    { t: "ro", l: "Formats", sub: "Set in NixOS (i18n)", v: Quickshell.env("LC_TIME") || Quickshell.env("LANG") || "C" },
                     seg("Time", "region.clock", [["12 h", "12"], ["24 h", "24"]]),
                     seg("Week starts", "region.week", [["Mon", "mon"], ["Sun", "sun"], ["Sat", "sat"]]),
-                    off(seg("Units", "", ["Metric", "Imperial"]), "Metric"),
-                    off({ t: "select", l: "Time zone", sub: "Set from the network" }, "Europe/Rome")
-                ])
+                    off(seg("Units", "", ["Metric", "Imperial"], "Nothing in poco converts units yet"), "Metric"),
+                    root.pick("Time zone", () => (root.zones?.zones ?? []).map(z => [z, z]), () => root.zones?.current ?? "", (v, done) => Pocod.call("time.zone", { zone: v }, r => {
+                            done(r);
+                            root.loadZones();
+                        }), { sub: "Asks for your password", loading: () => root.zones === null, problem: () => root.zones?.error ?? "" })
+                ]),
+                ...root.pickNote
             ], [
                 grp("Used by the palette", [
                     { t: "chips", l: "Dictionaries", sub: "English is built in. A language downloads its dictionaries to and from English, from FreeDict or WikDict.", get: () => Theme.languages.filter(l => l[0] !== "en").map(l => (root.flipping[l[0]] || (Pocod.config.define?.dictionaries ?? []).some(n => root.dictPair(n).includes(l[0]))) ? "*" + l[2] : l[2]), live: () => Object.keys(root.flipping).length > 0 ? { sub: "Finding the dictionaries…", tone: "waiting" } : ({}), flip: root.flipDictionaries }
@@ -821,7 +982,18 @@ QtObject {
                     off({ t: "chips", l: "Speech languages" }, ["*Italian", "*English"])
                 ]))
             ]] },
-        { group: "SYSTEM", icon: "cube", title: "Default apps", cols: [[root.notBuilt("Default apps")]] },
+        { group: "SYSTEM", icon: "cube", title: "Default apps", cap: "Apps open files and links with these, through mimeapps.list. Make permanent commits it.", cols: [[
+                ...root.pickNote,
+                ...(root.apps?.writable === false ? [note("lock", root.apps.why, "", "Open file", root.openMimeapps)] : []),
+                grp("", ["Terminal", "Browser", "Files", "Text editor", "Mail", "Images", "Video", "PDF"].map(row => {
+                    const entry = () => root.apps?.rows.find(r => r.row === row);
+                    const picked = root.pick(row, () => (entry()?.choices ?? []).map(c => [c.name, c.id, c.id]), () => entry()?.current ?? "", (v, done) => Pocod.call("apps.set", { row: row, app: v }, r => {
+                            done(r);
+                            root.loadApps();
+                        }), { loading: () => root.apps === null });
+                    return root.apps?.writable === false ? root.off(picked, entry()?.current ?? "Not set") : picked;
+                }))
+            ]] },
         { group: "SYSTEM", icon: "restart", title: "Updates & about", cols: [[
                 { t: "about" },
                 grp("Updates", [
@@ -831,9 +1003,9 @@ QtObject {
             ], [
                 grp("Your config", [
                     { t: "value", l: "Config folder", v: "~/.config/poco", mono: true, chev: true, act: () => root.open(root.configDir) },
-                    off({ t: "btn", l: "Export settings", btn: "Export…", sub: "A .tar.gz with config and providers" }),
-                    off({ t: "btn", l: "Import settings", btn: "Import…" }),
-                    off({ t: "btn", l: "Reset everything", btn: "Reset…", sub: "Asks first; keeps a backup", danger: true })
+                    root.configButton("export", "Export settings", "Export…", "Exporting…", "A .tar.gz with config and providers"),
+                    root.configButton("import", "Import settings", "Import…", "Importing…", "Replaces what the archive has; keeps a backup"),
+                    Object.assign(root.configButton("reset", "Reset everything", "Reset…", "Resetting…", "Asks first; keeps a backup"), { danger: true, live: () => root.resetArmed ? { btn: "Reset everything?" } : root.configLive("reset") })
                 ]),
                 grp("Help", [
                     { t: "value", l: "Logs", v: "journalctl --user -u pocod", mono: true, act: () => Pocod.call("clip.copy", { text: "journalctl --user -u pocod" }) },

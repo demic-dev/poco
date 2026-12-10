@@ -25,7 +25,7 @@ Singleton {
     // Scripts, services and login apps (board HServices): {items, system, problems}.
     property var services: ({ items: [], system: 0, problems: [] })
     // niri's windows and workspaces (its IPC's own fields) and whether the overview is open.
-    property var niri: ({ windows: [], workspaces: [], overview: false })
+    property var niri: ({ windows: [], workspaces: [], overview: false, layouts: { names: [], current: 0 } })
     // niri's config.kdl, which Settings edits: {path, exists, writable, problem (why not), values (by
     // setting key)}.
     property var niriConfig: ({ path: "", exists: false, writable: false, problem: "", values: ({}) })

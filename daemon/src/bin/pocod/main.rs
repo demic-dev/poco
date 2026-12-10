@@ -5,6 +5,8 @@ mod accounts;
 mod activity;
 mod agent;
 mod apply;
+mod apps;
+mod backup;
 mod bus;
 mod capture;
 mod chars;
@@ -13,6 +15,7 @@ mod dictionaries;
 mod edge;
 mod greeter;
 mod headset;
+mod locale;
 mod niri;
 mod niri_config;
 mod overrides;
@@ -82,6 +85,7 @@ pub struct State {
     providers: providers::Providers,
     rules: rules::Rules,
     portal: portal::Portal,
+    inhibitors: session::Inhibitors,
     phone: phone::Phone,
     recording: capture::Recording,
     /// The portal backend's own connection, apart from the notification server's.
@@ -167,6 +171,7 @@ async fn run() -> Result<(), String> {
         providers: providers::Providers::default(),
         rules: rules::Rules::default(),
         portal: portal::Portal::default(),
+        inhibitors: session::Inhibitors::default(),
         phone: phone::Phone::default(),
         recording: capture::Recording::default(),
         portal_bus: None,
@@ -262,6 +267,7 @@ async fn session_services(state: &Shared, events: &Events) {
         Err(e) => eprintln!("pocod: the control center can't change anything: system bus: {e}"),
     }
     controls::restore_espresso(&mut *state.lock().await).await;
+    session::apply_config(&mut *state.lock().await).await;
     tokio::spawn(controls::watch(state.clone(), events.clone()));
     tokio::spawn(controls::watch_headsets(state.clone(), events.clone()));
     let locked = state.lock().await.locked.clone();
@@ -337,7 +343,8 @@ async fn reload(state: &Shared, events: &Events) {
     }
     edge::config(&mut st, events, good.as_deref());
     phone::apply_config(&mut st);
-    controls::apply_config(&mut st);
+    controls::apply_config(&mut st, events);
+    session::apply_config(&mut st).await;
     if st.config["clipboard"]["keep"] == false {
         st.clipboard.clear();
     }
@@ -746,6 +753,12 @@ async fn handle(
             } else if let Some(reply) = dictionaries::handle(op, &req, state, events).await {
                 reply
             } else if let Some(reply) = niri::handle(op, &req).await {
+                reply
+            } else if let Some(reply) = apps::handle(op, &req) {
+                reply
+            } else if let Some(reply) = backup::handle(op, state, events).await {
+                reply
+            } else if let Some(reply) = locale::handle(op, &req, state).await {
                 reply
             } else if let Some(reply) = niri_config::handle(op, &req, events).await {
                 reply

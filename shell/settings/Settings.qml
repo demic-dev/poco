@@ -40,10 +40,10 @@ Scope {
     property Item searchRef: null
     property var pickerRef: null
 
-    // A Bluetooth device, a saved Wi-Fi network ({wifi: name}) or an online account ({goa}) whose
-    // page is open, over its section.
+    // A Bluetooth device, a saved Wi-Fi network ({wifi: name}), an online account ({goa}), a
+    // keyboard layout ({layout: code}) or a choice ({pick}) whose page is open, over its section.
     property var device: null
-    readonly property var section: device ? (device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : sections.device(device)) : sections.all[current]
+    readonly property var section: device ? (device.goa ? sections.account(device.goa) : device.wifi ? sections.network(device.wifi) : device.pick ? sections.picker(device.pick) : device.layout ? sections.layout(device.layout) : sections.device(device)) : sections.all[current]
     readonly property string configFile: sections.configDir + "/config.toml"
 
     // Tokens only this window uses (HSettingsGlass renderVals).
@@ -215,6 +215,13 @@ Scope {
         const at = current;
         if (!device && sections.all[at].title === "Network & Bluetooth" || device?.wifi)
             refreshSaved();
+        const title = sections.all[at].title;
+        if (title === "Keyboard")
+            sections.loadXkb();
+        else if (title === "Default apps")
+            sections.loadApps();
+        else if (title === "Region & language")
+            sections.loadZones();
         const feature = device ? "" : sections.all[at].feature;
         if (feature)
             Pocod.call(feature + ".status", {}, r => {
@@ -231,6 +238,13 @@ Scope {
 
     PwObjectTracker {
         objects: [sections.sink, sections.source]
+    }
+
+    // Reset asks for a second press for 5 s.
+    Timer {
+        interval: 5000
+        running: sections.resetArmed
+        onTriggered: sections.resetArmed = false
     }
 
     Connections {
@@ -1028,7 +1042,7 @@ Scope {
                             TextButton {
                                 Layout.alignment: Qt.AlignBottom
                                 visible: root.device !== null && root.search === ""
-                                text: root.device?.goa ? "Back to accounts" : root.device?.wifi ? "Back to Network" : "Back to Bluetooth"
+                                text: root.device?.goa ? "Back to accounts" : root.device?.wifi ? "Back to Network" : root.device?.pick || root.device?.layout ? "Back to " + sections.all[root.current].title : "Back to Bluetooth"
                                 flat: true
                                 onClicked: root.device = null
                             }
@@ -2566,6 +2580,8 @@ Scope {
             if (root.pendingFocus === row) {
                 root.pendingFocus = null;
                 forceActiveFocus();
+            } else if (row.autofocus && row.t !== "field") {
+                Qt.callLater(forceActiveFocus);
             }
         }
         Keys.onPressed: e => {
@@ -2575,6 +2591,8 @@ Scope {
                 step(e.key === Qt.Key_Right ? 1 : -1);
             } else if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                 activate();
+            } else if (e.key === Qt.Key_Escape && root.device !== null) {
+                root.device = null;
             } else if (e.key === Qt.Key_C && (e.modifiers & Qt.ControlModifier) && row.key) {
                 Pocod.call("clip.copy", { text: row.key });
             } else {
@@ -2588,7 +2606,7 @@ Scope {
             enabled: r.acts
             onClicked: {
                 r.forceActiveFocus();
-                if (r.row.t === "device" || r.row.t === "value")
+                if (r.row.t === "device" || r.row.t === "value" || r.row.t === "select")
                     r.activate();
             }
         }
@@ -2608,7 +2626,7 @@ Scope {
             spacing: 10
 
             Icon {
-                visible: r.row.t === "device"
+                visible: r.row.t === "device" && r.row.icon !== ""
                 icon: r.row.icon ?? "grid"
                 size: 15
                 color: Theme.tok.fgMuted
@@ -2909,9 +2927,19 @@ Scope {
                     // Closing the window or changing section destroys the field without editingFinished.
                     Component.onDestruction: if (activeFocus && key !== "")
                         root.saveField(key, text, null)
+                    Component.onCompleted: if (r.row.autofocus)
+                        Qt.callLater(forceActiveFocus)
+                    Keys.onDownPressed: e => {
+                        const next = r.row.autofocus ? root.nextRow(fieldInput, true) : null;
+                        if (next)
+                            next.forceActiveFocus();
+                        e.accepted = next !== null;
+                    }
                     Keys.onEscapePressed: {
                         r.failed = "";
-                        if (key !== "") {
+                        if (r.row.autofocus && text === "") {
+                            root.device = null;
+                        } else if (key !== "") {
                             text = Qt.binding(() => String(r.value ?? ""));
                         } else {
                             text = before;

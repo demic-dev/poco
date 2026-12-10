@@ -63,7 +63,8 @@
               --set-default POCO_CURSORS ${./cursors} \
               --set-default POCO_SOUNDS ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo \
               --set-default POCO_CHARS ${self.packages.${pkgs.stdenv.hostPlatform.system}.chars} \
-              --set-default POCO_WORDNET ${self.packages.${pkgs.stdenv.hostPlatform.system}.wordnet}
+              --set-default POCO_WORDNET ${self.packages.${pkgs.stdenv.hostPlatform.system}.wordnet} \
+              --set-default POCO_XKB ${pkgs.xkeyboard_config}/share/X11/xkb/rules/base.lst
           '';
           meta.mainProgram = "pocod";
         };
@@ -295,6 +296,7 @@
 
           POCO_CHARS = self.packages.${pkgs.stdenv.hostPlatform.system}.chars;
           POCO_WORDNET = self.packages.${pkgs.stdenv.hostPlatform.system}.wordnet;
+          POCO_XKB = "${pkgs.xkeyboard_config}/share/X11/xkb/rules/base.lst";
 
           MOTD = ''
             dev [--worktree <name>]  run pocod and the shell from here, in place of the installed ones

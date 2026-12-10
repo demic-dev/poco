@@ -4,6 +4,7 @@ use crate::{Events, Shared, State, agent, now, post, sound, system};
 use pocod::notifications::Notification;
 use serde_json::{Value, json};
 use std::collections::HashSet;
+use std::path::Path;
 use std::time::Duration;
 use tokio::process::{Child, Command};
 use zbus::zvariant::OwnedFd;
@@ -34,6 +35,12 @@ pub struct Controls {
     plugged: Option<bool>,
     screen: Option<u32>,
     keyboard: Option<u32>,
+    /// The screen's level before it dimmed, and the level it dimmed to.
+    dimmed: Option<(u32, u32)>,
+    /// The charge limit last written, and why it couldn't be: "" when it went through,
+    /// "none" when this battery has no limit.
+    limit: Option<bool>,
+    limit_problem: String,
     /// Headsets already warned about, until they charge above the floor again.
     headsets_warned: HashSet<String>,
     /// The programs holding a camera open.
@@ -51,6 +58,7 @@ pub fn event(st: &State) -> Value {
         "screen": c.screen,
         "keyboard": c.keyboard,
         "camera": c.camera,
+        "limit": c.limit_problem,
     })
 }
 
@@ -289,6 +297,35 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
                 (_, Err(e)) => Err(e),
             }
         }
+        // The idle monitor in the shell: the screen dims when the machine idles and comes
+        // back when you do.
+        "brightness.dim" if system::in_session() => {
+            let Some(device) = system::backlight("backlight") else {
+                return Some(json!({ "ok": true }));
+            };
+            let current = system::backlight_level(&device).unwrap_or(0);
+            let target = if req["on"].as_bool() == Some(true) {
+                if st.controls.dimmed.is_some() || current == 0 {
+                    return Some(json!({ "ok": true }));
+                }
+                let to = dim_level(current);
+                st.controls.dimmed = Some((current, to));
+                Some(to)
+            } else {
+                undim_level(st.controls.dimmed.take(), current)
+            };
+            match (target, system_bus(&st)) {
+                (Some(level), Ok(bus)) => system::set_backlight(&bus, "backlight", &device, level)
+                    .await
+                    .map(|level| {
+                        backlight(&mut st, events, "backlight", level, false);
+                        json!({ "ok": true })
+                    }),
+                (_, Err(e)) => Err(e),
+                (None, _) => Ok(json!({ "ok": true })),
+            }
+        }
+        "brightness.dim" => Ok(json!({ "ok": true })),
         "nightlight.set" | "nightlight.toggle" => {
             let want = if op == "nightlight.toggle" {
                 st.controls.nightlight.is_none()
@@ -374,8 +411,49 @@ fn nightlight_args(config: &Value, coordinates: Option<(f64, f64)>) -> Vec<Strin
     args
 }
 
-/// Restarts a running night light when a changed config gives it other arguments.
-pub fn apply_config(st: &mut State) {
+/// The screen's level while dimmed: 30% of what it was, and never off.
+fn dim_level(percent: u32) -> u32 {
+    (percent * 30 / 100).max(1).min(percent)
+}
+
+/// The level to put back after dimming, unless the screen was changed meanwhile.
+fn undim_level(dimmed: Option<(u32, u32)>, now: u32) -> Option<u32> {
+    dimmed.filter(|&(_, to)| to == now).map(|(from, _)| from)
+}
+
+/// Writes the charge limit the config asks for, when it changed.
+fn apply_charge_limit(st: &mut State, events: &Events) {
+    if !system::in_session() {
+        return;
+    }
+    let want = st.config["power"]["limit"] == true;
+    if st.controls.limit == Some(want) {
+        return;
+    }
+    st.controls.limit = Some(want);
+    let problem = match system::charge_limit_file(Path::new("/sys/class/power_supply")) {
+        None => "none".to_string(),
+        Some(file) => std::fs::write(&file, if want { "80" } else { "100" })
+            .err()
+            .map(|e| {
+                if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    "Not allowed to write the charge limit".to_string()
+                } else {
+                    e.to_string()
+                }
+            })
+            .unwrap_or_default(),
+    };
+    if problem != st.controls.limit_problem {
+        st.controls.limit_problem = problem;
+        let _ = events.send(event(st).to_string());
+    }
+}
+
+/// Applies the settings that reach the system or a running helper: the charge limit, and the
+/// night light, restarted when a changed config gives it other arguments.
+pub fn apply_config(st: &mut State, events: &Events) {
+    apply_charge_limit(st, events);
     if st.controls.nightlight.is_none() {
         return;
     }
@@ -578,6 +656,20 @@ fn announce_unplugged(st: &mut State, events: &Events, charge: Option<u32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dimming_goes_to_30_percent_and_never_to_black() {
+        assert_eq!(dim_level(80), 24);
+        assert_eq!(dim_level(2), 1);
+        assert_eq!(dim_level(1), 1);
+    }
+
+    #[test]
+    fn the_screen_comes_back_only_if_nobody_changed_it_meanwhile() {
+        assert_eq!(undim_level(Some((80, 24)), 24), Some(80));
+        assert_eq!(undim_level(Some((80, 24)), 50), None);
+        assert_eq!(undim_level(None, 24), None);
+    }
 
     #[test]
     fn espresso_comes_back_after_a_restart_until_its_time_runs_out() {
