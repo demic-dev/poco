@@ -102,13 +102,15 @@ pub async fn before(req: &Value, state: &Shared) -> Option<Step> {
         "keys.set" | "niri.bind" => {
             let undo = crate::keys::undo(req, &st.config)?;
             let what = if op == "keys.set" {
-                "a shortcut"
+                "Changed a shortcut"
+            } else if req["new"] == "" {
+                "Removed a niri shortcut"
             } else {
-                "a niri shortcut"
+                "Changed a niri shortcut"
             };
             step(
                 "key",
-                format!("Changed {what}"),
+                what.into(),
                 "Settings",
                 undo,
                 "The shortcut is back".into(),

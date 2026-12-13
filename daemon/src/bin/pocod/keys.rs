@@ -134,7 +134,10 @@ pub fn undo(req: &Value, config: &Value) -> Option<Vec<Value>> {
     match req["op"].as_str()? {
         "niri.bind" => {
             let (old, new) = (req["old"].as_str()?, req["new"].as_str()?);
-            (!new.is_empty()).then(|| vec![json!({ "op": "niri.bind", "old": new, "new": old })])
+            if new.is_empty() {
+                return Some(vec![niri_config::restore_request(old)?]);
+            }
+            Some(vec![json!({ "op": "niri.bind", "old": new, "new": old })])
         }
         _ => {
             let id = req["key"].as_str()?;
@@ -161,6 +164,13 @@ pub async fn handle(op: &str, req: &Value, state: &Shared, events: &Events) -> O
             let (Some(old), Some(new)) = (req["old"].as_str(), req["new"].as_str()) else {
                 return Some(json!({ "error": "niri.bind needs old and new" }));
             };
+            // Putting a deleted bind back skips the check below: it held those keys beside poco's.
+            if old.is_empty() {
+                let lines = req["lines"].as_str().unwrap_or_default();
+                let after = req["after"].as_str().unwrap_or_default();
+                let gap = req["gap"].as_u64().unwrap_or(0) as usize;
+                return Some(niri_config::restore(lines, after, gap, events).await);
+            }
             if !new.is_empty()
                 && let Some(k) = holder(&state.lock().await.config, new, "")
             {

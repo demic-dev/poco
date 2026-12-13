@@ -174,6 +174,24 @@ pub async fn bind(old: &str, new: &str, events: &Events) -> Value {
     )
 }
 
+/// `niri.bind` with `old: ""`: puts back the `lines` of a deleted bind, `gap` lines past the
+/// node `after`, as undo sends it.
+pub async fn restore(lines: &str, after: &str, gap: usize, events: &Events) -> Value {
+    reply(
+        write(|text| niri_config::restore_bind(text, lines, after, gap)).await,
+        events,
+    )
+}
+
+/// The `niri.bind` request that puts back the bind on `combo`, before it is deleted.
+pub fn restore_request(combo: &str) -> Option<Value> {
+    let text = std::fs::read_to_string(path()).ok()?;
+    let (lines, after, gap) = niri_config::bind_lines(&text, combo)?;
+    Some(
+        json!({ "op": "niri.bind", "old": "", "new": combo, "lines": lines, "after": after, "gap": gap }),
+    )
+}
+
 /// `niri.workspace {action: "add" | "remove" | "move" | "rename" | "output", name, new?, to?, output?}`.
 async fn workspace(req: &Value, events: &Events) -> Value {
     let (Some(action), Some(name)) = (req["action"].as_str(), req["name"].as_str()) else {

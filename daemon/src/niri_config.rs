@@ -837,6 +837,98 @@ pub fn rebind(text: &str, old: &str, new: &str) -> Result<String, String> {
     Ok(splice(text, node.start, node.name_end, new))
 }
 
+/// Where a bind deleted after the node `prev` (or first, with none) goes back: past its lines, or
+/// past the block's opening line.
+fn anchor(text: &str, block: &Node, prev: Option<&Node>) -> Result<usize, String> {
+    if let Some(n) = prev {
+        return Ok(lines_of(n, text).1);
+    }
+    let open = block.name_end + text[block.name_end..].find('{').ok_or(BROKEN)?;
+    match text[open..].find('\n') {
+        Some(i) if open + i < block.stop => Ok(open + i + 1),
+        _ => Err(on_one_line(block)),
+    }
+}
+
+/// What deleting the bind on `old` takes away, for `restore_bind`: its lines, the name of the
+/// node before it in its block (empty when it's the first), and how many lines (comments,
+/// blanks) sat between that node and it.
+pub fn bind_lines(text: &str, old: &str) -> Option<(String, String, usize)> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return None;
+    }
+    let wanted = keys::normalize(old);
+    let is_it = |n: &Node| !n.skipped && keys::normalize(&n.name) == wanted;
+    let block = top
+        .iter()
+        .filter(|n| !n.skipped && n.name == "binds")
+        .find(|n| n.body.as_ref().is_some_and(|b| b.nodes.iter().any(is_it)))?;
+    let nodes = &block.body.as_ref()?.nodes;
+    let at = nodes.iter().position(is_it)?;
+    let prev = at.checked_sub(1).map(|i| &nodes[i]);
+    let (from, to) = lines_of(&nodes[at], text);
+    let base = anchor(text, block, prev).ok()?;
+    let gap = text[base.min(from)..from].matches('\n').count();
+    let name = prev.map_or("", |n| n.name.as_str());
+    Some((text[from..to].to_string(), name.to_string(), gap))
+}
+
+/// Puts back the lines of a bind `rebind` deleted, where `bind_lines` saw them: `gap` comment or
+/// blank lines past the node named `after`, or past the start of `binds` when `after` is empty.
+/// When that node is gone, it goes last.
+pub fn restore_bind(text: &str, lines: &str, after: &str, gap: usize) -> Result<String, String> {
+    let (top, clean) = scan(text);
+    if !clean {
+        return Err(BROKEN.into());
+    }
+    let combo = scan(lines)
+        .0
+        .first()
+        .map(|n| n.name.clone())
+        .ok_or("no bind to put back")?;
+    let taken = keys::normalize(&combo);
+    if let Some(other) = bind_children(&top).find(|n| keys::normalize(&n.name) == taken) {
+        return Err(format!(
+            "config.kdl binds {combo} to {} already",
+            action(text, other)
+        ));
+    }
+    let blocks: Vec<_> = top
+        .iter()
+        .filter(|n| !n.skipped && n.name == "binds")
+        .collect();
+    let found = blocks.iter().find_map(|block| {
+        let nodes = &block.body.as_ref()?.nodes;
+        match nodes.iter().find(|n| n.name == after) {
+            Some(n) => Some((*block, Some(n))),
+            None => after.is_empty().then_some((*block, None)),
+        }
+    });
+    let mut at = match (found, blocks.last()) {
+        (Some((block, prev)), _) => anchor(text, block, prev)?,
+        (None, Some(block)) => {
+            let close = line_start(text, block.body.as_ref().ok_or(BROKEN)?.close);
+            if close <= block.start {
+                return Err(on_one_line(block));
+            }
+            close
+        }
+        (None, None) => return Err("config.kdl has no binds block".into()),
+    };
+    if found.is_some() {
+        for _ in 0..gap {
+            let line = text[at..].split_inclusive('\n').next().unwrap_or("");
+            let rest = line.trim();
+            if !(rest.is_empty() || rest.starts_with("//")) {
+                break;
+            }
+            at += line.len();
+        }
+    }
+    Ok(splice(text, at, at, lines))
+}
+
 /// An `output` node of config.kdl: what the displays page can change besides mode and scale
 /// (those come from niri itself).
 #[derive(Debug, PartialEq)]
@@ -1620,6 +1712,26 @@ include optional=true "poco.kdl"
         let multi = rebind(BINDS, "Mod+Left", "").unwrap();
         assert!(
             !multi.contains("focus-column-left") && multi.ends_with("Print { screenshot; }\n}\n")
+        );
+    }
+
+    #[test]
+    fn a_deleted_bind_comes_back_where_it_was() {
+        let commented = BINDS.replace("binds {\n", "binds {\n    // mine\n");
+        for text in [BINDS, commented.as_str()] {
+            for combo in ["Mod+T", "Mod+Shift+E", "Print", "Mod+Left"] {
+                let (lines, after, gap) = bind_lines(text, combo).unwrap();
+                let gone = rebind(text, combo, "").unwrap();
+                assert_eq!(restore_bind(&gone, &lines, &after, gap).unwrap(), text);
+            }
+        }
+        let (lines, _, _) = bind_lines(BINDS, "Mod+Shift+E").unwrap();
+        let gone = rebind(BINDS, "Mod+Shift+E", "").unwrap();
+        let moved = restore_bind(&gone, &lines, "Mod+Gone", 1).unwrap();
+        assert!(moved.ends_with("    Mod+Shift+E { quit; }\n}\n"));
+        assert_eq!(
+            restore_bind(BINDS, &lines, "", 0).unwrap_err(),
+            "config.kdl binds Mod+Shift+E to quit already"
         );
     }
 
