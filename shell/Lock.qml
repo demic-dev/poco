@@ -281,7 +281,7 @@ Scope {
                         id: clockLabel
 
                         text: Clock.time(Clock.now)
-                        font.pixelSize: Theme.fs(200)
+                        font.pixelSize: 200
                         font.weight: Font.Light
                         font.letterSpacing: -8
                         color: root.clockColor
@@ -292,7 +292,7 @@ Scope {
                         leftPadding: root.sheet ? 9 : 0
                         horizontalAlignment: root.sheet ? Text.AlignLeft : Text.AlignHCenter
                         text: Qt.formatDate(Clock.now, "dddd, d MMMM")
-                        font.pixelSize: Theme.fs(30)
+                        font.pixelSize: 30
                         font.weight: Font.Medium
                         color: root.clockSub
                     }
@@ -325,7 +325,7 @@ Scope {
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: Pocod.unread + (Pocod.unread === 1 ? " notification" : " notifications")
-                                    font.pixelSize: Theme.fs(19)
+                                    font.pixelSize: 19
                                     font.weight: Font.DemiBold
                                     color: root.clockSub
                                 }
@@ -350,14 +350,14 @@ Scope {
                                 Label {
                                     width: parent.width
                                     text: parent.modelData.app
-                                    font.pixelSize: Theme.fs(13)
+                                    font.pixelSize: 13
                                     font.weight: Font.DemiBold
                                     color: root.clockSub
                                 }
                                 Label {
                                     width: parent.width
                                     text: parent.modelData.summary
-                                    font.pixelSize: Theme.fs(15)
+                                    font.pixelSize: 15
                                     color: root.clockSub
                                 }
                             }
@@ -420,7 +420,7 @@ Scope {
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Media.active?.trackTitle ?? ""
-                            font.pixelSize: Theme.fs(13)
+                            font.pixelSize: 13
                             font.weight: Font.DemiBold
                         }
                         Rectangle {
@@ -466,7 +466,7 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: UPower.displayDevice.isLaptopBattery
                         text: Math.round(UPower.displayDevice.percentage * 100) + "%"
-                        font.pixelSize: Theme.fs(14)
+                        font.pixelSize: 14
                         font.weight: Font.DemiBold
                         color: root.clockSub
                     }
@@ -514,7 +514,7 @@ Scope {
                                 Label {
                                     anchors.centerIn: parent
                                     text: root.userName.charAt(0)
-                                    font.pixelSize: Theme.fs(19)
+                                    font.pixelSize: 19
                                     font.weight: Font.Bold
                                     color: "#FFFFFF"
                                 }
@@ -525,14 +525,14 @@ Scope {
 
                                 Label {
                                     text: root.userName
-                                    font.pixelSize: Theme.fs(16)
+                                    font.pixelSize: 16
                                     font.weight: Font.Bold
                                 }
                                 Label {
                                     width: parent.width
                                     visible: text !== ""
                                     text: root.resting ? "Try again in 0:" + String(Math.ceil((root.restUntil - root.now) / 1000)).padStart(2, "0") : root.wrong ? "Wrong password." + (root.keyboard.caps ? " Caps Lock is on." : "") : ""
-                                    font.pixelSize: Theme.fs(12)
+                                    font.pixelSize: 12
                                     color: root.wrong ? Theme.tok.urgent : Theme.tok.fgFaint
                                 }
                             }
@@ -570,6 +570,7 @@ Scope {
                                             Key {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 keys: modelData[1]
+                                                textScale: 1
                                             }
                                         }
                                         Hit {
@@ -609,7 +610,7 @@ Scope {
                                 width: parent.width - 48 - 150
                                 text: root.resting ? "Locked for a moment" : root.showPassword ? root.password : "•".repeat(root.password.length)
                                 font.family: root.showPassword || root.resting ? Theme.tok.fontUi : Theme.tok.fontMono
-                                font.pixelSize: Theme.fs(root.showPassword || root.resting ? 17 : 18)
+                                font.pixelSize: root.showPassword || root.resting ? 17 : 18
                                 font.letterSpacing: root.showPassword || root.resting ? 0 : 5
                                 color: root.resting ? Theme.tok.fgFaint : Theme.tok.fg
                             }
@@ -641,6 +642,7 @@ Scope {
                                         Key {
                                             anchors.verticalCenter: parent.verticalCenter
                                             keys: "alt+p"
+                                            textScale: 1
                                         }
                                     }
                                     Hit {
@@ -700,7 +702,7 @@ Scope {
                                         Label {
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: modelData[1]
-                                            font.pixelSize: Theme.fs(12)
+                                            font.pixelSize: 12
                                             font.weight: Font.DemiBold
                                             color: Theme.tok.fgMuted
                                         }

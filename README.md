@@ -74,7 +74,7 @@ Every depth ends in files under `~/.config/poco` (board HCustomize), with mod+z,
 
 Asking an agent for a change (“Ask about it”, plans) waits for the agents feature.
 
-Settings › Appearance has more looks: Frost (how opaque panels are), Text size (every text size, 90 % to 120 %), Density (compact takes 8 px off rows in Settings, the palette and Controls) and, in Glass, Corners. Corners scales only the radii that the theme tokens name (panels, the strip, toasts, fields and rows that read them); a radius written into a piece, like a dot or a key, stays. Settings › Accessibility has Reduce transparency (opaque panels, same colours) and High contrast (muted text as strong as the text, faint text as strong as muted, lines twice as strong, panels at least 92 % opaque); together, opaque wins.
+Settings › Appearance has more looks: Frost (how opaque panels are), Text size (every text size but the lock screen's, 90 % to 120 %), Density (compact takes 8 px off rows in Settings, the palette and Controls) and, in Glass, Corners. Corners scales only the radii that the theme tokens name (panels, the strip, toasts, fields and rows that read them); a radius written into a piece, like a dot or a key, stays. Settings › Accessibility has Reduce transparency (opaque panels, same colours) and High contrast (muted text as strong as the text, faint text as strong as muted, lines twice as strong, panels at least 92 % opaque); together, opaque wins.
 
 ## Pointer
 
@@ -96,7 +96,7 @@ font = ""          # the interface font's family, or "" for the skin's Manrope
 mono = ""          # the monospace font's family, or "" for JetBrains Mono
 frost = 0.5        # 0 to 1: how opaque the panels are; 0.5 is the skin's own
 corners = "soft"   # Glass only: "square", "soft" or "round"; Calm is always round
-text = 1.0         # 0.9 to 1.2: every text size in the shell
+text = 1.0         # 0.9 to 1.2: every text size in the shell but the lock screen's
 density = "comfortable" # "comfortable" or "compact": shorter rows in Settings, the palette and Controls
 
 [palette]

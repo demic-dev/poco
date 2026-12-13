@@ -7,6 +7,8 @@ Row {
 
     property string keys
     property color color: Theme.dark ? "#D9DCE6" : "#2A2E3A"
+    // Appearance › Text size; the lock screen keeps its own sizes.
+    property real textScale: Theme.textScale
 
     readonly property var names: Theme.macKeys ? ({ mod: "⌘", ctrl: "⌃", shift: "⇧", alt: "⌥", esc: "Esc", tab: "Tab", space: "Space" }) : ({ mod: "Super", ctrl: "Ctrl", shift: "Shift", alt: "Alt", esc: "Esc", tab: "Tab", space: "Space" })
 
@@ -32,7 +34,7 @@ Row {
                 anchors.centerIn: parent
                 text: cap.label
                 font.family: Theme.tok.fontUi
-                font.pixelSize: Theme.fs(/^[⌘⌃⌥⇧]$/.test(cap.label) ? 12 : 11)
+                font.pixelSize: Math.round((/^[⌘⌃⌥⇧]$/.test(cap.label) ? 12 : 11) * root.textScale)
                 font.weight: Font.DemiBold
                 color: root.color
             }
