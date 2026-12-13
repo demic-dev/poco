@@ -11,6 +11,8 @@ PanelWindow {
     id: root
 
     property bool open: false
+    // Left with a click outside or its own key, not Esc or a row: the next open picks it up again.
+    property bool kept: false
     property string mode: "all"
     property int selected: 0
     // A line under the input: {text, icon, urgent}.
@@ -53,6 +55,7 @@ PanelWindow {
     // Alt+Tab opens on the previous window, Alt+Shift+Tab on the oldest; each press after that moves on.
     function switchStep(by) {
         if (!open || !switching) {
+            kept = false;
             show("find");
             switching = true;
             selected = by > 0 ? Math.min(1, rows.length - 1) : rows.length - 1;
@@ -63,29 +66,37 @@ PanelWindow {
 
     function show(mode) {
         if (open && root.mode === (mode || "all")) {
-            open = false;
+            leave();
             return;
         }
-        input.text = "";
-        providers.step = null;
         const app = ToplevelManager.activeToplevel?.appId ?? "";
         target = app === "" ? "" : DesktopEntries.heuristicLookup(app)?.name ?? app;
-        // Over the overview it opens on windows, to find one by title (board HWindows).
-        setMode(mode || (Pocod.niri.overview ? "find" : "all"));
+        if (kept && (!mode || mode === root.mode)) {
+            load(root.mode);
+        } else {
+            input.text = "";
+            providers.step = null;
+            // Over the overview it opens on windows, to find one by title (board HWindows).
+            setMode(mode || (Pocod.niri.overview ? "find" : "all"));
+        }
+        kept = false;
         Pocod.call("recent.list", {}, reply => providers.recent = reply.items ?? []);
         Pocod.call("undo.list", {}, reply => providers.undo = reply.items ?? []);
         open = true;
         input.forceActiveFocus();
     }
 
+    function leave() {
+        kept = !switching;
+        open = false;
+        forget.restart();
+    }
+
     function setMode(m) {
         mode = m;
         selected = 0;
         message = null;
-        if (m === "clip") {
-            Pocod.call("clip.list", {}, reply => providers.clipboard = reply.items ?? []);
-            Pocod.call("clip.images", {}, reply => providers.clipImages = reply.items ?? []);
-        }
+        load(m);
         if (m === "contacts")
             contactsTimer.restart();
         if (m === "chars")
@@ -98,14 +109,22 @@ PanelWindow {
             define.reset();
         if (m === "translate")
             translate.reset();
-        if (m === "awake")
-            Pocod.call("activity.awake", {}, reply => providers.awake = reply.items ?? []);
         const op = disabledOps[m];
         if (op)
             Pocod.call(op, {}, reply => {
                 if (reply.disabled && root.mode === m)
                     root.message = { text: reply.why, icon: m === "voice" ? "micoff" : "alert", urgent: m === "voice" };
             });
+    }
+
+    // What a mode lists from pocod, asked again when the palette comes back to it.
+    function load(m) {
+        if (m === "clip") {
+            Pocod.call("clip.list", {}, reply => providers.clipboard = reply.items ?? []);
+            Pocod.call("clip.images", {}, reply => providers.clipImages = reply.items ?? []);
+        }
+        if (m === "awake")
+            Pocod.call("activity.awake", {}, reply => providers.awake = reply.items ?? []);
     }
 
     function run(row, second) {
@@ -261,7 +280,15 @@ PanelWindow {
         id: catcher
 
         anchors.fill: parent
-        onClicked: root.open = false
+        onClicked: root.leave()
+    }
+
+    // Raycast's default for going back to the root search.
+    Timer {
+        id: forget
+
+        interval: 90000
+        onTriggered: root.kept = false
     }
 
     Surface {

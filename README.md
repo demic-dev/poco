@@ -500,7 +500,7 @@ This installs pocod, the shell and the fonts, and starts both as user services b
 | `tr ` | translate | the text translated on your LibreTranslate server, below. ↵ copies, ctrl+↵ types it into the window you came from (copies when there is none), ctrl+1 and ctrl+2 copy another wording, Tab swaps the direction, alt+←/→ change the target language, alt+l opens Settings › Region & language |
 | `~` `@` `pw ` | people, agent, pw | not built yet: the palette says so |
 
-↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `keycaps`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette.
+↑↓ move, ↵ runs, ctrl+↵ runs the second action, ctrl+1–9 run the nth row. Tab on a setting (`theme`, `skin`, `motion`, `keycaps`, `peek strip`, `accent`) chooses its value; `theme dark` sets it directly. Esc steps back: the value, the query, the mode, then the palette. Closed with Esc or by running a row, the palette opens fresh the next time; left with a click outside or its own key, it opens again where you were (query, mode, selection) for 90 s, unless it opens on another mode.
 
 Commands are found by name in mixed results too, without `>`: the surfaces (Settings, Controls, Notifications, Calendar, Player, Pair a phone, Activity, Scripts & services, Inspect, niri's Overview), the palette's own modes (Emoji & characters, Clipboard, Keeping it awake, Voice), and the Controls toggles (Wi-Fi, Bluetooth, Do not disturb, Espresso, Night light, Power), each with its state under its name. ↵ on a toggle switches it as its tile does and closes the palette.
 
