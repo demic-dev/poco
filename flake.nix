@@ -131,7 +131,9 @@
             name = "poco-greeter";
             runtimeInputs = [ pkgs.quickshell sys.pocod ];
             text = ''
-              export POCO_GREETER=1 XCURSOR_THEME=poco
+              # cage 0.3.1 has no wlr-layer-shell, so the greeter is an xdg toplevel: this
+              # hides the title bar Qt would draw on it.
+              export POCO_GREETER=1 XCURSOR_THEME=poco QT_WAYLAND_DISABLE_WINDOWDECORATION=1
               pocod &
               trap 'kill $!' EXIT
               quickshell -p ${sys.shell-qml}/greeter.qml
